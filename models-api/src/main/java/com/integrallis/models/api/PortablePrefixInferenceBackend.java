@@ -102,4 +102,12 @@ public interface PortablePrefixInferenceBackend extends SharedPrefixInferenceBac
       throws IOException {
     throw new UnsupportedOperationException("block-range assembly is not implemented");
   }
+
+  /**
+   * Checks that an imported checkpoint's retained token history agrees with the envelope before
+   * publication. Attention-only providers without retained history need no additional check.
+   * Implementations must not mutate the prefix or retain the caller's array.
+   */
+  default void validatePrefixTokens(SharedInferencePrefix prefix, int[] tokens)
+      throws IOException {}
 }

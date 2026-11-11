@@ -17,6 +17,21 @@ All notable changes to models are documented here.
 
 ### Added
 
+- **Complete Qwen3.5 checkpoints are portable.** Qwen3.5 backends now report portable prefixes
+  with `RETAINED_CHECKPOINTS` truncation, meaning only a boundary that was actually captured can
+  be offered. The payload carries attention KV, convolution history, recurrent state and the exact
+  token history. Imports check identity, layout, size and checksum, and that the token history
+  agrees with the envelope (`PortablePrefixInferenceBackend.validatePrefixTokens`, a default
+  no-op for attention-only providers), all before anything is published. Forks share the immutable
+  attention blocks and keep private recurrent state; reset restores the checkpoint without
+  replaying it. The Llama wire format is unchanged. Qwen mixture-of-experts, Qwen3-Next,
+  activated-adapter and memory-anchor variants remain outside this implementation. Tests: a
+  synthetic hybrid graph (continuation across independent graphs, history and identity
+  validation, malformed layouts and budgets refused before any tensor read, donor closure,
+  different weights refused); the host native wrapper in every `check`; and the pinned
+  Qwen3.5 4B Q4_K_M artifact through the native wrapper (`portableQwen35ModelTest`, which needs
+  `-Dmodels.qwen35.portable.model`).
+
 - **Prefixes that hold images move between LLaVA backends, bound to their content (#425).**
   `PureJavaBackend.prefillEmbeddings(InferenceSession, ...)` reads projected image rows into a
   session (row by row, so the result can be frozen and forked); `LlavaBackend` gains sessions that
