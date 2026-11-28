@@ -1423,7 +1423,8 @@ public final class PureJavaBackend
   @Override
   public PortablePrefixCapabilities portablePrefixCapabilities() {
     checkOpen();
-    if (!(decoder instanceof LlamaDecoder))
+    var truncation = decoder.portablePrefixTruncation();
+    if (truncation == PortablePrefixCapabilities.Truncation.UNSUPPORTED)
       return PortablePrefixCapabilities.unsupported(
           PortablePrefixCapabilities.Status.DECODER_STATE_UNSUPPORTED);
     if (!Files.isRegularFile(modelPath))
@@ -1442,7 +1443,7 @@ public final class PureJavaBackend
     if (!batchedMatrixKernel.supportsPortablePrefixes())
       return PortablePrefixCapabilities.unsupported(
           PortablePrefixCapabilities.Status.MATRIX_KERNEL_UNSUPPORTED);
-    return PortablePrefixCapabilities.supported(PortablePrefixCapabilities.Truncation.ANY_PREFIX);
+    return PortablePrefixCapabilities.supported(truncation);
   }
 
   @Override
@@ -1469,11 +1470,13 @@ public final class PureJavaBackend
           com.integrallis.models.backend.purejava.cache.PrefixFingerprint.of(
               modelPath,
               settings,
-              LlamaForwardPass.class,
-              KvCache.class,
-              com.integrallis.vectors.core.VectorUtil.class,
-              batchedMatrixKernel.getClass(),
-              batchedAttentionKernel.getClass());
+              java.util.stream.Stream.concat(
+                      java.util.Arrays.stream(decoder.portablePrefixImplementations()),
+                      java.util.stream.Stream.of(
+                          com.integrallis.vectors.core.VectorUtil.class,
+                          batchedMatrixKernel.getClass(),
+                          batchedAttentionKernel.getClass()))
+                  .toArray(Class<?>[]::new));
     }
     return portableFingerprint;
   }
@@ -1644,6 +1647,11 @@ public final class PureJavaBackend
         this,
         decoder.readPrefix(
             new DataInputStream(new ByteArrayInputStream(bytes)), tokenCount, bytes.length));
+  }
+
+  @Override
+  public void validatePrefixTokens(SharedInferencePrefix prefix, int[] tokens) throws IOException {
+    decoder.validatePrefixTokens(requirePrefix(prefix).delegate, tokens);
   }
 
   @Override
