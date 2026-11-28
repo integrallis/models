@@ -253,7 +253,11 @@ final class RunProvenance {
     if (Files.isDirectory(result)) {
       return result.resolve("meta.json");
     }
-    String name = result.getFileName().toString();
+    Path fileName = result.getFileName();
+    if (fileName == null) {
+      throw new IllegalArgumentException("a result path needs a file name: " + result);
+    }
+    String name = fileName.toString();
     String stem = name.endsWith(".json") ? name.substring(0, name.length() - 5) : name;
     return result.resolveSibling(stem + ".meta.json");
   }

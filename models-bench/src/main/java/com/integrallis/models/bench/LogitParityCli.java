@@ -264,7 +264,7 @@ final class LogitParityCli {
       result.add(
           new PromptTokenization(
               sequence,
-              prompts.get(sequence).getFileName().toString(),
+              String.valueOf(prompts.get(sequence).getFileName()),
               Arrays.equals(ours, theirs),
               theirs.length,
               ours.length));

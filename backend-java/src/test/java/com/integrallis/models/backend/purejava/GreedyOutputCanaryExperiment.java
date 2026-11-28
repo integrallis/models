@@ -50,8 +50,7 @@ public final class GreedyOutputCanaryExperiment {
     if (tokens < 1) {
       throw new IllegalArgumentException("tokens must be positive");
     }
-    String fixtureId =
-        System.getProperty("models.canary.generation.fixtureId", DEFAULT_FIXTURE_ID);
+    String fixtureId = System.getProperty("models.canary.generation.fixtureId", DEFAULT_FIXTURE_ID);
     ModelFixtureDescriptor fixture =
         ModelFixtureRegistry.fromClasspath().descriptors().stream()
             .filter(candidate -> fixtureId.equals(candidate.id()))
@@ -82,7 +81,9 @@ public final class GreedyOutputCanaryExperiment {
     }
     String rendered =
         outputs.stream()
-            .map(output -> output.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]")))
+            .map(
+                output ->
+                    output.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]")))
             .collect(Collectors.joining(",", "[", "]"));
     String sha256 =
         HexFormat.of()

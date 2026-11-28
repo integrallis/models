@@ -178,9 +178,9 @@ public final class AbbaRule {
       }
       double[] values = new double[samples.size()];
       for (int sample = 0; sample < values.length; sample++) {
-        Double value = samples.get(sample);
-        requirePositive(
-            value == null ? Double.NaN : value, "ABBA samples must be positive finite numbers");
+        Double boxed = samples.get(sample);
+        double value = boxed == null ? Double.NaN : boxed;
+        requirePositive(value, "ABBA samples must be positive finite numbers");
         values[sample] = value;
       }
       medians[index] = median(values);

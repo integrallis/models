@@ -40,8 +40,8 @@ public final class MsMarcoMiniLmRerankerPerformanceExperiment {
 
   /**
    * A deliberate slowdown, as a fraction of each timed call, spun inside the timed region. Zero
-   * unless the canary's acceptance check sets {@code models.canary.injectSlowdown} on the
-   * candidate arm to prove the ABBA rule catches a regression of that size (#477).
+   * unless the canary's acceptance check sets {@code models.canary.injectSlowdown} on the candidate
+   * arm to prove the ABBA rule catches a regression of that size (#477).
    */
   private static final double INJECTED_SLOWDOWN =
       Double.parseDouble(System.getProperty("models.canary.injectSlowdown", "0"));
