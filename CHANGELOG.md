@@ -4,6 +4,34 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`models-bench` replays agent sessions beside cold prefill, and measures decode gaps under
+  concurrent prefill (#475, #478 step 1).** `replay-session` plays a session file
+  (`models-bench-session/v1`: per turn the exact `ModelPrompt` segments, optional recorded output
+  and token counts, and provenance that must say `recorded` with client, version, task, model and
+  recorder, or `synthetic` with its generator) turn by turn through `TextGenerationSession`. The
+  replay arm keeps the session (rewind reuse) or goes through the prompt-prefix cache
+  (`--reuse prefix-cache`); the cold arm clears the context before every turn; arms alternate
+  order turn by turn in one process and every turn's output hash is compared. Per turn it reports
+  TTFT, prompt tokens, tokens reused, tokens prefilled, decode tok/s and output SHA-256, with
+  per-session totals; `--concurrency N` plays N conversations through the continuous-batching
+  scheduler. `synthesize-session` writes a growing conversation (2K to 32K tokens by default),
+  labelled synthetic. `decode-churn` runs N decoding sessions while long prompts arrive, once per
+  `--chunk-tokens` setting, keeping every decoder's raw token times and reporting gap percentiles
+  (all, contended, uncontended), arrival TTFT, aggregate tok/s, and the decode steps each decoder
+  took during each arrival's prefill. Reports carry the git commit and a dirty flag. No recorded
+  corpus is included (`benchmark-results/agent-replay/README.md` gives the format and provenance
+  rules) and no measurement is claimed. `SessionReplayCliTest` shows on the nano GGUF that the
+  replay reuses exactly the common token prefix, the cold arm reuses nothing, and greedy outputs
+  match, sequentially, through the prefix cache and through the scheduler; `DecodeChurnCliTest`
+  shows the gap count, that the arrival prefills while decoders decode, and that the decoders take
+  about one step per prefill chunk.
+- **`NanoGgufModel.writeHalfPrecisionProjections(Path)` in `models-test`.** The nano llama fixture
+  with its per-layer projection matrices stored as F16, which the pure-Java backend batches; the F32
+  fixture has a session batch capacity of one and cannot exercise the continuous-batching scheduler
+  with several sessions. `NanoGgufModelTest` checks both capacities.
+
 ### Changed
 
 - **Session image rows are prefilled in batches (#492).** `prefillEmbeddings(Session, ...)`, the

@@ -1,0 +1,200 @@
+/*
+ * Copyright 2025-2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.models.bench;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.integrallis.models.backend.purejava.PureJavaBackend;
+import com.integrallis.models.test.NanoGgufModel;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+
+/**
+ * The decode-churn instrument (#478 step 1) on the nano llama GGUF through the real continuous
+ * batching scheduler. These tests check the instrument's structure, never a timing: how many gaps
+ * it records, that the arrival really prefilled while the decoders were decoding, and that the
+ * chunk setting shows up in how many decode steps the decoders took during that prefill.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class DecodeChurnCliTest {
+
+  private static final int DECODE_TOKENS = 40;
+  private static final int ARRIVAL_TOKENS = 48;
+
+  private Path model;
+  private DecodeChurnCli.Result result;
+
+  @BeforeAll
+  void run() throws Exception {
+    Path fixtures = Files.createTempDirectory("decode-churn-");
+    model = NanoGgufModel.writeHalfPrecisionProjections(fixtures.resolve("nano.gguf"));
+    result =
+        DecodeChurnCli.profile(() -> PureJavaBackend.load(model), configuration(List.of(4, 64)));
+  }
+
+  @Test
+  void recordsEveryDecoderGapAndClassifiesEachOnce() {
+    assertThat(result.synthetic()).isTrue();
+    assertThat(result.settings()).hasSize(2);
+    for (DecodeChurnCli.SettingResult setting : result.settings()) {
+      assertThat(setting.decoders()).hasSize(2);
+      for (DecodeChurnCli.DecoderMeasurement decoder : setting.decoders()) {
+        assertThat(decoder.error()).isNull();
+        // end of generation is suppressed, so every decoder spends its whole budget
+        assertThat(decoder.completionTokens()).isEqualTo(DECODE_TOKENS);
+        assertThat(decoder.gaps()).isEqualTo(DECODE_TOKENS - 1);
+        assertThat(decoder.tokenTimesMicros()).hasSize(DECODE_TOKENS).isSorted();
+      }
+      assertThat(setting.allGaps().count()).isEqualTo(2 * (DECODE_TOKENS - 1));
+      assertThat(setting.contendedGaps().count() + setting.uncontendedGaps().count())
+          .isEqualTo(setting.allGaps().count());
+      assertThat(setting.contendedGaps().count()).isPositive();
+      assertThat(setting.allGaps().p50Millis()).isLessThanOrEqualTo(setting.allGaps().p99Millis());
+      assertThat(setting.decodersOutlivedArrivals()).isTrue();
+      assertThat(setting.scheduler().completedRequests()).isEqualTo(3);
+      assertThat(setting.scheduler().largestBatch()).isGreaterThanOrEqualTo(2);
+      assertThat(setting.totalTokens()).isEqualTo(2L * DECODE_TOKENS + 2);
+    }
+  }
+
+  @Test
+  void theArrivalPrefillsWhileTheDecodersDecode() {
+    for (DecodeChurnCli.SettingResult setting : result.settings()) {
+      DecodeChurnCli.ArrivalMeasurement arrival = setting.arrivals().getFirst();
+      assertThat(arrival.error()).isNull();
+      assertThat(arrival.promptTokens()).isBetween(ARRIVAL_TOKENS - 2, ARRIVAL_TOKENS);
+      assertThat(arrival.tokensReused()).isZero();
+      assertThat(arrival.completionTokens()).isEqualTo(2);
+      assertThat(arrival.ttftMillis()).isNotNull().isPositive();
+      // submitted only after both decoders had produced their gate tokens
+      DecodeChurnCli.DecoderMeasurement first = setting.decoders().getFirst();
+      assertThat(arrival.submittedMicros()).isGreaterThanOrEqualTo(first.tokenTimesMicros().get(3));
+      assertThat(arrival.firstTokenMicros()).isLessThan(first.tokenTimesMicros().getLast());
+    }
+    assertThat(result.settings().getFirst().arrivals().getFirst().concurrentWithDecode()).isTrue();
+  }
+
+  @Test
+  void theChunkSettingIsAppliedAndVisibleInDecodeStepsDuringPrefill() {
+    DecodeChurnCli.SettingResult small = result.settings().get(0);
+    DecodeChurnCli.SettingResult whole = result.settings().get(1);
+    assertThat(small.chunkTokens()).isEqualTo(4);
+    assertThat(whole.chunkTokens()).isEqualTo(64);
+
+    DecodeChurnCli.ArrivalMeasurement chunked = small.arrivals().getFirst();
+    int chunks = (chunked.promptTokens() + 3) / 4;
+    assertThat(chunked.expectedPrefillChunks()).isEqualTo(chunks);
+    // the scheduler interleaves one prefill chunk with each decode step, so each decoder takes
+    // about one step per chunk while the arrival is prefilled (one either side for the boundary)
+    assertThat(chunked.decoderTokensDuringPrefill())
+        .hasSize(2)
+        .allSatisfy(count -> assertThat(count).isBetween(chunks - 1, chunks + 1));
+
+    DecodeChurnCli.ArrivalMeasurement unchunked = whole.arrivals().getFirst();
+    assertThat(unchunked.expectedPrefillChunks()).isEqualTo(1);
+    assertThat(unchunked.decoderTokensDuringPrefill())
+        .allSatisfy(count -> assertThat(count).isBetween(0, 2));
+  }
+
+  @Test
+  void writesRawTokenTimesIntoTheReport() throws IOException {
+    Path report = Files.createTempDirectory("decode-churn-report-").resolve("churn.json");
+    DecodeChurnCli.write(report, result);
+
+    com.fasterxml.jackson.databind.JsonNode json =
+        new com.fasterxml.jackson.databind.ObjectMapper().readTree(report.toFile());
+    assertThat(json.get("kind").asText()).isEqualTo("decode-churn");
+    assertThat(json.get("synthetic").asBoolean()).isTrue();
+    assertThat(json.get("sourceRevision").has("gitCommit")).isTrue();
+    assertThat(json.get("settings").get(0).get("decoders").get(0).get("tokenTimesMicros"))
+        .hasSize(DECODE_TOKENS);
+  }
+
+  @Test
+  void refusesAWorkloadTheContextCannotHold() {
+    DecodeChurnCli.Configuration tooLong =
+        new DecodeChurnCli.Configuration(
+            new PureJavaModelSource(model.toString(), model),
+            0,
+            false,
+            1,
+            1,
+            4,
+            8,
+            List.of(80),
+            2,
+            2,
+            0,
+            List.of(16),
+            0,
+            false,
+            Duration.ZERO,
+            true,
+            0,
+            3,
+            SessionReplayCliTest.NANO,
+            model.resolveSibling("unused.json"));
+    assertThatThrownBy(() -> DecodeChurnCli.profile(() -> PureJavaBackend.load(model), tooLong))
+        .hasMessageContaining("raise --context");
+  }
+
+  @Test
+  void parsesSweepsFromTheCommandLine() throws IOException {
+    DecodeChurnCli.Configuration parsed =
+        DecodeChurnCli.parse(
+            new String[] {
+              "--model", model.toString(),
+              "--arrival-lengths", "2048, 8192,32768",
+              "--chunk-tokens", "128,2048",
+              "--decoder-eos", "allow"
+            });
+    assertThat(parsed.arrivalLengths()).containsExactly(2048, 8192, 32768);
+    assertThat(parsed.chunkTokens()).containsExactly(128, 2048);
+    assertThat(parsed.suppressDecoderEndOfGeneration()).isFalse();
+    assertThat(parsed.vocabulary()).isEqualTo(SyntheticWorkload.DEFAULT_VOCABULARY);
+  }
+
+  private DecodeChurnCli.Configuration configuration(List<Integer> chunks) {
+    return new DecodeChurnCli.Configuration(
+        new PureJavaModelSource(model.toString(), model),
+        0,
+        false,
+        1,
+        2,
+        4,
+        DECODE_TOKENS,
+        List.of(ARRIVAL_TOKENS),
+        2,
+        4,
+        0,
+        chunks,
+        0,
+        false,
+        Duration.ZERO,
+        true,
+        0,
+        11,
+        SessionReplayCliTest.NANO,
+        model.resolveSibling("decode-churn.json"));
+  }
+}
