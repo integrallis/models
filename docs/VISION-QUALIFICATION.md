@@ -68,9 +68,10 @@ InferenceSession continuation = receiver.fork(imported);
   refused.
 - `LlavaBackend` does not implement the generic portable-prefix interface on purpose: its import
   cannot be told which image the receiver holds.
-- Session image prefill is row by row. It is exact against itself and across backends on the same
-  path, and is not claimed bit-identical to the default sequence's batched image prefill, so a
-  prefix is compared with a recomputation on the session path.
+- Session image prefill takes the session's batched path when the plan batches, the one session
+  token prefill uses (#492), and goes row by row otherwise. It is exact against itself and across
+  backends on the same path. It is not claimed bit-identical to the default sequence's batched image
+  prefill, so a prefix is compared with a recomputation on the session path.
 
 ## Supported profile
 

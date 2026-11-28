@@ -4,6 +4,17 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Session image rows are prefilled in batches (#492).** `prefillEmbeddings(Session, ...)`, the
+  path #425 added so an image can sit in a portable session prefix, read rows one position at a
+  time, one matrix-vector product per row and layer. With batched prefill configured, it now takes
+  the session's ragged batch path, the one session token prefill already uses. Each row's
+  key/value state is stored before any row of its chunk attends, so the causal boundary is
+  unchanged. An image row gives exactly what a token with that embedding gives on the same path
+  (`LlamaHiddenStatePrefillTest`), within reduction tolerance of the row path. No speedup is
+  claimed until it is measured under a frozen protocol.
+
 ### Fixed
 
 - **A portable session prefix no longer carries native attention state (#425).** The batched

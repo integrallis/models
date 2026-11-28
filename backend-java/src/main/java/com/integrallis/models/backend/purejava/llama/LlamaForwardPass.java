@@ -179,6 +179,9 @@ public final class LlamaForwardPass {
    */
   private int batchedHiddenStatePrefills;
 
+  /** Counts session image prefills that reached the batched path, for the same reason. */
+  private int batchedSessionEmbeddingPrefills;
+
   private final boolean groupedBatchedPrefill;
   private final boolean batchedSessionOutputProjection;
   private final boolean finalLayerPrefillPruning;
@@ -794,14 +797,17 @@ public final class LlamaForwardPass {
   }
 
   /**
-   * Consumes projected image rows into one session, one row per position, through the same per-row
-   * step the session's tokens take; returns stable final logits.
+   * Consumes projected image rows into one session; returns stable final logits.
    *
    * <p>Rows are stored in the session's own KV cache, so the result can be frozen, forked and made
-   * portable like any token prefix (#425). This path is row by row: it is exact against itself and
-   * against another backend on the same path, and is not claimed bit-identical to the default
-   * sequence's batched image prefill. A session with an activated adapter is refused, because an
-   * adapter invocation is defined over tokens.
+   * portable like any token prefix (#425). When batched prefill is configured the rows take the
+   * session's ragged batch path, the one {@link #prefill(Session, int[], int)} uses for tokens:
+   * each row's key/value state is stored before any row of the same chunk attends, so the causal
+   * boundary is the row-by-row one and only the matrix products are batched (#492). An image row
+   * therefore produces exactly what a token whose embedding equals that row produces on the same
+   * path. Otherwise rows go one per position through the per-row step. Neither path is claimed
+   * bit-identical to the default sequence's image prefill. A session with an activated adapter is
+   * refused, because an adapter invocation is defined over tokens.
    */
   public float[] prefillEmbeddings(Session session, float[] embeddings, int startPosition) {
     requireSession(session);
@@ -820,6 +826,10 @@ public final class LlamaForwardPass {
     for (float value : embeddings) {
       if (!Float.isFinite(value)) throw new IllegalArgumentException("nonfinite embedding");
     }
+    if (batchedPrefill && rows > 1) {
+      batchedSessionEmbeddingPrefills++;
+      return prefillSessionEmbeddingsBatched(session, embeddings, rows, dim).clone();
+    }
     float[] result = null;
     for (int row = 0; row < rows; row++) {
       boolean last = row == rows - 1;
@@ -836,6 +846,42 @@ public final class LlamaForwardPass {
       session.nextPosition++;
     }
     return result.clone();
+  }
+
+  /**
+   * Runs validated image rows for one session through the ragged session-batch layers, in chunks of
+   * the prefill capacity, and projects logits for the final row only.
+   */
+  private float[] prefillSessionEmbeddingsBatched(
+      Session session, float[] embeddings, int rows, int dim) {
+    session.cache.reserveSequenceCapacity(Math.addExact(session.nextPosition, rows));
+    float[] finalState = new float[dim];
+    try {
+      int row = 0;
+      while (row < rows) {
+        int count = Math.min(prefillBatchCapacity, rows - row);
+        for (int batch = 0; batch < count; batch++) {
+          batchSessions[batch] = session;
+          batchPositions[batch] = session.nextPosition + batch;
+        }
+        prepareRopePositions(batchPositions, count);
+        System.arraycopy(embeddings, row * dim, batchX, 0, count * dim);
+        advanceIndependentSessionLayers(batchSessions, count);
+        if (row + count == rows) {
+          System.arraycopy(batchX, (count - 1) * dim, finalState, 0, dim);
+        }
+        session.nextPosition += count;
+        row += count;
+      }
+    } finally {
+      // As in runSessionPrefillRows: scratch must not keep the caller's KV cache alive.
+      Arrays.fill(batchSessions, null);
+    }
+    int vocabSize = config.vocabSize();
+    System.arraycopy(finalState, 0, batchX, 0, dim);
+    projectIndependentSessionLogits(1, dim, vocabSize);
+    System.arraycopy(sessionBatchLogits, 0, logits, 0, vocabSize);
+    return logits;
   }
 
   private int validateEmbeddingRows(float[] embeddings, int startPosition, int dim) {
@@ -2350,6 +2396,11 @@ public final class LlamaForwardPass {
     cache.clear();
     batchedAttentionKernel.reset();
     nextPosition = 0;
+  }
+
+  /** Returns how many session image prefills have reached the batched path. */
+  int batchedSessionEmbeddingPrefills() {
+    return batchedSessionEmbeddingPrefills;
   }
 
   /** Returns how many hidden-state prefills have reached the batched path. */
