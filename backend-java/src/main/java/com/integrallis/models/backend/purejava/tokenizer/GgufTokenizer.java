@@ -180,6 +180,15 @@ public final class GgufTokenizer implements Tokenizer {
 
   private final Map<String, Integer> mergeRanks;
   private final int bosTokenId;
+
+  /**
+   * The id every decode path drops as the beginning-of-sequence marker, or {@code -1} when none is
+   * dropped. It equals {@link #bosTokenId} only when that token is not an ordinary vocabulary
+   * entry: llama.cpp's detokenizer drops control and unknown tokens, never a normal one, and
+   * Qwen3.5's GGUF has a bare double quote at the id older files used for {@code <s>}.
+   */
+  private final int decodeDroppedBosId;
+
   private final int eosTokenId;
   private final boolean[] endOfGenerationTokens;
   private final Map<Integer, List<String>> endOfGenerationSources;
@@ -235,6 +244,7 @@ public final class GgufTokenizer implements Tokenizer {
       Map<String, Integer> tokenToId,
       Map<String, Integer> mergeRanks,
       int bosTokenId,
+      int decodeDroppedBosId,
       int eosTokenId,
       Terminators terminators,
       List<SpecialToken> specialTokens,
@@ -266,6 +276,7 @@ public final class GgufTokenizer implements Tokenizer {
     }
     this.mergeRanks = mergeRanks;
     this.bosTokenId = bosTokenId;
+    this.decodeDroppedBosId = decodeDroppedBosId;
     this.eosTokenId = eosTokenId;
     this.endOfGenerationTokens = terminators.ids;
     this.endOfGenerationSources =
@@ -357,10 +368,30 @@ public final class GgufTokenizer implements Tokenizer {
               }
             });
 
+    // A file that declares neither id has no BOS unless token 1 is a control token, as <s> is in
+    // SentencePiece vocabularies. Qwen3.5's GGUF declares neither and has an ordinary double quote
+    // at id 1; assuming 1 there made every decode path drop that quote (#493).
+    List<Integer> declaredTokenTypes =
+        metadata.getInt32Array("tokenizer.ggml.token_type").orElse(List.of());
     int bosTokenId =
         metadata
             .getUint32("tokenizer.ggml.bos_token_id")
-            .orElse(metadata.getUint32("tokenizer.ggml.cls_token_id").orElse(1));
+            .orElseGet(
+                () ->
+                    metadata
+                        .getUint32("tokenizer.ggml.cls_token_id")
+                        .orElseGet(
+                            () ->
+                                vocab.length > 1
+                                        && !isOrdinaryTokenType(tokenType(declaredTokenTypes, 1))
+                                    ? 1
+                                    : -1));
+    int decodeDroppedBosId =
+        bosTokenId >= 0
+                && bosTokenId < vocab.length
+                && !isOrdinaryTokenType(tokenType(declaredTokenTypes, bosTokenId))
+            ? bosTokenId
+            : -1;
     int eosTokenId =
         metadata
             .getUint32("tokenizer.ggml.eos_token_id")
@@ -447,6 +478,7 @@ public final class GgufTokenizer implements Tokenizer {
         tokenToId,
         mergeRanks,
         bosTokenId,
+        decodeDroppedBosId,
         eosTokenId,
         endOfGenerationTokens,
         specialTokens,
@@ -597,6 +629,7 @@ public final class GgufTokenizer implements Tokenizer {
         tokenToId,
         mergeRanks,
         bosTokenId,
+        bosTokenId,
         eosTokenId,
         endOfGenerationTokens,
         controlTokens,
@@ -689,6 +722,15 @@ public final class GgufTokenizer implements Tokenizer {
     return !CLOSING_STRIKETHROUGH_TAG.equals(text)
         || tokenType == TOKEN_TYPE_UNKNOWN
         || tokenType == TOKEN_TYPE_CONTROL;
+  }
+
+  /**
+   * Whether a declared GGUF token type is one llama.cpp's detokenizer renders as text: normal (1),
+   * user-defined (4), unused (5) or byte (6). An undeclared type is not ordinary, which keeps a
+   * file without a type array on the behaviour it always had.
+   */
+  private static boolean isOrdinaryTokenType(int tokenType) {
+    return tokenType == TOKEN_TYPE_NORMAL || tokenType == 4 || tokenType == 5 || tokenType == 6;
   }
 
   private static int tokenType(List<Integer> tokenTypes, int token) {
@@ -813,6 +855,9 @@ public final class GgufTokenizer implements Tokenizer {
     if (maxTokens < 3) {
       throw new IllegalArgumentException(
           "maxTokens must leave room for [CLS] and two [SEP] tokens");
+    }
+    if (bosTokenId < 0) {
+      throw new IllegalStateException("sentence-pair encoding requires a declared [CLS] token");
     }
 
     int[] firstTokens = encodeWordPiece(first);
@@ -1019,14 +1064,14 @@ public final class GgufTokenizer implements Tokenizer {
   }
 
   private int[] addConfiguredBoundaryTokens(int[] encoded) {
-    int prefixLength = addBosToken ? 1 : 0;
+    int prefixLength = addBosToken && bosTokenId >= 0 ? 1 : 0;
     int suffixLength = addEosToken ? 1 : 0;
     if (prefixLength == 0 && suffixLength == 0) {
       return encoded;
     }
 
     int[] tokens = new int[prefixLength + encoded.length + suffixLength];
-    if (addBosToken) {
+    if (prefixLength == 1) {
       tokens[0] = bosTokenId;
     }
     System.arraycopy(encoded, 0, tokens, prefixLength, encoded.length);
@@ -1420,7 +1465,7 @@ public final class GgufTokenizer implements Tokenizer {
     if (!useByteLevel) {
       StringBuilder sb = new StringBuilder();
       for (int token : tokens) {
-        if (token != bosTokenId && !isEndOfGeneration(token)) {
+        if (token != decodeDroppedBosId && !isEndOfGeneration(token)) {
           sb.append(decode(token));
         }
       }
@@ -1430,7 +1475,10 @@ public final class GgufTokenizer implements Tokenizer {
     // For byte-level BPE, we need to collect all bytes first and then decode as UTF-8
     List<Byte> byteList = new ArrayList<>();
     for (int token : tokens) {
-      if (token < 0 || token >= vocab.length || token == bosTokenId || isEndOfGeneration(token)) {
+      if (token < 0
+          || token >= vocab.length
+          || token == decodeDroppedBosId
+          || isEndOfGeneration(token)) {
         continue;
       }
       String piece = vocab[token];
@@ -1471,7 +1519,10 @@ public final class GgufTokenizer implements Tokenizer {
   private String decodeWordPiece(int[] tokens) {
     StringBuilder decoded = new StringBuilder();
     for (int token : tokens) {
-      if (token < 0 || token >= vocab.length || token == bosTokenId || isEndOfGeneration(token)) {
+      if (token < 0
+          || token >= vocab.length
+          || token == decodeDroppedBosId
+          || isEndOfGeneration(token)) {
         continue;
       }
       decoded.append(vocab[token].replace('\u2581', ' '));
@@ -1484,7 +1535,10 @@ public final class GgufTokenizer implements Tokenizer {
   private String decodeSentencePiece(int[] tokens) {
     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
     for (int token : tokens) {
-      if (token < 0 || token >= vocab.length || token == bosTokenId || isEndOfGeneration(token)) {
+      if (token < 0
+          || token >= vocab.length
+          || token == decodeDroppedBosId
+          || isEndOfGeneration(token)) {
         continue;
       }
       String piece = vocab[token];
@@ -1506,7 +1560,10 @@ public final class GgufTokenizer implements Tokenizer {
   private String decodeGemma4Bpe(int[] tokens) {
     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
     for (int token : tokens) {
-      if (token < 0 || token >= vocab.length || token == bosTokenId || isEndOfGeneration(token)) {
+      if (token < 0
+          || token >= vocab.length
+          || token == decodeDroppedBosId
+          || isEndOfGeneration(token)) {
         continue;
       }
       String piece = vocab[token];
@@ -1522,7 +1579,10 @@ public final class GgufTokenizer implements Tokenizer {
 
   @Override
   public String decode(int token) {
-    if (token < 0 || token >= vocab.length || token == bosTokenId || isEndOfGeneration(token)) {
+    if (token < 0
+        || token >= vocab.length
+        || token == decodeDroppedBosId
+        || isEndOfGeneration(token)) {
       return "";
     }
     String piece = vocab[token];

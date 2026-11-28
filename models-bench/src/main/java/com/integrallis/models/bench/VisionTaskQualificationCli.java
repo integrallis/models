@@ -154,7 +154,9 @@ public final class VisionTaskQualificationCli {
 
   private static int[] prefix(Tokenizer tokenizer) {
     int[] tokens = tokenizer.encode(PREFIX);
-    if (tokens.length > 0 && tokens[0] == tokenizer.bosToken()) return tokens;
+    if (tokenizer.bosToken() < 0 || (tokens.length > 0 && tokens[0] == tokenizer.bosToken())) {
+      return tokens;
+    }
     int[] withBos = new int[tokens.length + 1];
     withBos[0] = tokenizer.bosToken();
     System.arraycopy(tokens, 0, withBos, 1, tokens.length);

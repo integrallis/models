@@ -208,6 +208,73 @@ class GgufTokenizerTest {
     assertThat(GgufTokenizer.fromMetadata(new GgufMetadata(qwen)).encode("hi")).containsExactly(4);
   }
 
+  /**
+   * Issue #493. Qwen3.5's GGUF declares neither {@code bos_token_id} nor {@code cls_token_id}, and
+   * its id 1 is an ordinary double quote. Assuming 1 as the BOS id made every decode path drop it,
+   * so a quote standing alone vanished from generated JSON.
+   */
+  @Test
+  void byteLevelFileWithoutBosKeepsTheOrdinaryTokenAtIdOne() {
+    Map<String, GgufMetadataValue> entries = qwen35ShapedEntries(1);
+    GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(new GgufMetadata(entries));
+
+    assertThat(tokenizer.bosToken()).isEqualTo(-1);
+    assertThat(tokenizer.decode(1)).isEqualTo("\"");
+    assertThat(tokenizer.decode(new int[] {1})).isEqualTo("\"");
+    assertThat(tokenizer.decode(new int[] {4, 1})).isEqualTo("hi\"");
+    assertThat(tokenizer.encode("hi\"")).containsExactly(4, 1);
+    assertThat(tokenizer.decode(tokenizer.encode("hi\""))).isEqualTo("hi\"");
+  }
+
+  @Test
+  void fileWithoutBosStillFallsBackToAControlTokenAtIdOne() {
+    Map<String, GgufMetadataValue> entries = qwen35ShapedEntries(3);
+    GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(new GgufMetadata(entries));
+
+    assertThat(tokenizer.bosToken()).isEqualTo(1);
+    assertThat(tokenizer.decode(new int[] {1, 4})).isEqualTo("hi");
+  }
+
+  @Test
+  void fileWithoutBosAndATemplateThatEmitsOneAddsNothing() {
+    Map<String, GgufMetadataValue> entries = qwen35ShapedEntries(1);
+    entries.put(
+        "tokenizer.chat_template",
+        new GgufMetadataValue.StringValue(
+            "{{- bos_token -}}{% for m in messages %}{{ m }}{% endfor %}"));
+    assertThat(GgufTokenizer.fromMetadata(new GgufMetadata(entries)).encode("hi"))
+        .containsExactly(4);
+  }
+
+  /** The byte-level fixture with {@code "} at id 1, no BOS or CLS id, and no add_bos_token. */
+  private Map<String, GgufMetadataValue> qwen35ShapedEntries(int typeOfTokenOne) {
+    List<String> tokens = List.of("<unk>", "\"", "h", "i", "hi", "</s>");
+    Map<String, GgufMetadataValue> entries = new LinkedHashMap<>();
+    entries.put(
+        "tokenizer.ggml.tokens",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.STRING,
+            tokens.stream()
+                .map(t -> (GgufMetadataValue) new GgufMetadataValue.StringValue(t))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.token_type",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.INT32,
+            List.of(2, typeOfTokenOne, 1, 1, 1, 3).stream()
+                .map(t -> (GgufMetadataValue) new GgufMetadataValue.Int32Value(t))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.merges",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.STRING,
+            List.of((GgufMetadataValue) new GgufMetadataValue.StringValue("h i"))));
+    entries.put("tokenizer.ggml.model", new GgufMetadataValue.StringValue("gpt2"));
+    entries.put("tokenizer.ggml.pre", new GgufMetadataValue.StringValue("qwen35"));
+    entries.put("tokenizer.ggml.eos_token_id", new GgufMetadataValue.Uint32Value(5));
+    return entries;
+  }
+
   private GgufMetadata createByteLevelMetadata() {
     return createByteLevelMetadata(false, false);
   }

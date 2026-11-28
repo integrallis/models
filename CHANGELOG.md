@@ -6,6 +6,15 @@ All notable changes to models are documented here.
 
 ### Fixed
 
+- **Qwen3.5 no longer loses standalone double quotes when decoding (#493).** A GGUF that
+  declares neither `tokenizer.ggml.bos_token_id` nor `cls_token_id` was given BOS id 1, and every
+  decode path dropped that id. In Qwen3.5's vocabulary id 1 is an ordinary `"`, so a quote before
+  a newline or at the end of the text vanished and pretty-printed JSON did not parse. The fallback
+  to 1 now applies only when token 1 is not an ordinary token (as `<s>` is not), and decode drops
+  the BOS id only when it is a control or unknown token, as llama.cpp's detokenizer does.
+  `Tokenizer.bosToken()` returns `-1` for a vocabulary with no BOS, and embedding an empty input
+  on such a model uses the EOS token. The other six local GGUF tokenizers (LFM2, LFM2.5, Laya,
+  Qwen3, Qwen2.5, MiniLM) decode and encode as before.
 - **A portable session prefix no longer carries native attention state (#425).** The batched
   attention kernel serves only a backend's default sequence; sessions run on the Java KV cache.
   Since 0.5.20 `writePrefix` bundled the kernel's retained store (the default sequence's) with a

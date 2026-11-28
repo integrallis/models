@@ -128,7 +128,8 @@ public final class VisionQualificationCli {
         "A chat between a curious human and an artificial intelligence assistant. The assistant gives helpful, detailed, and polite answers to the human's questions. USER: ";
     String suffix = "\nDescribe this image briefly. ASSISTANT:";
     int[] prefixTokens = tokenizer.encode(prefix);
-    if (prefixTokens.length == 0 || prefixTokens[0] != tokenizer.bosToken()) {
+    if (tokenizer.bosToken() >= 0
+        && (prefixTokens.length == 0 || prefixTokens[0] != tokenizer.bosToken())) {
       int[] withBos = new int[prefixTokens.length + 1];
       withBos[0] = tokenizer.bosToken();
       System.arraycopy(prefixTokens, 0, withBos, 1, prefixTokens.length);
