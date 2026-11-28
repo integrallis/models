@@ -18,7 +18,10 @@ All notable changes to models are documented here.
   per-session totals; `--concurrency N` plays N conversations through the continuous-batching
   scheduler. `synthesize-session` writes a growing conversation (2K to 32K tokens by default),
   labelled synthetic. `decode-churn` runs N decoding sessions while long prompts arrive, once per
-  `--chunk-tokens` setting, keeping every decoder's raw token times and reporting gap percentiles
+  `--chunk-tokens` setting. Arrivals are queued while the scheduler is held at a decoder's gate
+  token and decoders stop a few tokens after the last arrival completes, so the overlap follows from
+  the scheduler's step order, not from thread timing. It keeps every decoder's raw token times and
+  reports gap percentiles
   (all, contended, uncontended), arrival TTFT, aggregate tok/s, and the decode steps each decoder
   took during each arrival's prefill. Reports carry the git commit and a dirty flag. No recorded
   corpus is included (`benchmark-results/agent-replay/README.md` gives the format and provenance

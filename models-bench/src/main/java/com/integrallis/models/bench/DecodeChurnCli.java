@@ -46,6 +46,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 
 /**
@@ -59,6 +61,11 @@ import java.util.function.Supplier;
  * time to first token, the aggregate token rate, and, per arrival, how many tokens every decoder
  * emitted while that arrival was being prefilled: the scheduler interleaves one prefill chunk with
  * each decode step, so that count is the observable trace of the chunk setting.
+ *
+ * <p>Arrivals are queued while the scheduler is held at a decoder's {@code arrival-after-tokens}th
+ * token, and decoders stop {@code decode-tail-tokens} after the last arrival completes ({@code
+ * decode-tokens} is only a cap), so overlap between arrivals and decode follows from the
+ * scheduler's step order rather than from how the caller threads happened to be scheduled.
  *
  * <p>All prompts are synthetic filler sized in the model's tokens. This is the instrument; it makes
  * no claim about any scheduler or host.
@@ -76,6 +83,7 @@ final class DecodeChurnCli {
           "decoders",
           "decoder-prompt-tokens",
           "decode-tokens",
+          "decode-tail-tokens",
           "arrival-lengths",
           "arrival-max-tokens",
           "arrival-after-tokens",
@@ -132,7 +140,8 @@ final class DecodeChurnCli {
         BenchmarkCliArguments.integer(values, "threads", 8),
         BenchmarkCliArguments.integer(values, "decoders", 4),
         BenchmarkCliArguments.integer(values, "decoder-prompt-tokens", 64),
-        BenchmarkCliArguments.integer(values, "decode-tokens", 256),
+        BenchmarkCliArguments.integer(values, "decode-tokens", 4_096),
+        BenchmarkCliArguments.integer(values, "decode-tail-tokens", 16),
         integers(values.getOrDefault("arrival-lengths", "2048,8192,32768"), "arrival-lengths"),
         BenchmarkCliArguments.integer(values, "arrival-max-tokens", 16),
         BenchmarkCliArguments.integer(values, "arrival-after-tokens", 16),
@@ -280,7 +289,75 @@ final class DecodeChurnCli {
   }
 
   /** Raw timings of one round, all in System.nanoTime(). */
-  private record Round(List<RequestTrace> decoders, List<RequestTrace> arrivals) {}
+  private record Round(
+      List<RequestTrace> decoders, List<RequestTrace> arrivals, long pauseStart, long pauseEnd) {}
+
+  /**
+   * What the requests of one round share.
+   *
+   * <p>Every callback below runs on the scheduler's single worker thread, so the order of events
+   * between decoders and arrivals is the scheduler's step order, not a race between caller threads:
+   *
+   * <ul>
+   *   <li>The first decoder to reach {@code gateAfterTokens} holds the worker inside its token
+   *       callback, releases the arrival threads, and returns only once the arrivals that start
+   *       immediately are in the scheduler's queue. No decode step can happen in between, so the
+   *       arrivals are admitted at the next step however slowly their threads were scheduled. The
+   *       one gap per decoder that spans this hold is reported as gated and kept out of the gap
+   *       statistics.
+   *   <li>Decoders stop by cancellation, {@code tailTokens} tokens after the last arrival
+   *       completed, so they are decoding for the whole of every arrival's prefill by construction;
+   *       {@code decode-tokens} is only a hard cap, and a decoder that hits it is reported.
+   * </ul>
+   */
+  private static final class RoundState {
+    final InferencePipeline pipeline;
+    final CountDownLatch arrivalsReleased = new CountDownLatch(1);
+    final AtomicInteger arrivalsOutstanding;
+    final int immediateArrivals;
+    final int gateAfterTokens;
+    final int tailTokens;
+    final long holdTimeoutNanos;
+    boolean gateTaken;
+    long pauseStart;
+    long pauseEnd;
+
+    RoundState(
+        InferencePipeline pipeline,
+        int arrivals,
+        int immediateArrivals,
+        int gateAfterTokens,
+        int tailTokens,
+        long holdTimeoutNanos) {
+      this.pipeline = pipeline;
+      this.arrivalsOutstanding = new AtomicInteger(arrivals);
+      this.immediateArrivals = immediateArrivals;
+      this.gateAfterTokens = gateAfterTokens;
+      this.tailTokens = tailTokens;
+      this.holdTimeoutNanos = holdTimeoutNanos;
+    }
+
+    /** Holds the worker until the immediate arrivals are queued. Worker thread only. */
+    void holdForArrivals() {
+      pauseStart = System.nanoTime();
+      arrivalsReleased.countDown();
+      long deadline = pauseStart + holdTimeoutNanos;
+      while (pipeline.continuousBatchingMetrics().orElseThrow().queuedRequests()
+          < immediateArrivals) {
+        if (System.nanoTime() > deadline) {
+          throw new IllegalStateException(
+              "arrivals were not queued within " + holdTimeoutNanos / 1_000_000 + " ms");
+        }
+        LockSupport.parkNanos(20_000);
+      }
+      pauseEnd = System.nanoTime();
+    }
+
+    /** Releases the arrival threads if no decoder ever reached the gate (it failed first). */
+    void releaseArrivals() {
+      arrivalsReleased.countDown();
+    }
+  }
 
   /** One request's raw record. */
   private static final class RequestTrace implements TokenStream {
@@ -289,39 +366,55 @@ final class DecodeChurnCli {
     long completed;
     Throwable failure;
     GenerationMetrics metrics;
-    private final CountDownLatch gate;
-    private final int gateAfterTokens;
-    private boolean gateReleased;
+    private final RoundState round;
+    private final boolean decoder;
+    private int tokensAfterArrivals;
+    private boolean finished;
 
-    RequestTrace(CountDownLatch gate, int gateAfterTokens) {
-      this.gate = gate;
-      this.gateAfterTokens = gateAfterTokens;
+    RequestTrace(RoundState round, boolean decoder) {
+      this.round = round;
+      this.decoder = decoder;
     }
 
     @Override
     public void onToken(String token) {
       tokenTimes.add(System.nanoTime());
-      if (gate != null && !gateReleased && tokenTimes.size() >= gateAfterTokens) {
-        gateReleased = true;
-        gate.countDown();
+      if (!decoder) {
+        return;
+      }
+      if (round.arrivalsOutstanding.get() == 0) {
+        tokensAfterArrivals++;
+      }
+      if (!round.gateTaken && tokenTimes.size() == round.gateAfterTokens) {
+        round.gateTaken = true;
+        round.holdForArrivals();
       }
     }
 
     @Override
-    public void onComplete() {}
+    public boolean isCancelled() {
+      return decoder
+          && round.arrivalsOutstanding.get() == 0
+          && tokensAfterArrivals >= round.tailTokens;
+    }
+
+    @Override
+    public void onComplete() {
+      finish();
+    }
 
     @Override
     public void onError(Throwable error) {
       if (failure == null) {
         failure = error;
       }
+      finish();
     }
 
-    /** Releases the arrival gate if this decoder never reached the token count that opens it. */
-    void releaseGate() {
-      if (gate != null && !gateReleased) {
-        gateReleased = true;
-        gate.countDown();
+    private void finish() {
+      if (!decoder && !finished) {
+        finished = true;
+        round.arrivalsOutstanding.decrementAndGet();
       }
     }
   }
@@ -331,9 +424,16 @@ final class DecodeChurnCli {
       throws InterruptedException, ExecutionException {
     int decoders = configuration.decoders();
     int arrivals = configuration.arrivalLengths().size();
+    RoundState state =
+        new RoundState(
+            pipeline,
+            arrivals,
+            configuration.arrivalIntervalMillis() == 0 ? arrivals : 1,
+            configuration.arrivalAfterTokens(),
+            configuration.decodeTailTokens(),
+            TimeUnit.SECONDS.toNanos(60));
     CountDownLatch ready = new CountDownLatch(decoders + arrivals);
     CountDownLatch start = new CountDownLatch(1);
-    CountDownLatch arrivalGate = new CountDownLatch(decoders);
     List<Future<RequestTrace>> decoderFutures = new ArrayList<>(decoders);
     List<Future<RequestTrace>> arrivalFutures = new ArrayList<>(arrivals);
     try (var callers = Executors.newFixedThreadPool(decoders + arrivals)) {
@@ -342,12 +442,7 @@ final class DecodeChurnCli {
         decoderFutures.add(
             callers.submit(
                 () -> {
-                  RequestTrace stream =
-                      new RequestTrace(
-                          arrivalGate, Math.max(1, configuration.arrivalAfterTokens()));
-                  if (configuration.arrivalAfterTokens() == 0) {
-                    stream.releaseGate();
-                  }
+                  RequestTrace stream = new RequestTrace(state, true);
                   try (TextGenerationSession session = pipeline.openGenerationSession()) {
                     ready.countDown();
                     start.await();
@@ -371,7 +466,7 @@ final class DecodeChurnCli {
                     stream.completed = System.nanoTime();
                     stream.metrics = session.lastGenerationMetrics();
                   } finally {
-                    stream.releaseGate();
+                    state.releaseArrivals();
                   }
                   return stream;
                 }));
@@ -383,11 +478,11 @@ final class DecodeChurnCli {
         arrivalFutures.add(
             callers.submit(
                 () -> {
-                  RequestTrace stream = new RequestTrace(null, 0);
+                  RequestTrace stream = new RequestTrace(state, false);
                   try (TextGenerationSession session = pipeline.openGenerationSession()) {
                     ready.countDown();
                     start.await();
-                    arrivalGate.await();
+                    state.arrivalsReleased.await();
                     if (delayNanos > 0) {
                       TimeUnit.NANOSECONDS.sleep(delayNanos);
                     }
@@ -419,11 +514,15 @@ final class DecodeChurnCli {
       for (Future<RequestTrace> future : arrivalFutures) {
         arrivalStreams.add(future.get());
       }
-      return new Round(List.copyOf(decoderStreams), List.copyOf(arrivalStreams));
+      return new Round(
+          List.copyOf(decoderStreams),
+          List.copyOf(arrivalStreams),
+          state.pauseStart,
+          state.pauseEnd);
     }
   }
 
-  /** Keeps a decoder decoding for its whole budget, so its gaps cover every arrival. */
+  /** Keeps end-of-generation from stopping a decoder before the arrivals are done. */
   private static TokenConstraint endOfGenerationSuppressed(Tokenizer tokenizer) {
     return new TokenConstraint() {
       @Override
@@ -471,10 +570,16 @@ final class DecodeChurnCli {
       RequestTrace stream = round.decoders().get(decoder);
       List<Long> times = stream.tokenTimes;
       int contendedGaps = 0;
+      int gatedGaps = 0;
       for (int index = 1; index < times.size(); index++) {
         long from = times.get(index - 1);
         long to = times.get(index);
         double gap = (to - from) / 1_000_000.0;
+        if (round.pauseEnd() > 0 && from < round.pauseEnd() && to > round.pauseStart()) {
+          // spans the instrument's own hold while the arrivals were queued: not a scheduler gap
+          gatedGaps++;
+          continue;
+        }
         all.add(gap);
         if (overlapsAny(from, to, windows)) {
           contended.add(gap);
@@ -490,6 +595,10 @@ final class DecodeChurnCli {
               times.size(),
               Math.max(0, times.size() - 1),
               contendedGaps,
+              gatedGaps,
+              stream.metrics == null
+                  ? null
+                  : stream.metrics.stopReason().map(Enum::name).orElse(null),
               stream.failure == null ? null : String.valueOf(stream.failure),
               micros(stream.submitted - origin),
               times.isEmpty() ? null : (times.getFirst() - stream.submitted) / 1_000_000.0,
@@ -621,6 +730,7 @@ final class DecodeChurnCli {
       int decoders,
       int decoderPromptTokens,
       int decodeTokens,
+      int decodeTailTokens,
       List<Integer> arrivalLengths,
       int arrivalMaxTokens,
       int arrivalAfterTokens,
@@ -647,10 +757,11 @@ final class DecodeChurnCli {
           || decoders <= 0
           || decoderPromptTokens <= 0
           || decodeTokens <= 1
+          || decodeTailTokens <= 0
           || arrivalLengths.isEmpty()
           || arrivalLengths.stream().anyMatch(length -> length <= 0)
           || arrivalMaxTokens <= 0
-          || arrivalAfterTokens < 0
+          || arrivalAfterTokens <= 0
           || arrivalAfterTokens >= decodeTokens
           || arrivalIntervalMillis < 0
           || chunkTokens.isEmpty()
@@ -669,7 +780,8 @@ final class DecodeChurnCli {
       int threads,
       int decoders,
       int decoderPromptTokens,
-      int decodeTokens,
+      int decodeTokensCap,
+      int decodeTailTokens,
       List<Integer> arrivalLengths,
       int arrivalMaxTokens,
       int arrivalAfterTokens,
@@ -691,6 +803,7 @@ final class DecodeChurnCli {
           configuration.decoders(),
           configuration.decoderPromptTokens(),
           configuration.decodeTokens(),
+          configuration.decodeTailTokens(),
           configuration.arrivalLengths(),
           configuration.arrivalMaxTokens(),
           configuration.arrivalAfterTokens(),
@@ -725,6 +838,10 @@ final class DecodeChurnCli {
   /**
    * One decoding session.
    *
+   * @param gatedGaps gaps that span the instrument's hold while arrivals were queued; excluded from
+   *     every gap statistic (one per decoder when the hold happened)
+   * @param stopReason {@code CANCELLED} when it stopped after the arrivals, {@code MAX_TOKENS} when
+   *     it hit the hard cap first
    * @param tokenTimesMicros every token's arrival, in microseconds from the round's first submit
    */
   record DecoderMeasurement(
@@ -733,6 +850,8 @@ final class DecodeChurnCli {
       int completionTokens,
       int gaps,
       int contendedGaps,
+      int gatedGaps,
+      String stopReason,
       String error,
       long submittedMicros,
       Double ttftMillis,

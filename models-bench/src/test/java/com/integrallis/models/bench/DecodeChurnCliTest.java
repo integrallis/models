@@ -38,7 +38,11 @@ import org.junit.jupiter.api.TestInstance;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DecodeChurnCliTest {
 
-  private static final int DECODE_TOKENS = 40;
+  /** Hard cap on decoder tokens; with cancellation after the arrivals it is never reached. */
+  private static final int DECODE_CAP = 50;
+
+  private static final int GATE_TOKENS = 4;
+  private static final int TAIL_TOKENS = 4;
   private static final int ARRIVAL_TOKENS = 48;
 
   private Path model;
@@ -49,7 +53,9 @@ class DecodeChurnCliTest {
     Path fixtures = Files.createTempDirectory("decode-churn-");
     model = NanoGgufModel.writeHalfPrecisionProjections(fixtures.resolve("nano.gguf"));
     result =
-        DecodeChurnCli.profile(() -> PureJavaBackend.load(model), configuration(List.of(4, 64)));
+        DecodeChurnCli.profile(
+            () -> PureJavaBackend.load(model),
+            configuration(List.of(4, 64), List.of(ARRIVAL_TOKENS), 0));
   }
 
   @Test
@@ -58,23 +64,28 @@ class DecodeChurnCliTest {
     assertThat(result.settings()).hasSize(2);
     for (DecodeChurnCli.SettingResult setting : result.settings()) {
       assertThat(setting.decoders()).hasSize(2);
+      int recordedGaps = 0;
       for (DecodeChurnCli.DecoderMeasurement decoder : setting.decoders()) {
         assertThat(decoder.error()).isNull();
-        // end of generation is suppressed, so every decoder spends its whole budget
-        assertThat(decoder.completionTokens()).isEqualTo(DECODE_TOKENS);
-        assertThat(decoder.gaps()).isEqualTo(DECODE_TOKENS - 1);
-        assertThat(decoder.tokenTimesMicros()).hasSize(DECODE_TOKENS).isSorted();
+        // decoders stop by cancellation after the arrivals, never at the cap
+        assertThat(decoder.stopReason()).isEqualTo("CANCELLED");
+        assertThat(decoder.completionTokens()).isLessThan(DECODE_CAP);
+        assertThat(decoder.gaps()).isEqualTo(decoder.completionTokens() - 1);
+        assertThat(decoder.tokenTimesMicros()).hasSize(decoder.completionTokens()).isSorted();
+        // exactly one gap per decoder spans the hold while the arrival was queued
+        assertThat(decoder.gatedGaps()).isEqualTo(1);
+        recordedGaps += decoder.gaps() - decoder.gatedGaps();
       }
-      assertThat(setting.allGaps().count()).isEqualTo(2 * (DECODE_TOKENS - 1));
+      assertThat(setting.allGaps().count()).isEqualTo(recordedGaps);
       assertThat(setting.contendedGaps().count() + setting.uncontendedGaps().count())
           .isEqualTo(setting.allGaps().count());
-      assertThat(setting.contendedGaps().count()).isPositive();
       assertThat(setting.allGaps().p50Millis()).isLessThanOrEqualTo(setting.allGaps().p99Millis());
       assertThat(setting.decodersOutlivedArrivals()).isTrue();
       assertThat(setting.scheduler().completedRequests()).isEqualTo(3);
       assertThat(setting.scheduler().largestBatch()).isGreaterThanOrEqualTo(2);
-      assertThat(setting.totalTokens()).isEqualTo(2L * DECODE_TOKENS + 2);
     }
+    // with chunked prefill the arrival spans several decode steps, so some gaps are contended
+    assertThat(result.settings().getFirst().contendedGaps().count()).isPositive();
   }
 
   @Test
@@ -86,10 +97,16 @@ class DecodeChurnCliTest {
       assertThat(arrival.tokensReused()).isZero();
       assertThat(arrival.completionTokens()).isEqualTo(2);
       assertThat(arrival.ttftMillis()).isNotNull().isPositive();
-      // submitted only after both decoders had produced their gate tokens
-      DecodeChurnCli.DecoderMeasurement first = setting.decoders().getFirst();
-      assertThat(arrival.submittedMicros()).isGreaterThanOrEqualTo(first.tokenTimesMicros().get(3));
-      assertThat(arrival.firstTokenMicros()).isLessThan(first.tokenTimesMicros().getLast());
+      // submitted while the scheduler was held at a decoder's gate token
+      assertThat(setting.decoders())
+          .anySatisfy(
+              decoder ->
+                  assertThat(decoder.tokenTimesMicros().get(GATE_TOKENS - 1))
+                      .isLessThanOrEqualTo(arrival.submittedMicros()));
+      // and every decoder kept decoding past its first token
+      for (DecodeChurnCli.DecoderMeasurement decoder : setting.decoders()) {
+        assertThat(arrival.firstTokenMicros()).isLessThan(decoder.tokenTimesMicros().getLast());
+      }
     }
     assertThat(result.settings().getFirst().arrivals().getFirst().concurrentWithDecode()).isTrue();
   }
@@ -104,16 +121,18 @@ class DecodeChurnCliTest {
     DecodeChurnCli.ArrivalMeasurement chunked = small.arrivals().getFirst();
     int chunks = (chunked.promptTokens() + 3) / 4;
     assertThat(chunked.expectedPrefillChunks()).isEqualTo(chunks);
-    // the scheduler interleaves one prefill chunk with each decode step, so each decoder takes
-    // about one step per chunk while the arrival is prefilled (one either side for the boundary)
+    // Each scheduler step runs one prefill chunk and then one decode step, on one thread. The
+    // arrival is queued while the scheduler is held, so it is admitted at the next step; its first
+    // token comes in the step of its last chunk, before that step's decode. A decoder therefore
+    // emits chunks - 1 tokens in the window, plus one if its gate-step token came after the hold.
     assertThat(chunked.decoderTokensDuringPrefill())
         .hasSize(2)
-        .allSatisfy(count -> assertThat(count).isBetween(chunks - 1, chunks + 1));
+        .allSatisfy(count -> assertThat(count).isBetween(chunks - 1, chunks));
 
     DecodeChurnCli.ArrivalMeasurement unchunked = whole.arrivals().getFirst();
     assertThat(unchunked.expectedPrefillChunks()).isEqualTo(1);
     assertThat(unchunked.decoderTokensDuringPrefill())
-        .allSatisfy(count -> assertThat(count).isBetween(0, 2));
+        .allSatisfy(count -> assertThat(count).isBetween(0, 1));
   }
 
   @Test
@@ -127,7 +146,7 @@ class DecodeChurnCliTest {
     assertThat(json.get("synthetic").asBoolean()).isTrue();
     assertThat(json.get("sourceRevision").has("gitCommit")).isTrue();
     assertThat(json.get("settings").get(0).get("decoders").get(0).get("tokenTimesMicros"))
-        .hasSize(DECODE_TOKENS);
+        .hasSize(result.settings().get(0).decoders().get(0).completionTokens());
   }
 
   @Test
@@ -141,6 +160,7 @@ class DecodeChurnCliTest {
             1,
             4,
             8,
+            2,
             List.of(80),
             2,
             2,
@@ -174,7 +194,8 @@ class DecodeChurnCliTest {
     assertThat(parsed.vocabulary()).isEqualTo(SyntheticWorkload.DEFAULT_VOCABULARY);
   }
 
-  private DecodeChurnCli.Configuration configuration(List<Integer> chunks) {
+  private DecodeChurnCli.Configuration configuration(
+      List<Integer> chunks, List<Integer> arrivals, int intervalMillis) {
     return new DecodeChurnCli.Configuration(
         new PureJavaModelSource(model.toString(), model),
         0,
@@ -182,11 +203,12 @@ class DecodeChurnCliTest {
         1,
         2,
         4,
-        DECODE_TOKENS,
-        List.of(ARRIVAL_TOKENS),
+        DECODE_CAP,
+        TAIL_TOKENS,
+        arrivals,
         2,
-        4,
-        0,
+        GATE_TOKENS,
+        intervalMillis,
         chunks,
         0,
         false,
