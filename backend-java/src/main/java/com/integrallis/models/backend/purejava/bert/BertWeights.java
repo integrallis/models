@@ -120,16 +120,26 @@ final class BertWeights {
             : table(file, "position_embd.weight", config.contextLength(), dim);
     GgufTensorData tokenTypes = file.getTensor("token_types.weight");
     long[] tokenTypeShape = tokenTypes.shape();
-    if (tokenTypeShape.length != 2 || tokenTypeShape[0] != dim || tokenTypeShape[1] < 1) {
+    // A single-row table (XLM-RoBERTa's type_vocab_size = 1) can be stored one-dimensional:
+    // gpustack/bge-m3-GGUF carries [1024], not [1024, 1]. llama.cpp reads either as one row (#483).
+    boolean singleRow = tokenTypeShape.length == 1 && tokenTypeShape[0] == dim;
+    boolean table =
+        tokenTypeShape.length == 2 && tokenTypeShape[0] == dim && tokenTypeShape[1] >= 1;
+    if (!singleRow && !table) {
       throw new IllegalArgumentException(
           "token_types.weight shape must be ["
+              + dim
+              + "] or ["
               + dim
               + ", >=1]: "
               + Arrays.toString(tokenTypeShape));
     }
     Matrix tokenTypeEmbeddings =
         new Matrix(
-            tokenTypes.dataSegment(), tokenTypes.type(), Math.toIntExact(tokenTypeShape[1]), dim);
+            tokenTypes.dataSegment(),
+            tokenTypes.type(),
+            singleRow ? 1 : Math.toIntExact(tokenTypeShape[1]),
+            dim);
 
     Layer[] layers = new Layer[config.numLayers()];
     for (int layer = 0; layer < layers.length; layer++) {
