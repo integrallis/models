@@ -17,6 +17,18 @@ All notable changes to models are documented here.
 
 ### Fixed
 
+- **bge-m3 (XLM-RoBERTa) loads on the BERT path (#483).** `gpustack/bge-m3-GGUF` stores its
+  single token-type row as the one-dimensional `token_types.weight [1024]`, and `BertWeights`
+  accepted only `[dim, n]`, so the model could not be loaded. A one-dimensional table is now read
+  as one row, as llama.cpp reads it; `BertWeightsTokenTypesTest` fails without the change and
+  shows the two layouts encode identically. On the pinned Q8_0 the runtime then matches llama.cpp
+  `918fe468` at min cosine 0.99976 on the committed 8 probes and 0.99953 on 44 WMT24++ sentences in
+  ten languages, with token ids identical to llama.cpp and to BAAI's `tokenizer.json` on all 52;
+  the GGUF's position table is HF's shifted by two rows, bit for bit
+  (`benchmark-results/2026-11-28-bge-m3-intake/`). The models-bench `embedding-equivalence` gate
+  gains a bge-m3 reference and `--probes`/`--reference` to run a caller's probe file against the
+  reference generated from it, with the same digest checks. `BgeM3EmbeddingModelFixtureIntegrationTest`
+  (`:backend-java:bgeM3EmbeddingIntegrationTest`) runs when the fixture is installed.
 - **Qwen3.5 no longer loses standalone double quotes when decoding (#493).** A GGUF that
   declares neither `tokenizer.ggml.bos_token_id` nor `cls_token_id` was given BOS id 1, and every
   decode path dropped that id. In Qwen3.5's vocabulary id 1 is an ordinary `"`, so a quote before

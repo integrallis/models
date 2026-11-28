@@ -146,6 +146,8 @@ val modelFixtures =
         modelFixture("downloadMaplePreviewTq10Model", "maple_preview_tq1_0"),
         modelFixture("downloadLayaBf16Model", "laya_bf16"),
         modelFixture("downloadEmbeddingGemma2Q80Model", "embeddinggemma2_q8_0"),
+        // 635 MB, so marked slow: the ordinary integrationTest does not fetch it. Its own task does.
+        modelFixture("downloadBgeM3Q80Model", "bge_m3_q8_0"),
         modelFixture(
             "downloadQwen306BQ40Model",
             "qwen3_0_6b_q4_0",
@@ -1226,6 +1228,25 @@ tasks.register<Test>("nomicEmbeddingIntegrationTest") {
     outputs.upToDateWhen { false }
     maxParallelForks = 1
     maxHeapSize = "2g"
+}
+
+tasks.register<Test>("bgeM3EmbeddingIntegrationTest") {
+    description = "Run the pinned bge-m3 Q8_0 (XLM-RoBERTa, unigram) pure-Java embedding tests"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform {
+        includeTags("model-fixture")
+    }
+    filter {
+        includeTestsMatching("com.integrallis.models.backend.purejava.BgeM3*")
+    }
+    dependsOn(tasks.named("downloadBgeM3Q80Model"))
+    jvmArgs("--add-modules", "jdk.incubator.vector")
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    outputs.upToDateWhen { false }
+    maxParallelForks = 1
+    maxHeapSize = "3g"
 }
 
 tasks.register<Test>("bgeSmallEmbeddingIntegrationTest") {
