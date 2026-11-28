@@ -1259,8 +1259,8 @@ public final class PureJavaBackend
 
   /**
    * Consumes projected image rows into one session, so an image can be part of a frozen, forked or
-   * portable prefix (#425). Row by row; see {@link
-   * com.integrallis.models.backend.purejava.llama.LlamaForwardPass#prefillEmbeddings(
+   * portable prefix (#425). Batched like session token prefill when the plan batches (#492); see
+   * {@link com.integrallis.models.backend.purejava.llama.LlamaForwardPass#prefillEmbeddings(
    * com.integrallis.models.backend.purejava.llama.LlamaForwardPass.Session, float[], int)}.
    */
   public float[] prefillEmbeddings(

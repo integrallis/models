@@ -164,6 +164,82 @@ class LlamaHiddenStatePrefillTest {
     assertThat(image.prefillEmbeddings(rows, 0)).containsExactly(expected);
   }
 
+  /**
+   * Issue #492. Session image rows take the session's batched token path, so a row equal to a
+   * token's embedding must give exactly what that token gives there: same final logits, same
+   * continuation, same KV cache. Ten rows after a three-token prefix, at batch capacity four, cover
+   * an offset start, full chunks and a ragged last chunk.
+   */
+  @Test
+  void sessionImageRowsMatchTheSessionTokenPathExactlyAndTakeTheBatchedPath() {
+    Fixture fixture = new Fixture();
+    int[] head = {2, 9, 4};
+    int[] tokens = {1, 3, 2, 5, 6, 8, 12, 14, 20, 30};
+    float[] rows = embeddingRows(fixture, tokens);
+
+    LlamaForwardPass text = fixture.newPass();
+    LlamaForwardPass.Session textSession = text.openSession();
+    text.prefill(textSession, head, 0);
+    float[] expected = text.prefill(textSession, tokens, head.length).clone();
+
+    LlamaForwardPass image = fixture.newPass();
+    LlamaForwardPass.Session imageSession = image.openSession();
+    image.prefill(imageSession, head, 0);
+    float[] actual = image.prefillEmbeddings(imageSession, rows, head.length);
+
+    assertThat(image.batchedSessionEmbeddingPrefills()).isEqualTo(1);
+    assertThat(actual).containsExactly(expected);
+    assertThat(imageSession.checkpoint()).isEqualTo(head.length + tokens.length);
+    int next = head.length + tokens.length;
+    assertThat(image.forward(imageSession, 7, next))
+        .containsExactly(text.forward(textSession, 7, next));
+  }
+
+  /** The batched session image rows stay within reduction tolerance of the row-by-row path. */
+  @Test
+  void sessionImageRowsMatchTheRowByRowPathWithinTolerance() {
+    Fixture fixture = new Fixture();
+    int[] tokens = {1, 3, 2, 5, 6, 8, 12, 14, 20, 30};
+
+    LlamaForwardPass rowByRow = fixture.newPass();
+    LlamaForwardPass.Session rowSession = rowByRow.openSession();
+    float[] expected = null;
+    for (int position = 0; position < tokens.length; position++) {
+      expected = rowByRow.forward(rowSession, tokens[position], position);
+    }
+
+    LlamaForwardPass image = fixture.newPass();
+    LlamaForwardPass.Session imageSession = image.openSession();
+    float[] actual = image.prefillEmbeddings(imageSession, embeddingRows(fixture, tokens), 0);
+
+    assertThat(actual).containsExactly(expected, within(SIMD_REDUCTION_TOLERANCE));
+    assertThat(image.forward(imageSession, 7, tokens.length))
+        .containsExactly(
+            rowByRow.forward(rowSession, 7, tokens.length), within(SIMD_REDUCTION_TOLERANCE));
+  }
+
+  @Test
+  void aSingleSessionImageRowTakesTheRowPath() {
+    Fixture fixture = new Fixture();
+    LlamaForwardPass image = fixture.newPass();
+    LlamaForwardPass.Session session = image.openSession();
+    float[] actual = image.prefillEmbeddings(session, embeddingRows(fixture, new int[] {5}), 0);
+
+    assertThat(image.batchedSessionEmbeddingPrefills()).isZero();
+    LlamaForwardPass text = fixture.newPass();
+    assertThat(actual).containsExactly(text.forward(text.openSession(), 5, 0));
+  }
+
+  private static float[] embeddingRows(Fixture fixture, int[] tokens) {
+    float[] rows = new float[tokens.length * DIM];
+    float[] row = new float[DIM];
+    for (int i = 0; i < tokens.length; i++) {
+      fixture.weights.embedToken(tokens[i], row);
+      System.arraycopy(row, 0, rows, i * DIM, DIM);
+    }
+    return rows;
+  }
+
   @Test
   void invalidEmbeddingRowsDoNotAdvanceTheSequence() {
     Fixture fixture = new Fixture();

@@ -1,0 +1,4 @@
+    INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=6 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+    LLAVA-PORTABLE positions=595 imageRows=576 bytes=623902939 donorPrefillMs=2985318 importMs=13433 recomputeMs=3120588 argmax=23196 identicalToDonor=true identicalToRecompute=true
+LlavaRealModelPortablePrefixIntegrationTest > aTextAndImagePrefixMovesExactlyBetweenIndependentBackends() PASSED
+BUILD SUCCESSFUL in 1h 43m
