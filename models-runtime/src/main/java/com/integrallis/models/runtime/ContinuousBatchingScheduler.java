@@ -101,6 +101,40 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
     Objects.requireNonNull(constraint, "constraint");
     long requestStarted = System.nanoTime();
     TokenizedPrompt tokenized = tokenize(prompt);
+    return generate(state, tokenized, requestStarted, options, stream, constraint);
+  }
+
+  /** Generates from token IDs already produced by this scheduler's backend tokenizer. */
+  GenerationMetrics generate(
+      SessionState state,
+      int[] promptTokens,
+      Duration tokenization,
+      SamplingOptions options,
+      TokenStream stream,
+      TokenConstraint constraint) {
+    Objects.requireNonNull(options, "options");
+    Objects.requireNonNull(stream, "stream");
+    Objects.requireNonNull(constraint, "constraint");
+    if (promptTokens.length == 0) {
+      throw new IllegalArgumentException("prompt produced no tokens");
+    }
+    return generate(
+        state,
+        new TokenizedPrompt(promptTokens, tokenization),
+        // Count the earlier tokenization so phase timings match an inline-tokenized request.
+        System.nanoTime() - tokenization.toNanos(),
+        options,
+        stream,
+        constraint);
+  }
+
+  private GenerationMetrics generate(
+      SessionState state,
+      TokenizedPrompt tokenized,
+      long requestStarted,
+      SamplingOptions options,
+      TokenStream stream,
+      TokenConstraint constraint) {
     Request request =
         Request.generation(state, tokenized, options, stream, constraint, requestStarted);
     if (!submit(request)) {
@@ -192,6 +226,7 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
   }
 
   private boolean submit(Request request) {
+    request.enqueuedAt = System.nanoTime();
     return !closed && waiting.offer(request);
   }
 
@@ -252,6 +287,7 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
       }
       try {
         long started = System.nanoTime();
+        request.queueDelay = Optional.of(Duration.ofNanos(elapsed(request.enqueuedAt, started)));
         if (request.promptTokens.length > backend.contextCapacity()) {
           throw new IllegalArgumentException(
               "prompt token count "
@@ -262,7 +298,8 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
         synchronized (executionLock) {
           request.state.requireRetainedPromptPrefix(request.promptTokens);
           int reusable =
-              reusablePrefixLength(request.state.cachedPromptTokens, request.promptTokens);
+              PromptLineage.reusablePrefixLength(
+                  request.state.cachedPromptTokens, request.promptTokens);
           if (reusable == 0 || request.state.session.checkpoint() < reusable) {
             backend.reset(request.state.session);
             reusable = 0;
@@ -481,7 +518,7 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
 
   private void completeGeneration(Request request, StopReason stopReason) {
     request.emitter.finish();
-    request.state.cachedPromptTokens = request.promptTokens.clone();
+    request.state.retainPromptTokens(request.promptTokens.clone());
     long completedAt = System.nanoTime();
     GenerationUsage usage =
         new GenerationUsage(request.promptTokens.length, request.generatedTokens);
@@ -497,7 +534,7 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
   }
 
   private void completePrefill(Request request) {
-    request.state.cachedPromptTokens = request.promptTokens.clone();
+    request.state.retainPromptTokens(request.promptTokens.clone());
     long completedAt = System.nanoTime();
     PromptPrefillMetrics metrics =
         new PromptPrefillMetrics(
@@ -514,7 +551,7 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
     if (request.isDone()) {
       return;
     }
-    request.state.cachedPromptTokens = null;
+    request.state.retainPromptTokens(null);
     try {
       synchronized (executionLock) {
         backend.reset(request.state.session);
@@ -541,18 +578,6 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
     }
   }
 
-  private static int reusablePrefixLength(int[] cached, int[] prompt) {
-    if (cached == null) {
-      return 0;
-    }
-    int shared = 0;
-    int limit = Math.min(cached.length, prompt.length);
-    while (shared < limit && cached[shared] == prompt[shared]) {
-      shared++;
-    }
-    return Math.min(shared, prompt.length - 1);
-  }
-
   private static long elapsed(long started, long completed) {
     return Math.max(0, completed - started);
   }
@@ -560,7 +585,9 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
   static final class SessionState {
     private final InferenceSession session;
     private volatile int[] cachedPromptTokens;
-    private int[] retainedPromptPrefix;
+    private volatile int[] retainedPromptPrefix;
+    private final java.util.concurrent.atomic.AtomicLong promptLineageEpoch =
+        new java.util.concurrent.atomic.AtomicLong();
     private volatile GenerationMetrics lastGenerationMetrics = GenerationMetrics.unavailable();
 
     private SessionState(InferenceSession session) {
@@ -572,7 +599,28 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
     }
 
     void invalidatePromptCache() {
-      cachedPromptTokens = null;
+      retainPromptTokens(null);
+    }
+
+    long promptLineageEpoch() {
+      return promptLineageEpoch.get();
+    }
+
+    /** Observes reuse without touching the backend; the caller serializes session operations. */
+    PromptReuseObservation observePromptReuse(int[] promptTokens, Duration tokenization) {
+      return PromptLineage.observe(
+          promptTokens,
+          cachedPromptTokens,
+          retainedPromptPrefix,
+          promptLineageEpoch.get(),
+          true,
+          tokenization,
+          tokenization);
+    }
+
+    private void retainPromptTokens(int[] promptTokens) {
+      cachedPromptTokens = promptTokens;
+      promptLineageEpoch.incrementAndGet();
     }
 
     void restorePromptCache(int[] promptTokens) {
@@ -584,25 +632,16 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
                 + " != "
                 + session.checkpoint());
       }
-      cachedPromptTokens = promptTokens.clone();
+      retainPromptTokens(promptTokens.clone());
       if (retainedPromptPrefix == null) {
         retainedPromptPrefix = promptTokens.clone();
       }
     }
 
     private void requireRetainedPromptPrefix(int[] promptTokens) {
-      if (retainedPromptPrefix == null) {
-        return;
-      }
-      if (promptTokens.length <= retainedPromptPrefix.length) {
+      if (!PromptLineage.retainsPreparedPrefix(retainedPromptPrefix, promptTokens)) {
         throw new IllegalArgumentException(
             "prompt must retain its prepared prefix and add at least one token");
-      }
-      for (int index = 0; index < retainedPromptPrefix.length; index++) {
-        if (promptTokens[index] != retainedPromptPrefix[index]) {
-          throw new IllegalArgumentException(
-              "prompt must retain its prepared prefix and add at least one token");
-        }
       }
     }
   }
@@ -636,6 +675,8 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
     private int pendingToken = -1;
     private int generatedTokens;
     private boolean prepared;
+    private long enqueuedAt;
+    private Optional<Duration> queueDelay = Optional.empty();
 
     private Request(
         SessionState state,
@@ -706,7 +747,8 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
           Duration.ofNanos(elapsed(submittedAt, completedAt)),
           measuredUsage,
           promptCache,
-          Optional.ofNullable(usage == null ? null : stopReason));
+          Optional.ofNullable(usage == null ? null : stopReason),
+          queueDelay);
     }
   }
 }

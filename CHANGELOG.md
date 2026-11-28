@@ -14,6 +14,31 @@ All notable changes to models are documented here.
   ModelJars route supplies the native projection kernel. A published comparison can now say which
   route it measured. `NativeKernelRouteDiagnosticsTest` covers both cases.
 
+- **Virtual-chat routing can observe the current prompt's reusable prefix (#394, #395, #396).**
+  `TextGenerationSession.preparePrompt` tokenizes a prompt with the session's own tokenizer and
+  compares it with the token lineage the execution path retains, without prefilling, rewinding,
+  resetting, allocating or generating. `generate(PreparedPrompt, ...)` executes it without
+  tokenizing again, and execution still recomputes reuse from the state it holds, so a stale
+  prediction costs recomputation, never a different answer. Every session generation now takes this
+  one path. `VirtualChatModel.Turn.observeReuse` gives a selector that observation per member,
+  rendered through the member's own projection and template; the selected member executes the
+  prompt its observation prepared. Each `Response` carries `RouteTelemetry`: predicted versus
+  realized reused/computed tokens, a miss reason (`MATCHED`, `STALE`, `DIVERGED`, `IN_FLIGHT`,
+  `NOT_OBSERVED`), observation, rendering and selector time. `MemberState` keeps served and
+  inactive-warming prefill work apart, and `GenerationMetrics.queueDelay` is reported where it is
+  measured and empty, never zero, where it is not. `TextGenerationSession.residentStateBytes`
+  counts a shared-prefix fork's storage once. In the router, `RoutingContinuity.prefixObserver`
+  observes only candidates that passed eligibility and continuity locks, and
+  `AdaptiveRoutingOptions.prefillTimeWeight` enables an experimental ranking by estimated time
+  (pending work plus uncached tokens times each destination's measured prefill rate), charging
+  work as soon as it is assigned through a releasable `WorkReservation`; absent or stale
+  measurements are unknown and keep the existing terms. **Both are opt-in**:
+  `VirtualChatRouter` still defaults to previous prompt lengths, and the time weight defaults to
+  zero, until real multi-turn qualification (#398) compares them. Tests:
+  `PromptReuseObservationTest` (sequential and continuous batching, reset, early edit, concurrent
+  invalidation, cancellation, close, shared-prefix forks), `VirtualChatReuseObservationTest`,
+  `PrefillCostRoutingTest`. Selection tests use synthetic inputs; no latency benefit is claimed.
+
 ### Changed
 
 - **Session image rows are prefilled in batches (#492).** `prefillEmbeddings(Session, ...)`, the

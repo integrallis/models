@@ -15,11 +15,16 @@
  */
 package com.integrallis.models.router;
 
+import com.integrallis.models.runtime.GenerationMetrics;
+import com.integrallis.models.runtime.PromptReuseObservation;
 import com.integrallis.models.runtime.chat.ChatMessage;
 import com.integrallis.models.runtime.chat.ChatRole;
 import com.integrallis.models.runtime.chat.VirtualChatModel;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /** Adapts the provider-neutral {@link ModelRouter} to an in-process virtual chat session. */
@@ -27,10 +32,37 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
   private final ModelRouter router;
   private final Function<VirtualChatModel.Turn, RoutingRequest> requestFactory;
   private final Function<VirtualChatModel.Turn, RoutingContinuity> continuityFactory;
+  private final Map<String, WorkReservation> reservations = new ConcurrentHashMap<>();
 
-  /** Routes by the turn's explicit task and real per-member prompt-cache evidence. */
+  /** Which cache evidence the default continuity mapping gives the router. */
+  public enum CacheEvidence {
+    /**
+     * Each member's previous prompt length, the original behavior and still the default. It is an
+     * unverified hint: an early edit can leave none of it reusable.
+     */
+    PRIOR_PROMPT_LENGTH,
+    /**
+     * A read-only observation of each eligible member's reusable prefix for the current turn,
+     * rendered and tokenized for that member. Opt-in until real multi-turn qualification compares
+     * it with the default; it costs one render and tokenization per eligible member per turn, and
+     * the selected member then executes the prompt it prepared.
+     */
+    OBSERVED_CURRENT_PROMPT
+  }
+
+  /** Routes by the turn's explicit task and the members' previous prompt lengths. */
   public VirtualChatRouter(ModelRouter router) {
-    this(router, VirtualChatRouter::defaultRequest, VirtualChatRouter::defaultContinuity);
+    this(router, CacheEvidence.PRIOR_PROMPT_LENGTH);
+  }
+
+  /** Routes by the turn's explicit task and the chosen cache evidence. */
+  public VirtualChatRouter(ModelRouter router, CacheEvidence evidence) {
+    this(
+        router,
+        VirtualChatRouter::defaultRequest,
+        Objects.requireNonNull(evidence, "evidence") == CacheEvidence.PRIOR_PROMPT_LENGTH
+            ? VirtualChatRouter::defaultContinuity
+            : VirtualChatRouter::observedContinuity);
   }
 
   /** Routes with application-supplied request and continuity mappings. */
@@ -49,7 +81,11 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
     RoutingRequest request = Objects.requireNonNull(requestFactory.apply(turn), "routing request");
     RoutingContinuity continuity =
         Objects.requireNonNull(continuityFactory.apply(turn), "routing continuity");
+    releaseReservation(turn.sessionId());
     RoutingDecision decision = router.route(request, continuity);
+    decision
+        .workReservation()
+        .ifPresent(reservation -> reservations.put(turn.sessionId(), reservation));
     return new VirtualChatModel.Selection(
         decision.modelId(),
         decision.explain(),
@@ -58,6 +94,7 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
 
   @Override
   public void recordSuccess(VirtualChatModel.Turn turn, VirtualChatModel.Response response) {
+    releaseReservation(turn.sessionId());
     RoutingFeedback.Builder feedback =
         RoutingFeedback.success(response.memberId())
             .sessionId(turn.sessionId())
@@ -75,12 +112,20 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
     if (throughput > 0) {
       feedback.tokensPerSecond(throughput);
     }
+    GenerationMetrics metrics = response.metrics();
+    if (metrics.available() && metrics.successful()) {
+      int computed =
+          metrics.promptCache().inputTokens() - metrics.promptCache().cacheReadInputTokens();
+      feedback.prefill(metrics.prefill().toNanos() / 1.0e6, computed);
+      feedback.decodeMillis(metrics.decode().toNanos() / 1.0e6);
+    }
     router.record(feedback.build());
   }
 
   @Override
   public void recordFailure(
       VirtualChatModel.Turn turn, VirtualChatModel.Selection selection, Throwable failure) {
+    releaseReservation(turn.sessionId());
     RoutingFeedback.Builder feedback =
         RoutingFeedback.failure(selection.memberId()).sessionId(turn.sessionId());
     String taskType = selection.taskType().isBlank() ? turn.taskType() : selection.taskType();
@@ -92,7 +137,15 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
 
   @Override
   public void closeSession(String sessionId) {
+    releaseReservation(sessionId);
     router.closeSession(sessionId);
+  }
+
+  private void releaseReservation(String sessionId) {
+    WorkReservation reservation = reservations.remove(sessionId);
+    if (reservation != null) {
+      reservation.release();
+    }
   }
 
   private static RoutingRequest defaultRequest(VirtualChatModel.Turn turn) {
@@ -112,6 +165,30 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
     turn.members()
         .forEach((id, state) -> continuity.cachedPrefixTokens(id, state.cachedPromptTokens()));
     return continuity.build();
+  }
+
+  private static RoutingContinuity observedContinuity(VirtualChatModel.Turn turn) {
+    return RoutingContinuity.builder()
+        .contextPortable(true)
+        .activeToolLoop(turn.input().role() == ChatRole.TOOL)
+        .prefixObserver(modelId -> evidence(turn, modelId))
+        .build();
+  }
+
+  private static Optional<PrefixReuseEvidence> evidence(
+      VirtualChatModel.Turn turn, String modelId) {
+    if (!turn.members().containsKey(modelId)) {
+      return Optional.empty();
+    }
+    PromptReuseObservation observation = turn.observeReuse(modelId);
+    if (!observation.known()) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new PrefixReuseEvidence(
+            observation.promptTokens().getAsInt(),
+            observation.reusableTokens().getAsInt(),
+            observation.elapsed()));
   }
 
   private static String latestUserText(List<ChatMessage> history) {

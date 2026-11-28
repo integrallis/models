@@ -26,6 +26,7 @@ import com.integrallis.models.api.SpeculativeInferenceBackend;
 import com.integrallis.models.api.StopReason;
 import com.integrallis.models.api.TokenStream;
 import com.integrallis.models.api.Tokenizer;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -52,8 +53,10 @@ public final class GenerationLoop {
   private volatile PromptCacheMetrics lastPromptCacheMetrics = PromptCacheMetrics.unavailable();
   private volatile GenerationMetrics lastGenerationMetrics = GenerationMetrics.unavailable();
   private final AtomicLong repetitionLoopStops = new AtomicLong();
-  private int[] cachedPromptTokens;
-  private int[] retainedPromptPrefix;
+  private volatile int[] cachedPromptTokens;
+  private volatile int[] retainedPromptPrefix;
+  private final java.util.concurrent.atomic.AtomicLong promptLineageEpoch =
+      new java.util.concurrent.atomic.AtomicLong();
 
   public GenerationLoop(InferenceBackend backend) {
     this(backend, SpeculativeGenerationOptions.disabled(), System::nanoTime);
@@ -117,7 +120,37 @@ public final class GenerationLoop {
    * later generation never reuses a prefix that no longer describes the backend state.
    */
   void invalidatePromptCache() {
-    cachedPromptTokens = null;
+    retainPromptTokens(null);
+  }
+
+  /**
+   * Returns the version of the retained prompt lineage.
+   *
+   * <p>Every change to the retained token view, including invalidation, advances it, so an
+   * observation taken at one version is stale at any other.
+   */
+  long promptLineageEpoch() {
+    return promptLineageEpoch.get();
+  }
+
+  /**
+   * Observes, without touching backend state, how much of a tokenized prompt execution would
+   * restore. The caller serializes this with the loop's own mutations.
+   */
+  PromptReuseObservation observePromptReuse(int[] promptTokens, Duration tokenization) {
+    return PromptLineage.observe(
+        promptTokens,
+        cachedPromptTokens,
+        retainedPromptPrefix,
+        promptLineageEpoch.get(),
+        backend instanceof RewindableInferenceBackend,
+        tokenization,
+        tokenization);
+  }
+
+  private void retainPromptTokens(int[] promptTokens) {
+    cachedPromptTokens = promptTokens;
+    promptLineageEpoch.incrementAndGet();
   }
 
   /** Restores the exact prompt-token view for backend state prepared outside this loop. */
@@ -136,7 +169,7 @@ public final class GenerationLoop {
               + " != "
               + rewindable.checkpoint());
     }
-    cachedPromptTokens = promptTokens.clone();
+    retainPromptTokens(promptTokens.clone());
     if (retainedPromptPrefix == null) {
       retainedPromptPrefix = promptTokens.clone();
     }
@@ -145,6 +178,7 @@ public final class GenerationLoop {
   /** Rejects a replacement prompt where a physical-prefix extension was promised. */
   void requireStrictPromptExtension(int[] promptTokens) {
     Objects.requireNonNull(promptTokens, "promptTokens");
+    int[] cachedPromptTokens = this.cachedPromptTokens;
     if (cachedPromptTokens == null || promptTokens.length <= cachedPromptTokens.length) {
       throw new IllegalArgumentException(
           "shared-prefix prompt must strictly extend the session's prepared prompt");
@@ -202,11 +236,11 @@ public final class GenerationLoop {
             backend
                 .prefill(promptPrefill.tokensToEvaluate(), promptPrefill.startPosition())
                 .clone();
-        cachedPromptTokens = promptTokens.clone();
+        retainPromptTokens(promptTokens.clone());
         lastPromptCacheMetrics = promptPrefill.metrics();
         return logits;
       } catch (RuntimeException | Error failure) {
-        cachedPromptTokens = null;
+        retainPromptTokens(null);
         try {
           backend.reset();
         } catch (RuntimeException | Error resetFailure) {
@@ -240,11 +274,11 @@ public final class GenerationLoop {
             hiddenBackend
                 .prefillHiddenState(promptPrefill.tokensToEvaluate(), promptPrefill.startPosition())
                 .clone();
-        cachedPromptTokens = promptTokens.clone();
+        retainPromptTokens(promptTokens.clone());
         lastPromptCacheMetrics = promptPrefill.metrics();
         return hidden;
       } catch (RuntimeException | Error failure) {
-        cachedPromptTokens = null;
+        retainPromptTokens(null);
         try {
           backend.reset();
         } catch (RuntimeException | Error resetFailure) {
@@ -271,7 +305,7 @@ public final class GenerationLoop {
     long prefillStarted = phaseCompleted;
     try {
       backend.prefill(promptPrefill.tokensToEvaluate(), promptPrefill.startPosition());
-      cachedPromptTokens = promptTokens.clone();
+      retainPromptTokens(promptTokens.clone());
       lastPromptCacheMetrics = promptPrefill.metrics();
       long completed = nanoTime.getAsLong();
       return new PromptPrefillMetrics(
@@ -281,7 +315,7 @@ public final class GenerationLoop {
           java.time.Duration.ofNanos(elapsed(started, completed)),
           promptPrefill.metrics());
     } catch (RuntimeException | Error failure) {
-      cachedPromptTokens = null;
+      retainPromptTokens(null);
       try {
         backend.reset();
       } catch (RuntimeException | Error resetFailure) {
@@ -362,17 +396,46 @@ public final class GenerationLoop {
 
     synchronized (executionLock) {
       long requestStarted = nanoTime.getAsLong();
-      long phaseStarted = requestStarted;
+      int[] promptTokens = backend.tokenizer().encode(prompt);
+      long tokenizationNanos = elapsed(requestStarted, nanoTime.getAsLong());
+      generateTokens(
+          promptTokens,
+          requestStarted,
+          tokenizationNanos,
+          Optional.empty(),
+          options,
+          stream,
+          constraint);
+    }
+  }
+
+  /**
+   * Generates from token IDs the caller already produced with this backend's tokenizer.
+   *
+   * @param promptTokens trusted prompt token IDs
+   * @param requestStarted when the request's measured interval began
+   * @param tokenizationNanos tokenization time already spent on these tokens
+   * @param queueDelay time the request waited for this loop's execution lock, when measured
+   */
+  void generateTokens(
+      int[] promptTokens,
+      long requestStarted,
+      long tokenizationNanos,
+      Optional<java.time.Duration> queueDelay,
+      SamplingOptions options,
+      TokenStream stream,
+      TokenConstraint constraint) {
+    Objects.requireNonNull(options, "options");
+    Objects.requireNonNull(stream, "stream");
+    Objects.requireNonNull(constraint, "constraint");
+    synchronized (executionLock) {
       Tokenizer tokenizer = backend.tokenizer();
-      int[] promptTokens = tokenizer.encode(prompt);
-      long phaseCompleted = nanoTime.getAsLong();
-      long tokenizationNanos = elapsed(phaseStarted, phaseCompleted);
       if (promptTokens.length == 0) {
         throw new IllegalArgumentException("prompt produced no tokens");
       }
-      phaseStarted = phaseCompleted;
+      long phaseStarted = nanoTime.getAsLong();
       PromptPrefill promptPrefill = preparePromptTokens(promptTokens);
-      phaseCompleted = nanoTime.getAsLong();
+      long phaseCompleted = nanoTime.getAsLong();
       long promptPreparationNanos = elapsed(phaseStarted, phaseCompleted);
 
       Sampler sampler = new Sampler(options);
@@ -388,7 +451,7 @@ public final class GenerationLoop {
           new MutableSpeculativeMetrics(speculativeActive, speculativeOptions.maximumDraftTokens());
       MutableGenerationMetrics generationMetrics =
           new MutableGenerationMetrics(
-              requestStarted, tokenizationNanos, promptPreparationNanos, nanoTime);
+              requestStarted, tokenizationNanos, promptPreparationNanos, queueDelay, nanoTime);
       boolean successful = false;
       StopReason stopReason = null;
 
@@ -440,14 +503,14 @@ public final class GenerationLoop {
         }
 
         emitter.finish();
-        cachedPromptTokens =
-            backend instanceof RewindableInferenceBackend ? promptTokens.clone() : null;
+        retainPromptTokens(
+            backend instanceof RewindableInferenceBackend ? promptTokens.clone() : null);
         stream.onComplete(
             new GenerationUsage(promptTokens.length, allTokens.size() - promptTokens.length),
             stopReason);
         successful = true;
       } catch (Exception e) {
-        cachedPromptTokens = null;
+        retainPromptTokens(null);
         stream.onError(e);
       } finally {
         lastSpeculativeMetrics = speculativeMetrics.snapshot();
@@ -494,31 +557,14 @@ public final class GenerationLoop {
   }
 
   private void requireRetainedPromptPrefix(int[] promptTokens) {
-    if (retainedPromptPrefix == null) {
-      return;
-    }
-    if (promptTokens.length <= retainedPromptPrefix.length) {
+    if (!PromptLineage.retainsPreparedPrefix(retainedPromptPrefix, promptTokens)) {
       throw new IllegalArgumentException(
           "prompt must retain its prepared prefix and add at least one token");
-    }
-    for (int index = 0; index < retainedPromptPrefix.length; index++) {
-      if (promptTokens[index] != retainedPromptPrefix[index]) {
-        throw new IllegalArgumentException(
-            "prompt must retain its prepared prefix and add at least one token");
-      }
     }
   }
 
   private int reusablePrefixLength(int[] promptTokens) {
-    if (cachedPromptTokens == null) {
-      return 0;
-    }
-    int shared = 0;
-    int limit = Math.min(cachedPromptTokens.length, promptTokens.length);
-    while (shared < limit && cachedPromptTokens[shared] == promptTokens[shared]) {
-      shared++;
-    }
-    return Math.min(shared, promptTokens.length - 1);
+    return PromptLineage.reusablePrefixLength(cachedPromptTokens, promptTokens);
   }
 
   /** Decodes one token per forward pass and returns why decoding ended. */
@@ -746,6 +792,7 @@ public final class GenerationLoop {
     private final long requestStarted;
     private final long tokenizationNanos;
     private final long promptPreparationNanos;
+    private final Optional<java.time.Duration> queueDelay;
     private final LongSupplier nanoTime;
     private long prefillNanos;
     private long firstTokenAt = -1;
@@ -754,10 +801,12 @@ public final class GenerationLoop {
         long requestStarted,
         long tokenizationNanos,
         long promptPreparationNanos,
+        Optional<java.time.Duration> queueDelay,
         LongSupplier nanoTime) {
       this.requestStarted = requestStarted;
       this.tokenizationNanos = tokenizationNanos;
       this.promptPreparationNanos = promptPreparationNanos;
+      this.queueDelay = queueDelay;
       this.nanoTime = nanoTime;
     }
 
@@ -790,7 +839,8 @@ public final class GenerationLoop {
           java.time.Duration.ofNanos(totalNanos),
           usage,
           promptCache,
-          stopReason);
+          stopReason,
+          queueDelay);
     }
   }
 

@@ -197,6 +197,19 @@ public final class ModelFleet<T> {
       ModelInvocation<? super T, ? extends R> invocation,
       Function<? super R, RoutingUsage> usage) {
     RoutingDecision initial = decide(request, requirements, continuity, execution);
+    try {
+      return executeDecision(request, execution, invocation, usage, initial);
+    } finally {
+      initial.workReservation().ifPresent(WorkReservation::release);
+    }
+  }
+
+  private <R> RoutedResult<R> executeDecision(
+      RoutingRequest request,
+      RoutingExecution execution,
+      ModelInvocation<? super T, ? extends R> invocation,
+      Function<? super R, RoutingUsage> usage,
+      RoutingDecision initial) {
     List<ModelCandidate> order = new ArrayList<>();
     order.add(initial.selected());
     order.addAll(initial.fallbacks());

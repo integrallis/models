@@ -18,6 +18,7 @@ package com.integrallis.models.router;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The chosen model, the ranked alternatives, and why.
@@ -31,19 +32,41 @@ import java.util.Objects;
  * @param taskType how the query was classified, null when unknown
  * @param score the winner's overall score in [0, 1]
  * @param scoreBreakdown named score components and any continuity rule that affected selection
+ * @param destinationCosts estimated-time contributions for every eligible destination, empty unless
+ *     the experimental estimated-time ranking is enabled
+ * @param reservation the work charged to the selected destination; the caller releases it when the
+ *     call completes, fails or is cancelled. Null when no work was charged
  */
 public record RoutingDecision(
     ModelCandidate selected,
     List<ModelCandidate> fallbacks,
     String taskType,
     double score,
-    Map<String, Double> scoreBreakdown) {
+    Map<String, Double> scoreBreakdown,
+    List<DestinationCost> destinationCosts,
+    WorkReservation reservation) {
 
   /** Validates and defensively copies. */
   public RoutingDecision {
     Objects.requireNonNull(selected, "selected");
     fallbacks = List.copyOf(Objects.requireNonNull(fallbacks, "fallbacks"));
     scoreBreakdown = Map.copyOf(Objects.requireNonNull(scoreBreakdown, "scoreBreakdown"));
+    destinationCosts = List.copyOf(Objects.requireNonNull(destinationCosts, "destinationCosts"));
+  }
+
+  /** Creates a decision without cost estimates or a reservation, preserving the original form. */
+  public RoutingDecision(
+      ModelCandidate selected,
+      List<ModelCandidate> fallbacks,
+      String taskType,
+      double score,
+      Map<String, Double> scoreBreakdown) {
+    this(selected, fallbacks, taskType, score, scoreBreakdown, List.of(), null);
+  }
+
+  /** Returns the reservation charged for this decision, if any. */
+  public Optional<WorkReservation> workReservation() {
+    return Optional.ofNullable(reservation);
   }
 
   /**
@@ -71,6 +94,17 @@ public record RoutingDecision(
         .sorted(Map.Entry.comparingByKey())
         .forEach(
             entry -> text.append(String.format(", %s %.3f", entry.getKey(), entry.getValue())));
-    return text.append(')').toString();
+    text.append(')');
+    if (!destinationCosts.isEmpty()) {
+      text.append(" [");
+      for (int index = 0; index < destinationCosts.size(); index++) {
+        if (index > 0) {
+          text.append("; ");
+        }
+        text.append(destinationCosts.get(index).explain());
+      }
+      text.append(']');
+    }
+    return text.toString();
   }
 }

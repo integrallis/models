@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -67,6 +68,8 @@ public final class ModelRouter {
   private final Map<String, ModelRuntimeState> runtimeStates = new ConcurrentHashMap<>();
   private final Object sessionLock = new Object();
   private final LinkedHashMap<String, SessionState> sessions = new LinkedHashMap<>(16, 0.75f, true);
+  private final Object placementLock = new Object();
+  private final Map<String, List<WorkReservation>> reservations = new LinkedHashMap<>();
 
   private ModelRouter(Builder builder) {
     this.candidates = List.copyOf(builder.candidates);
@@ -172,6 +175,63 @@ public final class ModelRouter {
         throw new NoEligibleModelException(
             "state owner " + owner + " is unavailable or violates request requirements");
     }
+    Map<String, PrefixReuseEvidence> observed = observe(eligible, continuity);
+    if (continuity.observesPrefixReuse()) {
+      // Verified observations replace every hint: an eligible candidate that could not be observed
+      // earns no cache credit rather than credit for a previous prompt's length.
+      Map<String, Integer> verified = new LinkedHashMap<>();
+      observed.forEach((id, evidence) -> verified.put(id, evidence.reusableTokens()));
+      effectiveContinuity =
+          new RoutingContinuity(
+              continuity.activeToolLoop(),
+              continuity.contextPortable(),
+              verified,
+              continuity.ownerModelId(),
+              continuity.prefixObserver());
+    }
+    if (adaptiveOptions.prefillTimeWeight() <= 0) {
+      return rank(
+          request,
+          override,
+          taskType,
+          eligible,
+          previousModel,
+          effectiveContinuity,
+          requirements,
+          session,
+          stateLocked,
+          observed,
+          null);
+    }
+    // Estimate, select and charge atomically so concurrent arrivals see each other's work.
+    synchronized (placementLock) {
+      return rank(
+          request,
+          override,
+          taskType,
+          eligible,
+          previousModel,
+          effectiveContinuity,
+          requirements,
+          session,
+          stateLocked,
+          observed,
+          destinationCosts(eligible, observed, clock.instant()));
+    }
+  }
+
+  private RoutingDecision rank(
+      RoutingRequest request,
+      RoutingPolicy override,
+      String taskType,
+      List<ModelCandidate> eligible,
+      String previousModel,
+      RoutingContinuity effectiveContinuity,
+      RoutingRequirements requirements,
+      SessionState session,
+      boolean stateLocked,
+      Map<String, PrefixReuseEvidence> observed,
+      Map<String, DestinationCost> costs) {
     Scoring scoring =
         new Scoring(
             request,
@@ -180,7 +240,9 @@ public final class ModelRouter {
             eligible,
             previousModel,
             effectiveContinuity,
-            requirements);
+            requirements,
+            observed,
+            costs);
     List<ScoredCandidate> ranked = new ArrayList<>(eligible.size());
     for (ModelCandidate candidate : eligible) {
       ranked.add(scoring.score(candidate));
@@ -215,8 +277,128 @@ public final class ModelRouter {
     } else if (retainedBySwitchMargin) {
       breakdown.put("switch-margin", adaptiveOptions.switchMargin());
     }
+    if (costs == null) {
+      return new RoutingDecision(
+          selected.candidate(), fallbacks, taskType, selected.score(), breakdown);
+    }
+    WorkReservation reservation = reserve(selected.candidate().id(), costs);
     return new RoutingDecision(
-        selected.candidate(), fallbacks, taskType, selected.score(), breakdown);
+        selected.candidate(),
+        fallbacks,
+        taskType,
+        selected.score(),
+        breakdown,
+        List.copyOf(costs.values()),
+        reservation);
+  }
+
+  private Map<String, PrefixReuseEvidence> observe(
+      List<ModelCandidate> eligible, RoutingContinuity continuity) {
+    if (!continuity.observesPrefixReuse()) {
+      return Map.of();
+    }
+    Map<String, PrefixReuseEvidence> observed = new LinkedHashMap<>();
+    for (ModelCandidate candidate : eligible) {
+      Objects.requireNonNull(
+              continuity.prefixObserver().observe(candidate.id()), "prefix observation")
+          .ifPresent(evidence -> observed.put(candidate.id(), evidence));
+    }
+    return observed;
+  }
+
+  /** Builds each eligible destination's estimate; the caller holds {@code placementLock}. */
+  private Map<String, DestinationCost> destinationCosts(
+      List<ModelCandidate> eligible, Map<String, PrefixReuseEvidence> observed, Instant now) {
+    Map<String, DestinationCost> costs = new LinkedHashMap<>();
+    for (ModelCandidate candidate : eligible) {
+      String id = candidate.id();
+      List<WorkReservation> live = liveReservations(id, now);
+      double pending = 0;
+      boolean pendingKnown = true;
+      for (WorkReservation reservation : live) {
+        if (reservation.estimatedMillis().isEmpty()) {
+          pendingKnown = false;
+        } else {
+          pending += reservation.estimatedMillis().getAsDouble();
+        }
+      }
+      OptionalDouble rate =
+          statistics.get(id).prefillMillisPerToken(now, adaptiveOptions.calibrationMaxAge());
+      PrefixReuseEvidence evidence = observed.get(id);
+      String unknown = "";
+      if (evidence == null) {
+        unknown = "no verified reuse observation";
+      } else if (rate.isEmpty()) {
+        unknown = "no fresh prefill measurement";
+      } else if (!pendingKnown) {
+        unknown = "pending work without an estimate";
+      }
+      OptionalDouble uncachedMillis =
+          evidence != null && rate.isPresent()
+              ? OptionalDouble.of(evidence.uncachedTokens() * rate.getAsDouble())
+              : OptionalDouble.empty();
+      costs.put(
+          id,
+          new DestinationCost(
+              id,
+              evidence == null ? OptionalInt.empty() : OptionalInt.of(evidence.reusableTokens()),
+              evidence == null ? OptionalInt.empty() : OptionalInt.of(evidence.uncachedTokens()),
+              rate,
+              uncachedMillis,
+              pendingKnown ? OptionalDouble.of(pending) : OptionalDouble.empty(),
+              live.size(),
+              unknown.isEmpty()
+                  ? OptionalDouble.of(pending + uncachedMillis.getAsDouble())
+                  : OptionalDouble.empty(),
+              evidence == null ? java.time.Duration.ZERO : evidence.observationCost(),
+              unknown));
+    }
+    return costs;
+  }
+
+  /** Charges the selected destination; the caller holds {@code placementLock}. */
+  private WorkReservation reserve(String modelId, Map<String, DestinationCost> costs) {
+    DestinationCost cost = costs.get(modelId);
+    OptionalDouble decode =
+        statistics.get(modelId).decodeMillis(clock.instant(), adaptiveOptions.calibrationMaxAge());
+    OptionalDouble estimate =
+        cost.uncachedPrefillMillis().isPresent() && decode.isPresent()
+            ? OptionalDouble.of(cost.uncachedPrefillMillis().getAsDouble() + decode.getAsDouble())
+            : OptionalDouble.empty();
+    List<WorkReservation> live =
+        reservations.computeIfAbsent(modelId, ignored -> new ArrayList<>());
+    WorkReservation[] holder = new WorkReservation[1];
+    holder[0] =
+        new WorkReservation(
+            modelId,
+            estimate,
+            clock.instant(),
+            () -> {
+              synchronized (placementLock) {
+                live.remove(holder[0]);
+              }
+            });
+    live.add(holder[0]);
+    return holder[0];
+  }
+
+  private List<WorkReservation> liveReservations(String modelId, Instant now) {
+    List<WorkReservation> live = reservations.get(modelId);
+    if (live == null) {
+      return List.of();
+    }
+    live.removeIf(
+        reservation ->
+            !reservation.created().plus(adaptiveOptions.reservationTimeout()).isAfter(now));
+    return List.copyOf(live);
+  }
+
+  /** Returns how many routed calls still hold a work reservation on a destination. */
+  public int pendingReservations(String modelId) {
+    requireCandidate(modelId);
+    synchronized (placementLock) {
+      return liveReservations(modelId, clock.instant()).size();
+    }
   }
 
   /** Returns the immutable candidate descriptors configured on this router. */
@@ -489,13 +671,17 @@ public final class ModelRouter {
   }
 
   private RoutingContinuity mergeContinuity(RoutingContinuity supplied, SessionState session) {
-    if (session == null || session.cachedInputTokens <= 0) {
+    if (supplied.observesPrefixReuse() || session == null || session.cachedInputTokens <= 0) {
       return supplied;
     }
     Map<String, Integer> cache = new LinkedHashMap<>(supplied.cachedPrefixTokens());
     cache.putIfAbsent(session.modelId, session.cachedInputTokens);
     return new RoutingContinuity(
-        supplied.activeToolLoop(), supplied.contextPortable(), cache, supplied.ownerModelId());
+        supplied.activeToolLoop(),
+        supplied.contextPortable(),
+        cache,
+        supplied.ownerModelId(),
+        supplied.prefixObserver());
   }
 
   private void evictExpiredSessions(Instant now) {
@@ -576,6 +762,11 @@ public final class ModelRouter {
     private final boolean hasQueueEvidence;
     private final boolean hasResidencyEvidence;
     private final boolean hasCacheEvidence;
+    private final Map<String, PrefixReuseEvidence> observed;
+    private final Map<String, DestinationCost> costs;
+    private final boolean timeRanking;
+    private final double minimumEstimatedMillis;
+    private final boolean anyPending;
 
     private Scoring(
         RoutingRequest request,
@@ -584,7 +775,21 @@ public final class ModelRouter {
         List<ModelCandidate> eligible,
         String previousModel,
         RoutingContinuity continuity,
-        RoutingRequirements requirements) {
+        RoutingRequirements requirements,
+        Map<String, PrefixReuseEvidence> observed,
+        Map<String, DestinationCost> costs) {
+      this.observed = observed;
+      this.costs = costs;
+      this.anyPending =
+          costs != null && costs.values().stream().anyMatch(cost -> cost.pendingRequests() > 0);
+      this.timeRanking = costs != null && costs.values().stream().allMatch(DestinationCost::known);
+      this.minimumEstimatedMillis =
+          timeRanking
+              ? costs.values().stream()
+                  .mapToDouble(cost -> cost.estimatedMillis().getAsDouble())
+                  .min()
+                  .orElse(0)
+              : 0;
       this.request = request;
       this.policy = policy;
       this.taskType = taskType;
@@ -608,10 +813,11 @@ public final class ModelRouter {
         highTtft = Math.max(highTtft, status.timeToFirstTokenMillis());
         ModelRuntimeState runtime = status.runtimeState();
         residencyEvidence |= runtime.resident().isPresent();
-        if (runtime.queueDepth().isPresent()) {
+        OptionalInt depth = queueDepth(candidate.id(), runtime);
+        if (depth.isPresent()) {
           queueEvidence = true;
-          lowQueue = Math.min(lowQueue, runtime.queueDepth().getAsInt());
-          highQueue = Math.max(highQueue, runtime.queueDepth().getAsInt());
+          lowQueue = Math.min(lowQueue, depth.getAsInt());
+          highQueue = Math.max(highQueue, depth.getAsInt());
         }
       }
       this.minCost = lowCost;
@@ -626,6 +832,18 @@ public final class ModelRouter {
           continuity.cachedPrefixTokens().values().stream().anyMatch(value -> value > 0);
     }
 
+    /**
+     * Returns reported queue depth plus, when estimated-time ranking is enabled, assignments that
+     * still hold a reservation, so rapid arrivals see each other even without a measured rate.
+     */
+    private OptionalInt queueDepth(String modelId, ModelRuntimeState runtime) {
+      if (!anyPending) {
+        return runtime.queueDepth();
+      }
+      // The router's own in-flight count is known for every destination, including zero.
+      return OptionalInt.of(runtime.queueDepth().orElse(0) + costs.get(modelId).pendingRequests());
+    }
+
     private ScoredCandidate score(ModelCandidate candidate) {
       RoutingModelStatus status = status(candidate.id()).orElseThrow();
       OptionalDouble measuredQuality = candidate.measuredQualityFor(taskType);
@@ -634,14 +852,17 @@ public final class ModelRouter {
               + policy.qualityWeight()
               + policy.latencyWeight()
               + policy.localityWeight();
-      if (hasCacheEvidence) {
+      if (hasCacheEvidence && !timeRanking) {
         totalWeight += adaptiveOptions.cacheAffinityWeight();
       }
       if (hasResidencyEvidence) {
         totalWeight += adaptiveOptions.residencyWeight();
       }
-      if (hasQueueEvidence) {
+      if (hasQueueEvidence && !timeRanking) {
         totalWeight += adaptiveOptions.loadWeight();
+      }
+      if (timeRanking) {
+        totalWeight += adaptiveOptions.prefillTimeWeight();
       }
       for (NamedScorer scorer : scorers) {
         totalWeight += scorer.weight();
@@ -679,18 +900,32 @@ public final class ModelRouter {
       parts.put("latency", policy.latencyWeight() / totalWeight * quickness(status));
       parts.put(
           "locality", policy.localityWeight() / totalWeight * (candidate.local() ? 1.0 : 0.0));
-      if (hasCacheEvidence) {
+      if (hasCacheEvidence && !timeRanking) {
         parts.put(
             "cache-affinity",
             adaptiveOptions.cacheAffinityWeight() / totalWeight * cacheAffinity(candidate));
+      }
+      if (timeRanking) {
+        // Time already folds in both warmth (uncached tokens) and load (pending work), so it
+        // replaces the token-count and queue-depth terms instead of being added to them.
+        double estimated = costs.get(candidate.id()).estimatedMillis().getAsDouble();
+        parts.put(
+            "prefill-time",
+            adaptiveOptions.prefillTimeWeight()
+                / totalWeight
+                * ((minimumEstimatedMillis + 1.0) / (estimated + 1.0)));
       }
       if (hasResidencyEvidence) {
         double resident =
             status.runtimeState().resident().map(value -> value ? 1.0 : 0.0).orElse(0.5);
         parts.put("residency", adaptiveOptions.residencyWeight() / totalWeight * resident);
       }
-      if (hasQueueEvidence) {
-        parts.put("load", adaptiveOptions.loadWeight() / totalWeight * queueAvailability(status));
+      if (hasQueueEvidence && !timeRanking) {
+        parts.put(
+            "load",
+            adaptiveOptions.loadWeight()
+                / totalWeight
+                * queueAvailability(queueDepth(candidate.id(), status.runtimeState())));
       }
       RoutingEvaluation evaluation =
           new RoutingEvaluation(
@@ -741,22 +976,25 @@ public final class ModelRouter {
           - (double) (status.timeToFirstTokenMillis() - minTtft) / (double) (maxTtft - minTtft);
     }
 
-    private double queueAvailability(RoutingModelStatus status) {
-      if (status.runtimeState().queueDepth().isEmpty()) {
+    private double queueAvailability(OptionalInt depth) {
+      if (depth.isEmpty()) {
         return 0.5;
       }
       if (maxQueue == minQueue) {
         return 1.0;
       }
-      return 1.0
-          - (double) (status.runtimeState().queueDepth().getAsInt() - minQueue)
-              / (double) (maxQueue - minQueue);
+      return 1.0 - (double) (depth.getAsInt() - minQueue) / (double) (maxQueue - minQueue);
     }
 
     private double cacheAffinity(ModelCandidate candidate) {
       int cached = continuity.cachedPrefixTokens().getOrDefault(candidate.id(), 0);
       if (cached == 0) {
         return 0;
+      }
+      PrefixReuseEvidence evidence = observed.get(candidate.id());
+      if (evidence != null && evidence.promptTokens() > 0) {
+        // The fraction of this candidate's own prompt it can restore, in its own tokens.
+        return clamp((double) evidence.reusableTokens() / evidence.promptTokens());
       }
       int promptTokens = request.estimatedTokens();
       if (promptTokens > 0) {
@@ -805,6 +1043,9 @@ public final class ModelRouter {
     private double tokensPerSecond;
     private int consecutiveFailures;
     private Instant cooldownUntil;
+    private double prefillMillisPerToken = Double.NaN;
+    private double decodeMillis = Double.NaN;
+    private Instant calibratedAt;
 
     private MutableModelStatistics(ModelCandidate candidate) {
       this.successRate = candidate.successRate();
@@ -834,6 +1075,33 @@ public final class ModelRouter {
         tokensPerSecond =
             (1.0 - weight) * tokensPerSecond + weight * feedback.tokensPerSecond().getAsDouble();
       }
+      if (feedback.successful()
+          && feedback.prefillMillis().isPresent()
+          && feedback.computedPromptTokens().orElse(0) > 0
+          && feedback.decodeMillis().isPresent()) {
+        double rate =
+            feedback.prefillMillis().getAsDouble() / feedback.computedPromptTokens().getAsInt();
+        prefillMillisPerToken =
+            Double.isNaN(prefillMillisPerToken)
+                ? rate
+                : (1.0 - weight) * prefillMillisPerToken + weight * rate;
+        double decode = feedback.decodeMillis().getAsDouble();
+        decodeMillis =
+            Double.isNaN(decodeMillis) ? decode : (1.0 - weight) * decodeMillis + weight * decode;
+        calibratedAt = now;
+      }
+    }
+
+    private synchronized OptionalDouble prefillMillisPerToken(Instant now, java.time.Duration age) {
+      return fresh(now, age) ? OptionalDouble.of(prefillMillisPerToken) : OptionalDouble.empty();
+    }
+
+    private synchronized OptionalDouble decodeMillis(Instant now, java.time.Duration age) {
+      return fresh(now, age) ? OptionalDouble.of(decodeMillis) : OptionalDouble.empty();
+    }
+
+    private boolean fresh(Instant now, java.time.Duration age) {
+      return calibratedAt != null && calibratedAt.plus(age).isAfter(now);
     }
 
     private synchronized RoutingModelStatus snapshot(
@@ -920,6 +1188,12 @@ public final class ModelRouter {
         }
         if (ReservedNames.ALL.contains(scorer.name())) {
           throw new IllegalArgumentException("reserved scorer name: " + scorer.name());
+        }
+        // Reserved only when the opt-in ranking that emits it is enabled, so no existing fleet's
+        // scorer name becomes illegal on upgrade.
+        if (adaptiveOptions.prefillTimeWeight() > 0 && scorer.name().equals("prefill-time")) {
+          throw new IllegalArgumentException(
+              "scorer name prefill-time is reserved while estimated-time ranking is enabled");
         }
       }
       return new ModelRouter(this);
