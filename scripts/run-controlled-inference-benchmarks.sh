@@ -229,10 +229,42 @@ LLAMA_VERSION=$("$LLAMA_SERVER" --version 2>&1 | head -n 1)
   --output "$OUTPUT_DIR/llama.cpp.json" \
   "${COMMON_ARGS[@]}"
 
+# Optional next-token logit parity beside Match (#477). LLAMA_LOGITS_ORACLE names a binary built by
+# models-bench/oracle/build.sh against the same llama.cpp revision as $LLAMA_SERVER. It runs after
+# every timed measurement, with the server stopped, so it perturbs none of them.
+LOGIT_ARGS=()
+if [[ -n "${LLAMA_LOGITS_ORACLE:-}" ]]; then
+  kill "$LLAMA_PID" 2>/dev/null || true
+  wait "$LLAMA_PID" 2>/dev/null || true
+  LLAMA_PID=""
+  LOGIT_DIR="$OUTPUT_DIR/logits"
+  "$BENCHMARK_CLI" logit-prompts \
+    --prompt-file "$PROMPT_FILE" \
+    --iterations "$ITERATIONS" \
+    --output "$LOGIT_DIR/prompts"
+  "$LLAMA_LOGITS_ORACLE" "$MODEL_PATH" "$LOGIT_DIR/prompts" "$LOGIT_DIR/llama.cpp" \
+    "$MAX_TOKENS" "$THREADS" "$CONTEXT"
+  "$BENCHMARK_CLI" logit-dump \
+    --backend "$MODELS_BACKEND" \
+    --model "$MODEL_PATH" \
+    --reference "$LOGIT_DIR/llama.cpp" \
+    --prompts "$LOGIT_DIR/prompts" \
+    --context "$CONTEXT" \
+    --output "$LOGIT_DIR/models"
+  # Reported, not gated here: bounds are set per model once a baseline exists (--min-top1,
+  # --max-mean-kl, --max-p99-kl). The exit status is kept so a configured bound would fail the run.
+  "$BENCHMARK_CLI" logit-compare \
+    --reference "$LOGIT_DIR/llama.cpp" \
+    --candidate "$LOGIT_DIR/models" \
+    --json "$OUTPUT_DIR/logits.json"
+  LOGIT_ARGS=(--logits "$OUTPUT_DIR/logits.json")
+fi
+
 "$BENCHMARK_CLI" compare \
   --models "$OUTPUT_DIR/models.json" \
   --llama-cpp "$OUTPUT_DIR/llama.cpp.json" \
   --ollama "$OUTPUT_DIR/ollama.json" \
+  "${LOGIT_ARGS[@]}" \
   --json "$OUTPUT_DIR/comparison.json" \
   --markdown "$OUTPUT_DIR/comparison.md"
 

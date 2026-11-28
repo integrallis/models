@@ -8,6 +8,14 @@ name: Reranker canary
 # and on backend-java as published to Maven Central, interleaved on the same runner, and gates the
 # ratio - absolute numbers on a hosted runner mean nothing; ratios in the same minute mean a lot.
 # Red here is a reason to measure on the registered host class, never a number to publish.
+#
+# Since #477 the speed gate is the ABBA rule (models-bench AbbaRule): four rounds released,
+# candidate, candidate, released; a regression passes up to max(2%, 2 x noise) and noise above 5%
+# is INCONCLUSIVE, which fails. Outputs are token-exact against the released artifact: the
+# reranker's scores and ranking, and the greedy tokens of Qwen3 0.6B Q4_0 on a fixed prompt set.
+# A change meant to alter output carries the PR label `expect-output-change` (or the dispatch
+# input below): each build must then still repeat itself, the difference is printed, and the
+# CHANGELOG must say whether the change is opt-in or the model was re-qualified.
 
 on:
   push:
@@ -20,9 +28,12 @@ on:
       - "gradle/**"
       - "models-api/**"
       - "backend-java/**"
+      - "models-bench/src/main/java/com/integrallis/models/bench/AbbaRule.java"
       - "CHANGELOG.md"
   pull_request:
     branches: [main, "release/**"]
+    # labeled/unlabeled: adding or removing `expect-output-change` re-runs the canary.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
       - ".github/workflows/reranker-canary.yml"
       - "build.gradle.kts"
@@ -31,11 +42,21 @@ on:
       - "gradle/**"
       - "models-api/**"
       - "backend-java/**"
+      - "models-bench/src/main/java/com/integrallis/models/bench/AbbaRule.java"
       - "CHANGELOG.md"
   workflow_dispatch:
     inputs:
       baselineVersion:
         description: "Released backend-java version to run as the baseline arm (default: the previous CHANGELOG release)"
+        required: false
+        default: ""
+      expectOutputChange:
+        description: "The change is meant to alter output: each build must repeat itself, the difference is reported"
+        type: boolean
+        required: false
+        default: false
+      injectSlowdown:
+        description: "Acceptance check of the ABBA rule: spin this fraction of every timed call on the candidate arm (e.g. 0.03); empty for none"
         required: false
         default: ""
 
@@ -54,6 +75,8 @@ jobs:
     defaults:
       run:
         working-directory: models
+    env:
+      CANARY_EXPECT_OUTPUT_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'expect-output-change') || github.event.inputs.expectOutputChange == 'true' }}
     steps:
       - name: Checkout models
         uses: actions/checkout@v5
@@ -75,6 +98,11 @@ jobs:
           path: ~/.jvllm/models/ms-marco-MiniLM-L-6-v2-q4_k-imatrix-g7c-f7.gguf
           # Keyed on the fixture's registered sha256, so a re-pin invalidates it.
           key: reranker-canary-fixture-0752a92bc33289f3fe230d1a33cce471f1a7fe1c8d5a491ca7fff6b068b0fc83
+      - name: Cache the pinned greedy-output fixture
+        uses: actions/cache@v5
+        with:
+          path: ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
+          key: reranker-canary-fixture-da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4
       - name: Quality canary - pinned equivalence tests on this build
         # Tokens against the pinned reference, determinism, ONNX scale and ordering, and
         # batch-equals-sequential, on the real model. These are the tests that would have failed
@@ -84,13 +112,14 @@ jobs:
           :backend-java:msMarcoMiniLmRerankerIntegrationTest
           --no-daemon
           --stacktrace
-      - name: Performance canary - this build vs the released artifact, interleaved
+      - name: Performance and output canary - this build vs the released artifact, ABBA rounds
         run: >
           ./gradlew
           :backend-java:rerankerCanary
           --no-daemon
           --stacktrace
           ${{ github.event.inputs.baselineVersion != '' && format('-Pcanary.baselineVersion={0}', github.event.inputs.baselineVersion) || '' }}
+          ${{ github.event.inputs.injectSlowdown != '' && format('-Pcanary.injectSlowdown={0}', github.event.inputs.injectSlowdown) || '' }}
       - name: Upload canary summary and reports
         if: always()
         uses: actions/upload-artifact@v7

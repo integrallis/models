@@ -38,6 +38,14 @@ public final class MsMarcoMiniLmRerankerPerformanceExperiment {
           "New York City had an estimated population of 8,804,190 in 2020.",
           "The Berlin Wall divided the city from 1961 until 1989.");
 
+  /**
+   * A deliberate slowdown, as a fraction of each timed call, spun inside the timed region. Zero
+   * unless the canary's acceptance check sets {@code models.canary.injectSlowdown} on the
+   * candidate arm to prove the ABBA rule catches a regression of that size (#477).
+   */
+  private static final double INJECTED_SLOWDOWN =
+      Double.parseDouble(System.getProperty("models.canary.injectSlowdown", "0"));
+
   private MsMarcoMiniLmRerankerPerformanceExperiment() {}
 
   public static void main(String[] args) {
@@ -48,7 +56,7 @@ public final class MsMarcoMiniLmRerankerPerformanceExperiment {
 
     long loadStart = System.nanoTime();
     try (GgufRerankingModel model = GgufRerankingModel.load(artifact.path())) {
-      long loadNanos = System.nanoTime() - loadStart;
+      long loadNanos = stop(loadStart);
       // Warm every path this experiment times, through the call it times. scoreAll stopped being
       // a loop over score() in #440, so warming through it alone left score() to compile inside
       // the timed loop (#457): a warm-up must exercise the measured path, not a convenience API
@@ -65,7 +73,7 @@ public final class MsMarcoMiniLmRerankerPerformanceExperiment {
       for (int iteration = 0; iteration < pairIterations; iteration++) {
         long start = System.nanoTime();
         double score = model.score(QUERY, DOCUMENTS.get(iteration % DOCUMENTS.size()));
-        pairNanos[iteration] = System.nanoTime() - start;
+        pairNanos[iteration] = stop(start);
         scoreChecksum += score;
       }
 
@@ -74,7 +82,7 @@ public final class MsMarcoMiniLmRerankerPerformanceExperiment {
       for (int iteration = 0; iteration < batchIterations; iteration++) {
         long start = System.nanoTime();
         scores = model.scoreAll(QUERY, DOCUMENTS);
-        batchNanos[iteration] = System.nanoTime() - start;
+        batchNanos[iteration] = stop(start);
       }
       List<Integer> topTwo =
           model.rerank(QUERY, DOCUMENTS, 2).stream().map(result -> result.originalIndex()).toList();
@@ -100,6 +108,7 @@ public final class MsMarcoMiniLmRerankerPerformanceExperiment {
             "pairIterations": %d,
             "batchIterations": %d,
             "documentsPerBatch": %d,
+            "injectedSlowdown": %s,
             "coldLoadMillis": %.3f,
             "pairP50Millis": %.3f,
             "pairP95Millis": %.3f,
@@ -124,6 +133,7 @@ public final class MsMarcoMiniLmRerankerPerformanceExperiment {
           pairIterations,
           batchIterations,
           DOCUMENTS.size(),
+          INJECTED_SLOWDOWN,
           nanosToMillis(loadNanos),
           nanosToMillis(pairP50),
           nanosToMillis(pairP95),
@@ -169,6 +179,18 @@ public final class MsMarcoMiniLmRerankerPerformanceExperiment {
         fixture.localPath().orElseThrow(),
         fixture.sha256().orElseThrow(),
         fixture.sizeBytes().orElseThrow());
+  }
+
+  /** Nanoseconds since {@code start}, after spinning for the injected share of them. */
+  private static long stop(long start) {
+    long elapsed = System.nanoTime() - start;
+    if (INJECTED_SLOWDOWN > 0) {
+      long until = System.nanoTime() + (long) (elapsed * INJECTED_SLOWDOWN);
+      while (System.nanoTime() < until) {
+        Thread.onSpinWait();
+      }
+    }
+    return System.nanoTime() - start;
   }
 
   private record Artifact(String displayName, Path path, String sha256, long sizeBytes) {}
