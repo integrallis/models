@@ -4,6 +4,16 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Backend diagnostics name the prefill kernels a backend was given (#482).**
+  `PureJavaBackend.diagnostics()` now carries `native-batched-matrix-kernel` and
+  `native-batched-attention-kernel` decisions: ENABLED with the kernel's implementation when one
+  was supplied at load, DISABLED when it was not. `load(Path)` and `load(Path,
+  BackendConfiguration)` supply neither, so prefill there runs on the Vector API kernels, while the
+  ModelJars route supplies the native projection kernel. A published comparison can now say which
+  route it measured. `NativeKernelRouteDiagnosticsTest` covers both cases.
+
 ### Changed
 
 - **Session image rows are prefilled in batches (#492).** `prefillEmbeddings(Session, ...)`, the
