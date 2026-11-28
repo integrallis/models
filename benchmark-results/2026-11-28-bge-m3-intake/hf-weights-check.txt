@@ -1,0 +1,27 @@
+HF revision 5617a9f61b028005a4858fdac845db406aefb181
+GGUF position_embd.weight shape [1024, 8192] type 0
+GGUF token_types.weight shape [1024] type 0
+GGUF token_embd.weight shape [1024, 250002] type 8
+HF position_embeddings shape [8194, 1024]
+  GGUF pos row     0 vs HF row     0: differs (max |delta| 0.846)
+  GGUF pos row     1 vs HF row     1: differs (max |delta| 0.593)
+  GGUF pos row     0 vs HF row     2: bit-identical (max |delta| 0)
+  GGUF pos row     2 vs HF row     2: differs (max |delta| 1.31)
+  GGUF pos row     1 vs HF row     3: bit-identical (max |delta| 0)
+  GGUF pos row     3 vs HF row     3: differs (max |delta| 0.736)
+  GGUF pos row    98 vs HF row   100: bit-identical (max |delta| 0)
+  GGUF pos row   100 vs HF row   100: differs (max |delta| 0.501)
+  GGUF pos row  8191 vs HF row  8193: bit-identical (max |delta| 0)
+  GGUF token_types vs HF token_type_embeddings row 0: bit-identical
+  GGUF token_embd row      0 (Q8_0) vs HF word_embeddings row      0: cosine 0.999969
+  GGUF token_embd row      2 (Q8_0) vs HF word_embeddings row      2: cosine 0.999985
+  GGUF token_embd row      5 (Q8_0) vs HF word_embeddings row      5: cosine 0.999990
+  GGUF token_embd row  35378 (Q8_0) vs HF word_embeddings row  35378: cosine 0.999989
+  GGUF token_embd row 250000 (Q8_0) vs HF word_embeddings row 250000: cosine 0.999988
+  GGUF token_embd row 250001 (Q8_0) vs HF word_embeddings row 250001: cosine 0.999958
+vocabulary: GGUF 250002 entries, tokenizer.json 250002 entries
+  id->text differences: 1
+    id 250001: GGUF '[PAD250000]' (type 5) vs tokenizer.json '<mask>'
+  id->score differences (> 1e-6 relative): 1
+    id 250001 '[PAD250000]': GGUF -10000.0 vs tokenizer.json 0.0
+ALL CHECKS PASSED

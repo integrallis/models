@@ -1,0 +1,23 @@
+0.00.001.695 I main: n_parallel == 1 -> unified KV cache is enabled
+0.01.505.566 W load: model vocab missing newline token, using special_pad_id instead
+0.01.906.669 I cmn          init: llama threadpool init, n_threads = 6
+0.01.906.791 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.01.937.381 I 
+0.01.937.435 I system_info: n_threads = 6 (n_threads_batch = 6) / 12 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | ACCELERATE = 1 | REPACK = 1 | 
+0.01.937.782 I main: prompt 0: 'The cat sat on the mat.'
+0.01.937.787 I main: number of tokens in prompt = 9
+0.01.937.802 I main: prompt 1: 'How do I reset my password?'
+0.01.937.802 I main: number of tokens in prompt = 9
+0.01.937.811 I main: prompt 2: 'Quantum chromodynamics describes the strong interaction.'
+0.01.937.811 I main: number of tokens in prompt = 15
+0.01.937.819 I main: prompt 3: 'a'
+0.01.937.820 I main: number of tokens in prompt = 3
+0.01.937.821 I main: prompt 4: 'The quick brown fox jumps over the lazy dog near the riverbank at dawn while birds sing overhead.'
+0.01.937.822 I main: number of tokens in prompt = 28
+0.01.937.836 I main: prompt 5: 'Database backups are retained for 30 days.'
+0.01.937.836 I main: number of tokens in prompt = 12
+0.01.937.842 I main: prompt 6: 'def add(a, b): return a + b'
+0.01.937.842 I main: number of tokens in prompt = 14
+0.01.937.849 I main: prompt 7: '¿Dónde está la biblioteca?'
+0.01.937.849 I main: number of tokens in prompt = 10
+0.01.937.895 I batch_decode: n_tokens = 100, n_seq = 8
