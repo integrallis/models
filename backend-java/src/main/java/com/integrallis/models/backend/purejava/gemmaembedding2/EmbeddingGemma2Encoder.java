@@ -156,43 +156,78 @@ public final class EmbeddingGemma2Encoder implements SequenceEncoder {
 
   @Override
   public synchronized float[] encode(int[] tokens) {
-    Objects.requireNonNull(tokens, "tokens");
-    if (tokens.length == 0 || tokens.length > contextCapacity) {
-      throw new IllegalArgumentException("sequence length must be in [1, " + contextCapacity + "]");
+    return encodeAll(new int[][] {tokens})[0];
+  }
+
+  /**
+   * Encodes independent sequences in one packed pass.
+   *
+   * <p>The sequences are laid end to end. Every projection, norm and activation is row-wise, so it
+   * runs once over all rows and each weight block is read once per batch rather than once per
+   * document. Rotary positions restart at zero for each sequence, attention stays inside each
+   * sequence, and the mean pool covers only its own rows, so each vector equals the one-sequence
+   * result for the same tokens. A single sequence is a packed batch of one: there is no second code
+   * path to drift.
+   */
+  @Override
+  public synchronized float[][] encodeAll(int[][] sequences) {
+    Objects.requireNonNull(sequences, "sequences");
+    int batch = sequences.length;
+    if (batch == 0) return new float[0][];
+    int[] lengths = new int[batch];
+    int[] starts = new int[batch + 1];
+    for (int sequence = 0; sequence < batch; sequence++) {
+      int[] tokens = Objects.requireNonNull(sequences[sequence], "tokens");
+      if (tokens.length == 0 || tokens.length > contextCapacity) {
+        throw new IllegalArgumentException(
+            "sequence length must be in [1, " + contextCapacity + "]");
+      }
+      for (int token : tokens) {
+        if (token < 0 || token >= config.vocabSize())
+          throw new IllegalArgumentException("token out of vocabulary: " + token);
+      }
+      lengths[sequence] = tokens.length;
+      starts[sequence + 1] = Math.addExact(starts[sequence], tokens.length);
     }
-    for (int token : tokens) {
-      if (token < 0 || token >= config.vocabSize())
-        throw new IllegalArgumentException("token out of vocabulary: " + token);
-    }
-    int count = tokens.length;
+    int count = starts[batch];
     ensureCapacity(count);
     int dim = config.embeddingDim();
     float scale = (float) Math.sqrt(dim);
     float[] row = new float[dim];
-    for (int position = 0; position < count; position++) {
-      GgufTensorValues.dequantizeRow(
-          embedding.dataSegment(), embedding.type(), tokens[position], dim, row);
-      for (int i = 0; i < dim; i++) hidden[position * dim + i] = row[i] * scale;
+    for (int sequence = 0; sequence < batch; sequence++) {
+      int[] tokens = sequences[sequence];
+      for (int position = 0; position < tokens.length; position++) {
+        GgufTensorValues.dequantizeRow(
+            embedding.dataSegment(), embedding.type(), tokens[position], dim, row);
+        int offset = (starts[sequence] + position) * dim;
+        for (int i = 0; i < dim; i++) hidden[offset + i] = row[i] * scale;
+      }
     }
     project(perLayer, hidden, count, perLayerProjection);
     int perLayerElements = count * config.numLayers() * config.perLayerDim();
     float inverse = 1.0f / scale;
     for (int i = 0; i < perLayerElements; i++) perLayer[i] *= inverse;
     normalize(perLayer, perLayer, count * config.numLayers(), perLayerNorm);
-    for (int layer = 0; layer < layers.length; layer++) executeLayer(layer, count);
+    for (int layer = 0; layer < layers.length; layer++) executeLayer(layer, starts, lengths);
     normalize(normalized, hidden, count, outputNorm);
     project(outputTokens, normalized, count, output);
-    float[] pooled = new float[config.outputDim()];
-    for (int i = 0; i < pooled.length; i++) {
-      double sum = 0;
-      for (int position = 0; position < count; position++)
-        sum += outputTokens[position * pooled.length + i];
-      pooled[i] = (float) (sum / count);
+    int width = config.outputDim();
+    float[][] pooled = new float[batch][width];
+    for (int sequence = 0; sequence < batch; sequence++) {
+      int first = starts[sequence];
+      int length = lengths[sequence];
+      for (int i = 0; i < width; i++) {
+        double sum = 0;
+        for (int position = 0; position < length; position++)
+          sum += outputTokens[(first + position) * width + i];
+        pooled[sequence][i] = (float) (sum / length);
+      }
     }
     return pooled;
   }
 
-  private void executeLayer(int index, int count) {
+  private void executeLayer(int index, int[] starts, int[] lengths) {
+    int count = starts[lengths.length];
     Layer layer = layers[index];
     int dim = config.embeddingDim();
     normalize(normalized, hidden, count, layer.attentionNorm());
@@ -207,19 +242,24 @@ public final class EmbeddingGemma2Encoder implements SequenceEncoder {
     normalize(keys, keys, count * kvHeads, layer.keyNorm());
     normalize(values, values, count * kvHeads, sliding ? slidingOnes : fullOnes);
     RotaryTable rotary = sliding ? slidingRotary : fullRotary;
-    for (int position = 0; position < count; position++) {
-      rotary.prepare(position);
-      for (int head = 0; head < heads; head++)
-        rotary.apply(queries, (position * heads + head) * headDim, true);
-      for (int head = 0; head < kvHeads; head++)
-        rotary.apply(keys, (position * kvHeads + head) * headDim, true);
+    for (int sequence = 0; sequence < lengths.length; sequence++) {
+      int base = starts[sequence];
+      for (int position = 0; position < lengths[sequence]; position++) {
+        rotary.prepare(position);
+        int row = base + position;
+        for (int head = 0; head < heads; head++)
+          rotary.apply(queries, (row * heads + head) * headDim, true);
+        for (int head = 0; head < kvHeads; head++)
+          rotary.apply(keys, (row * kvHeads + head) * headDim, true);
+      }
     }
     attentionKernel.compute(
         queries,
         keys,
         values,
         attention,
-        count,
+        starts,
+        lengths,
         kvHeads,
         headDim,
         sliding ? config.slidingWindow() : 0);

@@ -60,7 +60,7 @@ class EmbeddingGemma2BackendRouteTest {
     assertThat(kernel.closeCalls).isEqualTo(1);
   }
 
-  private static final class CountingKernel implements GgufBatchedMatrixKernel {
+  static final class CountingKernel implements GgufBatchedMatrixKernel {
     int calls;
     int closeCalls;
     boolean closed;
@@ -111,7 +111,7 @@ class EmbeddingGemma2BackendRouteTest {
     }
   }
 
-  private static Path write(Path directory) throws Exception {
+  static Path write(Path directory) throws Exception {
     String p = "gemma-embedding2.";
     var b =
         new SyntheticGgufBuilder()

@@ -1339,6 +1339,22 @@ public final class PureJavaBackend
     return decoder.embedSequence(tokens);
   }
 
+  /**
+   * Encodes several independent sequences using the model's own pooling and projection.
+   *
+   * <p>Each vector equals what {@link #embedSequence(int[])} returns for that sequence alone; an
+   * encoder with a packed multi-sequence pass runs them together, others run them in turn. The
+   * caller bounds how many tokens one call carries, because a packed pass holds activations for all
+   * of them at once.
+   *
+   * @param sequences one tokenized text per document
+   * @return newly allocated pooled embeddings, not normalized, in input order
+   */
+  public float[][] embedSequences(int[][] sequences) {
+    checkOpen();
+    return decoder.embedSequences(sequences);
+  }
+
   /** Whether this model encodes whole sequences rather than exposing per-position states. */
   public boolean supportsSequenceEmbedding() {
     return decoder.supportsSequenceEmbedding();

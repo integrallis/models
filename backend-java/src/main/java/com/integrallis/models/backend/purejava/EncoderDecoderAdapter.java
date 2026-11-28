@@ -41,6 +41,11 @@ final class EncoderDecoderAdapter implements PureJavaDecoder {
   }
 
   @Override
+  public float[][] embedSequences(int[][] sequences) {
+    return encoder.encodeAll(sequences);
+  }
+
+  @Override
   public boolean supportsSequenceEmbedding() {
     return true;
   }

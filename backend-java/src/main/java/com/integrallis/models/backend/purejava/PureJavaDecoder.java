@@ -85,6 +85,24 @@ interface PureJavaDecoder extends AutoCloseable {
         "this architecture does not encode whole sequences; pool its hidden states instead");
   }
 
+  /**
+   * Encodes several independent whole sequences, one pooled vector each, in input order.
+   *
+   * <p>Each result equals what {@link #embedSequence(int[])} returns for that sequence alone. The
+   * default runs them one at a time; an encoder with a packed multi-sequence pass overrides it.
+   *
+   * @param sequences one tokenized text per document
+   * @return newly allocated pooled embeddings, not normalized
+   */
+  default float[][] embedSequences(int[][] sequences) {
+    java.util.Objects.requireNonNull(sequences, "sequences");
+    float[][] rows = new float[sequences.length][];
+    for (int index = 0; index < sequences.length; index++) {
+      rows[index] = embedSequence(sequences[index]);
+    }
+    return rows;
+  }
+
   /** Whether {@link #embedSequence(int[])} is implemented for this architecture. */
   default boolean supportsSequenceEmbedding() {
     return false;
