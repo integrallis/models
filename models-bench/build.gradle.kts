@@ -87,6 +87,9 @@ dependencies {
     implementation("com.integrallis:vectors-core:${providers.gradleProperty("vectorsVersion").get()}")
     implementation("com.fasterxml.jackson.core:jackson-databind:${rootProject.extra["jacksonVersion"]}")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jdk8:${rootProject.extra["jacksonVersion"]}")
+    // The deterministic nano GGUF, so the session-replay and decode-churn instruments are tested
+    // on a real pure-Java backend rather than on a stand-in.
+    testImplementation(project(":models-test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testImplementation("org.assertj:assertj-core:3.27.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
