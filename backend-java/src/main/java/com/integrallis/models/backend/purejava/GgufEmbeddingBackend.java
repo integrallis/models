@@ -17,6 +17,7 @@ package com.integrallis.models.backend.purejava;
 
 import com.integrallis.models.api.EmbeddingBackend;
 import com.integrallis.models.api.Pooling;
+import com.integrallis.models.api.Tokenizer;
 import java.util.List;
 import java.util.Objects;
 
@@ -205,13 +206,19 @@ public final class GgufEmbeddingBackend implements EmbeddingBackend {
   }
 
   /**
-   * Encodes text, substituting the beginning-of-sequence token when it yields nothing.
+   * Encodes text, substituting the beginning-of-sequence token when it yields nothing, or the
+   * end-of-sequence token for a vocabulary that defines no beginning-of-sequence token.
    *
    * <p>A blank row in a corpus should embed to something stable rather than abort an ingest run.
    */
   private int[] tokenize(String text) {
-    int[] tokens = backend.tokenizer().encode(text);
-    return tokens.length == 0 ? new int[] {backend.tokenizer().bosToken()} : tokens;
+    Tokenizer tokenizer = backend.tokenizer();
+    int[] tokens = tokenizer.encode(text);
+    if (tokens.length > 0) {
+      return tokens;
+    }
+    int bos = tokenizer.bosToken();
+    return new int[] {bos >= 0 ? bos : tokenizer.eosToken()};
   }
 
   /** Takes the final position's state: the only one that has attended to the whole input. */

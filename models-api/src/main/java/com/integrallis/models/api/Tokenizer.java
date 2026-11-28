@@ -93,7 +93,12 @@ public interface Tokenizer {
   /** Returns the vocabulary size. */
   int vocabSize();
 
-  /** Returns the beginning-of-sequence token ID. */
+  /**
+   * Returns the beginning-of-sequence token ID, or {@code -1} when the model defines none.
+   *
+   * <p>Some vocabularies have no beginning-of-sequence token: Qwen3.5's GGUF declares none, and the
+   * id older files used for one is an ordinary token there.
+   */
   int bosToken();
 
   /** Returns the end-of-sequence token ID. */
