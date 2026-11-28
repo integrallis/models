@@ -1,0 +1,41 @@
+{
+  "schemaVersion" : 1,
+  "createdAt" : "2026-11-28T23:40:37.195339Z",
+  "command" : "benchmark",
+  "arguments" : [ "--backend", "pure-java", "--model", "/Users/briansam-bodden/.jvllm/models/Qwen3-1.7B-Q8_0.gguf", "--model-id", "qwen3-1.7b-q8_0", "--prompt-file", "/Users/briansam-bodden/Code/java-ai/projects/models-validation-gates/models-bench/prompts/completion.txt", "--max-tokens", "64", "--warmups", "0", "--iterations", "10", "--context", "2048", "--threads", "12", "--output", "/private/tmp/claude-501/-Users-briansam-bodden-Code-java-ai/da423d3c-e05e-446e-9068-d5b658867e9d/scratchpad/kl-smoke/models.json" ],
+  "allowDirty" : false,
+  "source" : {
+    "workTree" : "/Users/briansam-bodden/Code/java-ai/projects/models-validation-gates",
+    "revision" : "da3276d03e29bcbdc3e0b963c37ec132ed7383c4",
+    "dirty" : false,
+    "changes" : [ ]
+  },
+  "environment" : {
+    "host" : "Brians-MacBook-Pro.local",
+    "osName" : "Mac OS X",
+    "osVersion" : "26.6.2",
+    "architecture" : "x86_64",
+    "cpuModel" : "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+    "processors" : 12,
+    "physicalMemoryBytes" : 34359738368,
+    "maxHeapBytes" : 8589934592,
+    "javaVersion" : "25.0.3",
+    "javaVendor" : "Eclipse Adoptium",
+    "vmName" : "OpenJDK 64-Bit Server VM"
+  },
+  "machine" : {
+    "osBuild" : "25G83",
+    "physicalCores" : 6,
+    "logicalProcessors" : 12,
+    "cpuFlags" : "FPU VME DE PSE TSC MSR PAE MCE CX8 APIC SEP MTRR PGE MCA CMOV PAT PSE36 CLFSH DS ACPI MMX FXSR SSE SSE2 SS HTT TM PBE SSE3 PCLMULQDQ DTES64 MON DSCPL VMX EST TM2 SSSE3 FMA CX16 TPR PDCM SSE4.1 SSE4.2 x2APIC MOVBE POPCNT AES PCID XSAVE OSXSAVE SEGLIM64 TSCTMR AVX1.0 RDRAND F16C RDWRFSGS TSC_THREAD_OFFSET SGX BMI1 AVX2 SMEP BMI2 ERMS INVPCID FPU_CSDS MPX RDSEED ADX SMAP CLFSOPT IPT SGXLC MDCLEAR TSXFA IBRS STIBP L1DF ACAPMSR SSBD",
+    "loadAverageAtStart" : 85.57763671875,
+    "javaRuntimeVersion" : "25.0.3+9-LTS",
+    "javaVmVersion" : "25.0.3+9-LTS",
+    "jvmArguments" : [ "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-XX:NativeMemoryTracking=summary" ]
+  },
+  "models" : [ {
+    "path" : "/Users/briansam-bodden/.jvllm/models/Qwen3-1.7B-Q8_0.gguf",
+    "sha256" : "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+    "sizeBytes" : 1834426016
+  } ]
+}
