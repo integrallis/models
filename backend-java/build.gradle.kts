@@ -1536,10 +1536,30 @@ tasks.register<JavaExec>("flintReferenceFixture") {
 // default-on arithmetic change that moved a qualified model's scores past its ONNX tolerance
 // (#452). Both are visible in one experiment run against the released artifact. This runs it on
 // every pull request: the PR classpath and the released backend-java resolved from Central, same
-// experiment class, interleaved so runner drift lands on both arms, medians over the rounds, and a
-// ratio gate - absolute numbers on a hosted runner mean nothing, ratios on the same runner in the
-// same minute mean a lot. It is a tripwire, not a measurement: a failure is a reason to measure on
-// the registered host class, never a number to publish.
+// experiment class, on the same runner in the same minutes. It is a tripwire, not a measurement:
+// a failure is a reason to measure on the registered host class, never a number to publish.
+//
+// Speed (#477): four rounds in ABBA order (released, candidate, candidate, released), each round
+// `canary.forks` fresh JVMs whose medians are the round's value, judged by the one rule in
+// models-bench's AbbaRule: noise is the larger relative spread of the two pairs, a regression
+// passes up to max(2%, 2 x noise), and noise above 5% is INCONCLUSIVE. It replaced a fixed
+// "candidate/released <= 1.15" ratio with escalating rounds; the ratio is still reported.
+//
+// An INCONCLUSIVE metric fails the task by default (`canary.inconclusive=fail`), which is the
+// right behaviour on a quiet registered host. On a shared GitHub-hosted runner the pair noise was
+// measured at 5.7-12.7% on PR #501, so the workflow passes `-Pcanary.inconclusive=report`: an
+// inconclusive metric is then reported as such (summary and a warning annotation) and does not
+// fail the job, while a demonstrated regression (FAIL: noise <= 5% and regression above the
+// bound) and any output mismatch still fail it. The speed verdict is meaningful only where the
+// noise is under 5%; on a hosted runner it is a tripwire for large regressions at best.
+//
+// Outputs (#477): token-exact against the released artifact. Every round must reproduce the
+// reranker's exact scores and ranking and the greedy tokens of a small generative model
+// (GreedyOutputCanaryExperiment) - within a build across all its rounds and forks, and between
+// the builds. A change meant to alter output declares it with -Pcanary.expectOutputChange=true
+// (or CANARY_EXPECT_OUTPUT_CHANGE=true; the workflow sets it from the PR label
+// `expect-output-change`): each build must then still repeat itself, the difference is reported,
+// and the CHANGELOG must say whether the change is opt-in or the model was re-qualified.
 // ---------------------------------------------------------------------------------------------
 val canaryBaselineVersion: Provider<String> =
     providers.gradleProperty("canary.baselineVersion").orElse(
@@ -1561,52 +1581,65 @@ val rerankerCanaryBaseline: Configuration by configurations.creating {
     description = "The last released backend-java and its runtime dependencies, from Maven Central"
 }
 
+// The ABBA rule has one implementation, models-bench's AbbaRule; the canary runs it from the
+// models-bench jar alone (the class uses only the JDK).
+val rerankerCanaryRule: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    description = "models-bench's ABBA rule, which judges the canary's speed rounds"
+}
+
 dependencies {
     rerankerCanaryBaseline("com.integrallis:backend-java:${canaryBaselineVersion.get()}")
+    rerankerCanaryRule(project(":models-bench"))
 }
 
 abstract class RerankerCanaryTask : DefaultTask() {
     @get:Inject abstract val execOperations: ExecOperations
     @get:Classpath abstract val candidateClasspath: ConfigurableFileCollection
     @get:Classpath abstract val baselineClasspath: ConfigurableFileCollection
+    @get:Classpath abstract val ruleClasspath: ConfigurableFileCollection
     @get:Input abstract val baselineVersion: Property<String>
-    @get:Input abstract val rounds: Property<Int>
-    @get:Input abstract val maxRounds: Property<Int>
-    @get:Input abstract val maximumRatio: Property<Double>
-    @get:Input abstract val allowScoreChange: Property<Boolean>
+    @get:Input abstract val forks: Property<Int>
+    @get:Input abstract val inconclusive: Property<String>
+    @get:Input abstract val expectOutputChange: Property<Boolean>
+    @get:Input abstract val injectSlowdown: Property<Double>
     @get:Input abstract val warmups: Property<Int>
     @get:Input abstract val pairIterations: Property<Int>
     @get:Input abstract val batchIterations: Property<Int>
+    @get:Input abstract val generationTokens: Property<Int>
     @get:Input @get:Optional abstract val fixtureDirectory: Property<String>
     @get:OutputFile abstract val summary: RegularFileProperty
 
     private val gated = listOf("coldLoadMillis", "pairP50Millis", "batchP50Millis")
-    private val mainClass = "com.integrallis.models.backend.purejava.MsMarcoMiniLmRerankerPerformanceExperiment"
+    private val rerankerClass = "com.integrallis.models.backend.purejava.MsMarcoMiniLmRerankerPerformanceExperiment"
+    private val generationClass = "com.integrallis.models.backend.purejava.GreedyOutputCanaryExperiment"
+    private val ruleClass = "com.integrallis.models.bench.AbbaRule"
 
-    private fun run(arm: String, classpath: FileCollection, round: Int): Map<String, Double> {
+    private fun exec(label: String, classpath: FileCollection, main: String, arguments: List<String>, slowdown: Double = 0.0): String {
         val out = ByteArrayOutputStream()
         val result =
             execOperations.javaexec {
                 this.classpath = classpath
-                this.mainClass.set(this@RerankerCanaryTask.mainClass)
+                this.mainClass.set(main)
                 jvmArgs("--add-modules", "jdk.incubator.vector", "-Xmx2g")
                 fixtureDirectory.orNull?.let { systemProperty("models.fixtures.directory", it) }
-                args(warmups.get().toString(), pairIterations.get().toString(), batchIterations.get().toString())
+                if (slowdown > 0) systemProperty("models.canary.injectSlowdown", slowdown.toString())
+                args(arguments)
                 standardOutput = out
                 isIgnoreExitValue = true
             }
         val text = out.toString(Charsets.UTF_8)
         if (result.exitValue != 0) {
-            throw GradleException("reranker canary: $arm arm round $round exited ${result.exitValue}\n${text.takeLast(2000)}")
+            throw GradleException("reranker canary: $label exited ${result.exitValue}\n${text.takeLast(2000)}")
         }
-        val values = mutableMapOf<String, Double>()
-        for (key in gated + "scoreChecksum") {
-            val match = Regex("\"$key\":\\s*(-?[0-9.]+(?:[eE]-?[0-9]+)?)").find(text)
-                ?: throw GradleException("reranker canary: $arm arm round $round printed no \"$key\"\n${text.takeLast(1500)}")
-            values[key] = match.groupValues[1].toDouble()
-        }
-        return values
+        return text
     }
+
+    private fun field(text: String, key: String, pattern: String, label: String): String =
+        Regex("\"$key\":\\s*($pattern)").find(text)?.groupValues?.get(1)
+            ?: throw GradleException("reranker canary: $label printed no \"$key\"\n${text.takeLast(1500)}")
 
     private fun median(values: List<Double>): Double {
         val sorted = values.sorted(); val n = sorted.size
@@ -1615,79 +1648,143 @@ abstract class RerankerCanaryTask : DefaultTask() {
 
     @TaskAction
     fun canary() {
-        val candidate = mutableListOf<Map<String, Double>>()
-        val baseline = mutableListOf<Map<String, Double>>()
-        fun ratioFailures(): List<String> =
-            gated.mapNotNull { key ->
-                val ratio = median(candidate.map { it.getValue(key) }) / median(baseline.map { it.getValue(key) })
-                if (ratio > maximumRatio.get()) key else null
+        val released = "released ${baselineVersion.get()}"
+        // ABBA: released, candidate, candidate, released.
+        val order = listOf(false, true, true, false)
+        val samples = List(4) { mutableMapOf<String, MutableList<Double>>() }
+        val rerankerOutputs = List(4) { mutableSetOf<String>() }
+        val generationOutputs = List(4) { mutableSetOf<String>() }
+        val number = "-?[0-9.]+(?:[eE][-+]?[0-9]+)?"
+        for ((slot, candidate) in order.withIndex()) {
+            val arm = if (candidate) "candidate" else released
+            val classpath = if (candidate) candidateClasspath else baselineClasspath
+            val slowdown = if (candidate) injectSlowdown.get() else 0.0
+            for (fork in 1..forks.get()) {
+                val label = "$arm round ${slot + 1} fork $fork"
+                val text = exec(label, classpath, rerankerClass,
+                    listOf(warmups.get().toString(), pairIterations.get().toString(), batchIterations.get().toString()), slowdown)
+                for (key in gated) samples[slot].getOrPut(key) { mutableListOf() } += field(text, key, number, label).toDouble()
+                rerankerOutputs[slot] += "scores=" + field(text, "scores", "\\[[^\\]]*\\]", label) +
+                    " top2=" + field(text, "topTwoOriginalIndexes", "\\[[^\\]]*\\]", label) +
+                    " pairChecksum=" + field(text, "scoreChecksum", number, label)
             }
-        var round = 0
-        while (round < rounds.get() || (round < maxRounds.get() && ratioFailures().isNotEmpty())) {
-            round++
-            // Interleaved, baseline first: whatever the runner is doing this minute hits both arms.
-            // A red after the planned rounds buys more rounds, not a verdict: a tripwire that fires
-            // on runner noise gets ignored, which is worse than no tripwire.
-            baseline += run("baseline ${baselineVersion.get()}", baselineClasspath, round)
-            candidate += run("candidate", candidateClasspath, round)
+            val label = "$arm round ${slot + 1} greedy generation"
+            val text = exec(label, classpath, generationClass, listOf(generationTokens.get().toString()))
+            generationOutputs[slot] += field(text, "outputSha256", "\"[0-9a-f]{64}\"", label) + " " + field(text, "outputs", "\\[\\[.*?\\]\\]", label)
         }
-        val roundsRun = round
-        val lines = mutableListOf<String>()
-        lines += "## Reranker canary: candidate vs released ${baselineVersion.get()}"
-        lines += ""
-        lines += "$roundsRun interleaved rounds (planned ${rounds.get()}, escalating to ${maxRounds.get()} on a red), medians; `warmups=${warmups.get()} pairIterations=${pairIterations.get()} batchIterations=${batchIterations.get()}`; gate ratio ≤ ${maximumRatio.get()}. A tripwire on this runner, not a measurement."
-        lines += ""
-        lines += "| metric | released ${baselineVersion.get()} | candidate | ratio | gate |"
-        lines += "| --- | --- | --- | --- | --- |"
+
         val failures = mutableListOf<String>()
-        for (key in gated) {
-            val b = median(baseline.map { it.getValue(key) }); val c = median(candidate.map { it.getValue(key) })
-            val ratio = c / b
-            val verdict = if (ratio <= maximumRatio.get()) "ok" else "**FAIL**"
-            if (ratio > maximumRatio.get()) failures += "$key: candidate/released = ${"%.3f".format(ratio)} > ${maximumRatio.get()}"
-            lines += "| $key | ${"%.2f".format(b)} | ${"%.2f".format(c)} | ${"%.3f".format(ratio)} | $verdict |"
+        val inconclusiveMetrics = mutableListOf<String>()
+        val reportInconclusive = when (inconclusive.get()) {
+            "fail" -> false
+            "report" -> true
+            else -> throw GradleException("canary.inconclusive must be fail or report: ${inconclusive.get()}")
         }
-        val baselineChecksums = baseline.map { "%.6f".format(it.getValue("scoreChecksum")) }.toSet()
-        val candidateChecksums = candidate.map { "%.6f".format(it.getValue("scoreChecksum")) }.toSet()
+        val lines = mutableListOf<String>()
+        lines += "## Reranker canary: candidate vs $released"
         lines += ""
-        lines += "scoreChecksum: released ${baselineChecksums.joinToString()} · candidate ${candidateChecksums.joinToString()}"
-        if (baselineChecksums.size != 1 || candidateChecksums.size != 1) {
-            failures += "scoreChecksum is not deterministic across rounds (released $baselineChecksums, candidate $candidateChecksums)"
-        } else if (baselineChecksums != candidateChecksums) {
-            if (allowScoreChange.get()) {
-                lines += ""
-                lines += "**Scores differ from the released artifact** and the PR declares it (`-Pcanary.allowScoreChange=true`). A qualified model's record is a claim about exact outputs: this change must be opt-in or re-qualified, and the CHANGELOG must say which."
-            } else {
-                failures += "scoreChecksum differs from released ${baselineVersion.get()} (${baselineChecksums.first()} vs ${candidateChecksums.first()}). The reranker's numerics changed. If intended, pass -Pcanary.allowScoreChange=true and state in the CHANGELOG whether the change is opt-in or the model was re-qualified."
+        lines += "Four rounds in ABBA order (released, candidate, candidate, released), ${forks.get()} JVM(s) a round, each round's value the median over its JVMs; " +
+            "`warmups=${warmups.get()} pairIterations=${pairIterations.get()} batchIterations=${batchIterations.get()} generationTokens=${generationTokens.get()}`" +
+            (if (injectSlowdown.get() > 0) "; **a ${"%.1f".format(injectSlowdown.get() * 100)}% slowdown was injected into the candidate's timed calls** (acceptance check)" else "") +
+            ". Rule: a regression passes up to max(2%, 2 x noise); noise above 5% is INCONCLUSIVE, which " +
+            (if (reportInconclusive) "is reported without failing here (`canary.inconclusive=report`)" else "fails") +
+            "; a demonstrated regression and any output mismatch fail. A tripwire on this runner, not a measurement."
+        lines += ""
+        lines += "| metric | R1 released | R2 candidate | R3 candidate | R4 released | candidate/released | noise | bound | verdict |"
+        lines += "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+        for (key in gated) {
+            val rounds = (0..3).map { slot -> samples[slot].getValue(key) }
+            val verdict = exec("ABBA rule for $key", ruleClasspath, ruleClass, rounds.map { it.joinToString(",") })
+            val json = Regex("\\{\"verdict\".*\\}").find(verdict)?.value
+                ?: throw GradleException("reranker canary: the ABBA rule printed no verdict for $key\n$verdict")
+            fun value(name: String) = Regex("\"$name\":(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)").find(json)!!.groupValues[1].toDouble()
+            val outcome = Regex("\"verdict\":\"([A-Z]+)\"").find(json)!!.groupValues[1]
+            val ratio = value("candidate") / value("baseline")
+            val medians = rounds.map { "%.2f".format(median(it)) }
+            val shown = if (outcome == "PASS") "ok" else "**$outcome**"
+            lines += "| $key | ${medians.joinToString(" | ")} | ${"%.3f".format(ratio)} | ${"%.2f".format(value("noise") * 100)}% | ${"%.2f".format(value("bound") * 100)}% | $shown |"
+            if (outcome == "INCONCLUSIVE" && reportInconclusive) {
+                inconclusiveMetrics += "$key: noise ${"%.2f".format(value("noise") * 100)}% (limit 5%), regression ${"%+.2f".format(value("regression") * 100)}% against a bound of ${"%.2f".format(value("bound") * 100)}%"
+            } else if (outcome != "PASS") {
+                failures += "$key: $outcome - regression ${"%+.2f".format(value("regression") * 100)}% against a bound of ${"%.2f".format(value("bound") * 100)}%, noise ${"%.2f".format(value("noise") * 100)}%" +
+                    if (outcome == "INCONCLUSIVE") " (above the 5% limit: this run measured nothing)" else ""
             }
+        }
+
+        fun outputs(name: String, perSlot: List<Set<String>>) {
+            lines += ""
+            lines += "$name: " + (0..3).joinToString(" · ") { slot -> "R${slot + 1} ${perSlot[slot].size} distinct" }
+            perSlot.forEachIndexed { slot, values ->
+                if (values.size != 1) failures += "$name are not deterministic within round ${slot + 1} (${values.size} distinct across its JVMs)"
+            }
+            if (perSlot.any { it.size != 1 }) return
+            val (r1, r2, r3, r4) = perSlot.map { it.single() }
+            if (r1 != r4) failures += "$name: the released build did not repeat itself (R1 != R4)"
+            if (r2 != r3) failures += "$name: the candidate build did not repeat itself (R2 != R3)"
+            if (r1 == r4 && r2 == r3 && r1 != r2) {
+                if (expectOutputChange.get()) {
+                    lines += ""
+                    lines += "**$name differ from the released artifact** and the change declares it (`canary.expectOutputChange`). A qualified model's record is a claim about exact outputs: the change must be opt-in or re-qualified, and the CHANGELOG must say which."
+                    lines += ""
+                    lines += "released: `${r1.take(400)}`"
+                    lines += ""
+                    lines += "candidate: `${r2.take(400)}`"
+                } else {
+                    failures += "$name differ from $released. If the change is meant to alter output, declare it (PR label `expect-output-change`, or -Pcanary.expectOutputChange=true) and state in the CHANGELOG whether it is opt-in or the model was re-qualified.\n    released:  ${r1.take(300)}\n    candidate: ${r2.take(300)}"
+                }
+            }
+        }
+        outputs("Reranker scores", rerankerOutputs)
+        outputs("Greedy tokens", generationOutputs)
+
+        if (inconclusiveMetrics.isNotEmpty()) {
+            lines += ""
+            lines += "### Inconclusive (reported, not failed: `canary.inconclusive=report`)"
+            lines += ""
+            lines += "This runner's pair noise is above 5%, so these metrics measured nothing here: no speed verdict either way. Measure on the registered host class before claiming a speed change."
+            inconclusiveMetrics.forEach { lines += "- $it" }
         }
         if (failures.isNotEmpty()) { lines += ""; lines += "### Failed"; failures.forEach { lines += "- $it" } }
         val text = lines.joinToString("\n") + "\n"
         summary.get().asFile.apply { parentFile.mkdirs(); writeText(text) }
         System.getenv("GITHUB_STEP_SUMMARY")?.let { File(it).appendText(text) }
         logger.lifecycle(text)
+        if (System.getenv("GITHUB_ACTIONS") == "true") {
+            inconclusiveMetrics.forEach { println("::warning title=Reranker canary speed INCONCLUSIVE::$it") }
+        }
         if (failures.isNotEmpty()) {
-            throw GradleException("reranker canary failed against released ${baselineVersion.get()}:\n  " + failures.joinToString("\n  ") + "\nThis is a tripwire on a shared runner. Measure on the registered host class before concluding anything, and do not merge on a red canary without that measurement.")
+            throw GradleException("reranker canary failed against $released:\n  " + failures.joinToString("\n  ") + "\nThis is a tripwire on a shared runner. Measure on the registered host class before concluding anything, and do not merge on a red canary without that measurement.")
         }
     }
 }
 
 tasks.register<RerankerCanaryTask>("rerankerCanary") {
     group = "verification"
-    description = "Run the pinned MiniLM reranker experiment on this build and on the last release, interleaved, and gate the ratio"
-    dependsOn(tasks.named("downloadMsMarcoMiniLmL6V2RerankerModel"), tasks.named("testClasses"))
+    description = "Run the pinned reranker and greedy-generation experiments on this build and on the last release in ABBA rounds; judge speed by the ABBA rule and outputs token-exact"
+    dependsOn(
+        tasks.named("downloadMsMarcoMiniLmL6V2RerankerModel"),
+        tasks.named("downloadQwen306BQ40Model"),
+        tasks.named("testClasses"),
+    )
     candidateClasspath.from(sourceSets["test"].runtimeClasspath)
     // Released jars first so they, not this build's main classes, answer for the runtime; the
-    // experiment class and the fixture registry come from this build's test output in both arms.
+    // experiment classes and the fixture registry come from this build's test output in both arms.
     baselineClasspath.from(rerankerCanaryBaseline, sourceSets["test"].output)
+    ruleClasspath.from(rerankerCanaryRule)
     baselineVersion.set(canaryBaselineVersion)
-    rounds.set(providers.gradleProperty("canary.rounds").map { it.toInt() }.orElse(3))
-    maxRounds.set(providers.gradleProperty("canary.maxRounds").map { it.toInt() }.orElse(6))
-    maximumRatio.set(providers.gradleProperty("canary.maximumRatio").map { it.toDouble() }.orElse(1.15))
-    allowScoreChange.set(providers.gradleProperty("canary.allowScoreChange").map { it.toBoolean() }.orElse(false))
+    forks.set(providers.gradleProperty("canary.forks").map { it.toInt() }.orElse(5))
+    inconclusive.set(providers.gradleProperty("canary.inconclusive").orElse("fail"))
+    expectOutputChange.set(
+        providers.gradleProperty("canary.expectOutputChange")
+            .orElse(providers.environmentVariable("CANARY_EXPECT_OUTPUT_CHANGE"))
+            .map { it.toBoolean() }
+            .orElse(false),
+    )
+    injectSlowdown.set(providers.gradleProperty("canary.injectSlowdown").map { it.toDouble() }.orElse(0.0))
     warmups.set(providers.gradleProperty("canary.warmups").map { it.toInt() }.orElse(3))
     pairIterations.set(providers.gradleProperty("canary.pairIterations").map { it.toInt() }.orElse(30))
     batchIterations.set(providers.gradleProperty("canary.batchIterations").map { it.toInt() }.orElse(10))
+    generationTokens.set(providers.gradleProperty("canary.generationTokens").map { it.toInt() }.orElse(24))
     // The script-level provider, named explicitly: inside this block the bare name is the task's own property.
     fixtureDirectory.set(providers.systemProperty("models.fixtures.directory"))
     summary.set(layout.buildDirectory.file("reports/reranker-canary/summary.md"))
