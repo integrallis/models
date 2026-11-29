@@ -200,6 +200,41 @@ class PromptReuseObservationTest {
     }
   }
 
+  @ParameterizedTest(name = "continuousBatching={0}")
+  @ValueSource(booleans = {false, true})
+  void constrainedGenerationRethrowsTheConstraintsOwnFailure(boolean continuousBatching) {
+    LineageBackend backend = new LineageBackend();
+    try (InferencePipeline pipeline = pipeline(backend, continuousBatching);
+        TextGenerationSession session = pipeline.openGenerationSession()) {
+      IllegalStateException failure = new IllegalStateException("constraint failed");
+
+      assertThatThrownBy(
+              () -> session.generate(ModelPrompt.text(BASE), OPTIONS, throwingConstraint(failure)))
+          .isSameAs(failure);
+      assertThatThrownBy(
+              () ->
+                  session.generate(
+                      session.preparePrompt(ModelPrompt.text(BASE)),
+                      OPTIONS,
+                      throwingConstraint(failure)))
+          .isSameAs(failure);
+    }
+  }
+
+  static TokenConstraint throwingConstraint(RuntimeException failure) {
+    return new TokenConstraint() {
+      @Override
+      public boolean allows(int token) {
+        throw failure;
+      }
+
+      @Override
+      public void accept(int token) {
+        throw failure;
+      }
+    };
+  }
+
   @Test
   void aPreparedPromptExecutesOnlyOnTheSessionThatPreparedIt() {
     LineageBackend backend = new LineageBackend();

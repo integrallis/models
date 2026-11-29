@@ -57,8 +57,8 @@ class PrefillCostRoutingTest {
     RoutingContinuity continuity =
         observing(Map.of("warm", evidence(1_000, 900), "cold", evidence(1_000, 0)));
 
-    RoutingDecision idle = router.route(REQUEST, continuity);
-    RoutingDecision busy = router.route(REQUEST, continuity);
+    RoutingDecision idle = router.routeAndReserve(REQUEST, continuity, RoutingRequirements.none());
+    RoutingDecision busy = router.routeAndReserve(REQUEST, continuity, RoutingRequirements.none());
 
     assertThat(idle.modelId()).isEqualTo("warm");
     assertThat(cost(idle, "warm").estimatedMillis()).hasValue(100.0);
@@ -84,8 +84,13 @@ class PrefillCostRoutingTest {
       calibrate(router, "fast", 1.0, 100);
     }
 
-    assertThat(tokenCounts.route(REQUEST, observing(observed)).modelId()).isEqualTo("slow");
-    RoutingDecision decision = time.route(REQUEST, observing(observed));
+    assertThat(
+            tokenCounts
+                .routeAndReserve(REQUEST, observing(observed), RoutingRequirements.none())
+                .modelId())
+        .isEqualTo("slow");
+    RoutingDecision decision =
+        time.routeAndReserve(REQUEST, observing(observed), RoutingRequirements.none());
     assertThat(decision.modelId()).isEqualTo("fast");
     assertThat(cost(decision, "slow").estimatedMillis()).hasValue(2_000.0);
     assertThat(cost(decision, "fast").estimatedMillis()).hasValue(600.0);
@@ -99,7 +104,8 @@ class PrefillCostRoutingTest {
     RoutingContinuity continuity =
         observing(Map.of("measured", evidence(1_000, 0), "unmeasured", evidence(1_000, 800)));
 
-    RoutingDecision absent = router.route(REQUEST, continuity);
+    RoutingDecision absent =
+        router.routeAndReserve(REQUEST, continuity, RoutingRequirements.none());
     absent.workReservation().orElseThrow().release();
 
     assertThat(cost(absent, "unmeasured").known()).isFalse();
@@ -114,7 +120,7 @@ class PrefillCostRoutingTest {
 
     calibrate(router, "unmeasured", 1.0, 100);
     clock.advance(Duration.ofMinutes(11));
-    RoutingDecision stale = router.route(REQUEST, continuity);
+    RoutingDecision stale = router.routeAndReserve(REQUEST, continuity, RoutingRequirements.none());
     assertThat(stale.destinationCosts()).noneMatch(DestinationCost::known);
     assertThat(stale.scoreBreakdown()).doesNotContainKey("prefill-time");
   }
@@ -126,7 +132,8 @@ class PrefillCostRoutingTest {
     calibrate(router, "unobserved", 1.0, 100);
 
     RoutingDecision decision =
-        router.route(REQUEST, observing(Map.of("observed", evidence(1_000, 0))));
+        router.routeAndReserve(
+            REQUEST, observing(Map.of("observed", evidence(1_000, 0))), RoutingRequirements.none());
 
     assertThat(cost(decision, "unobserved").unknownReason())
         .isEqualTo("no verified reuse observation");
@@ -154,7 +161,7 @@ class PrefillCostRoutingTest {
               pool.submit(
                   () -> {
                     start.await();
-                    return router.route(REQUEST, continuity);
+                    return router.routeAndReserve(REQUEST, continuity, RoutingRequirements.none());
                   }));
         }
         start.countDown();
@@ -207,7 +214,8 @@ class PrefillCostRoutingTest {
     selector.closeSession("session");
     assertThat(router.pendingReservations(selected.memberId())).isZero();
 
-    RoutingDecision abandoned = router.route(REQUEST, RoutingContinuity.none());
+    RoutingDecision abandoned =
+        router.routeAndReserve(REQUEST, RoutingContinuity.none(), RoutingRequirements.none());
     assertThat(router.pendingReservations(abandoned.modelId())).isOne();
     clock.advance(Duration.ofMinutes(6));
     assertThat(router.pendingReservations(abandoned.modelId())).isZero();

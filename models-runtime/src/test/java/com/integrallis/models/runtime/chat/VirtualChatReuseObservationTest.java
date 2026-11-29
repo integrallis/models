@@ -267,6 +267,57 @@ class VirtualChatReuseObservationTest {
     }
   }
 
+  @Test
+  void aFailingConstraintReachesTheCallerAndTheSelectorUnwrapped() {
+    LineageBackend backend = new LineageBackend();
+    IllegalStateException failure = new IllegalStateException("constraint failed");
+    AtomicReference<Throwable> recorded = new AtomicReference<>();
+    try (InferencePipeline pipeline = new InferencePipeline(backend)) {
+      VirtualChatModel model =
+          VirtualChatModel.builder()
+              .member(
+                  "chat",
+                  Set.of("chat"),
+                  ChatTemplate.CHATML_NO_THINK,
+                  pipeline::openGenerationSession,
+                  (session, turn) ->
+                      java.util.Optional.of(
+                          new com.integrallis.models.runtime.TokenConstraint() {
+                            @Override
+                            public boolean allows(int token) {
+                              throw failure;
+                            }
+
+                            @Override
+                            public void accept(int token) {
+                              throw failure;
+                            }
+                          }))
+              .selector(
+                  new VirtualChatModel.Selector() {
+                    @Override
+                    public VirtualChatModel.Selection select(VirtualChatModel.Turn turn) {
+                      return new VirtualChatModel.Selection("chat", "fixture");
+                    }
+
+                    @Override
+                    public void recordFailure(
+                        VirtualChatModel.Turn turn,
+                        VirtualChatModel.Selection selection,
+                        Throwable error) {
+                      recorded.set(error);
+                    }
+                  })
+              .build();
+      try (VirtualChatModel.Session session = model.openSession("constraint")) {
+        assertThatThrownBy(
+                () -> session.generate("chat", ChatMessage.user("hello"), List.of(), OPTIONS))
+            .isSameAs(failure);
+        assertThat(recorded.get()).isSameAs(failure);
+      }
+    }
+  }
+
   private static VirtualChatModel.Selector observeAllThenPickByTask(
       Map<String, PromptReuseObservation> seen) {
     return turn -> {

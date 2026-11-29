@@ -133,12 +133,42 @@ public final class ModelRouter {
     return route(request, override, continuity, RoutingRequirements.none());
   }
 
-  /** Routes with policy, continuity, and per-request capability/data-boundary requirements. */
+  /**
+   * Routes with policy, continuity, and per-request capability/data-boundary requirements.
+   *
+   * <p>A decision from this method never charges work to its destination, so it never needs
+   * releasing. A caller that executes the decision itself and wants concurrent decisions to see
+   * that work uses {@link #routeAndReserve(RoutingRequest, RoutingContinuity,
+   * RoutingRequirements)}.
+   */
   public RoutingDecision route(
       RoutingRequest request,
       RoutingPolicy override,
       RoutingContinuity continuity,
       RoutingRequirements requirements) {
+    return route(request, override, continuity, requirements, false);
+  }
+
+  /**
+   * Routes and, when estimated-time ranking is enabled, charges the selected destination with the
+   * work at once, so concurrent decisions see it.
+   *
+   * <p>The caller owns {@link RoutingDecision#workReservation()} and must release it in a {@code
+   * finally} block once the call completes, fails or is cancelled; an unreleased reservation keeps
+   * counting until {@link AdaptiveRoutingOptions#reservationTimeout()}. Without estimated-time
+   * ranking no reservation is created.
+   */
+  public RoutingDecision routeAndReserve(
+      RoutingRequest request, RoutingContinuity continuity, RoutingRequirements requirements) {
+    return route(request, policy, continuity, requirements, true);
+  }
+
+  private RoutingDecision route(
+      RoutingRequest request,
+      RoutingPolicy override,
+      RoutingContinuity continuity,
+      RoutingRequirements requirements,
+      boolean reserve) {
     Objects.requireNonNull(request, "request");
     Objects.requireNonNull(override, "policy");
     Objects.requireNonNull(continuity, "continuity");
@@ -201,7 +231,8 @@ public final class ModelRouter {
           session,
           stateLocked,
           observed,
-          null);
+          null,
+          false);
     }
     // Estimate, select and charge atomically so concurrent arrivals see each other's work.
     synchronized (placementLock) {
@@ -216,7 +247,8 @@ public final class ModelRouter {
           session,
           stateLocked,
           observed,
-          destinationCosts(eligible, observed, clock.instant()));
+          destinationCosts(eligible, observed, clock.instant()),
+          reserve);
     }
   }
 
@@ -231,7 +263,8 @@ public final class ModelRouter {
       SessionState session,
       boolean stateLocked,
       Map<String, PrefixReuseEvidence> observed,
-      Map<String, DestinationCost> costs) {
+      Map<String, DestinationCost> costs,
+      boolean reserve) {
     Scoring scoring =
         new Scoring(
             request,
@@ -281,7 +314,7 @@ public final class ModelRouter {
       return new RoutingDecision(
           selected.candidate(), fallbacks, taskType, selected.score(), breakdown);
     }
-    WorkReservation reservation = reserve(selected.candidate().id(), costs);
+    WorkReservation reservation = reserve ? reserve(selected.candidate().id(), costs) : null;
     return new RoutingDecision(
         selected.candidate(),
         fallbacks,
@@ -362,7 +395,7 @@ public final class ModelRouter {
     OptionalDouble decode =
         statistics.get(modelId).decodeMillis(clock.instant(), adaptiveOptions.calibrationMaxAge());
     OptionalDouble estimate =
-        cost.uncachedPrefillMillis().isPresent() && decode.isPresent()
+        cost != null && cost.uncachedPrefillMillis().isPresent() && decode.isPresent()
             ? OptionalDouble.of(cost.uncachedPrefillMillis().getAsDouble() + decode.getAsDouble())
             : OptionalDouble.empty();
     List<WorkReservation> live =
@@ -380,6 +413,20 @@ public final class ModelRouter {
             });
     live.add(holder[0]);
     return holder[0];
+  }
+
+  /**
+   * Charges the destination actually being executed for a reserving decision, such as a fallback.
+   * The caller has already released the previous attempt's charge. The estimate reuses the
+   * decision's observation of that destination; without one it is unknown.
+   */
+  WorkReservation chargeFallback(RoutingDecision decision, String modelId) {
+    requireCandidate(modelId);
+    Map<String, DestinationCost> costs = new LinkedHashMap<>();
+    decision.destinationCosts().forEach(cost -> costs.put(cost.modelId(), cost));
+    synchronized (placementLock) {
+      return reserve(modelId, costs);
+    }
   }
 
   private List<WorkReservation> liveReservations(String modelId, Instant now) {

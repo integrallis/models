@@ -82,7 +82,8 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
     RoutingContinuity continuity =
         Objects.requireNonNull(continuityFactory.apply(turn), "routing continuity");
     releaseReservation(turn.sessionId());
-    RoutingDecision decision = router.route(request, continuity);
+    RoutingDecision decision =
+        router.routeAndReserve(request, continuity, RoutingRequirements.none());
     decision
         .workReservation()
         .ifPresent(reservation -> reservations.put(turn.sessionId(), reservation));
@@ -126,6 +127,10 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
   public void recordFailure(
       VirtualChatModel.Turn turn, VirtualChatModel.Selection selection, Throwable failure) {
     releaseReservation(turn.sessionId());
+    if (!turn.members().isEmpty() && !turn.members().containsKey(selection.memberId())) {
+      // The virtual model has no such member, so the model itself never ran and did not fail.
+      return;
+    }
     RoutingFeedback.Builder feedback =
         RoutingFeedback.failure(selection.memberId()).sessionId(turn.sessionId());
     String taskType = selection.taskType().isBlank() ? turn.taskType() : selection.taskType();

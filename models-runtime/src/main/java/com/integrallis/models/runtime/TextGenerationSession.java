@@ -194,10 +194,27 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
    * @throws IllegalArgumentException when another session prepared the prompt
    */
   public String generate(PreparedPrompt prepared, SamplingOptions options) {
-    return generate(prepared, options, TokenConstraint.unrestricted());
+    Objects.requireNonNull(options, "options");
+    requireOutsideSchedulerCallback();
+    synchronized (operationLock) {
+      requireOpen();
+      requirePreparedHere(prepared);
+      // Same failure contract as generate(ModelPrompt, SamplingOptions) on each session kind.
+      if (continuousBatching == null) {
+        return generateSequentially(prepared, options, TokenConstraint.unrestricted());
+      }
+      return collect(
+          stream -> generatePrepared(prepared, options, stream, TokenConstraint.unrestricted()));
+    }
   }
 
-  /** Generates from a prompt this session prepared while enforcing a token-level constraint. */
+  /**
+   * Generates from a prompt this session prepared while enforcing a token-level constraint.
+   *
+   * <p>A failure reaches the caller unchanged on every session kind, exactly as {@link
+   * ConstrainedTextGenerationModel#generate(ModelPrompt, SamplingOptions, TokenConstraint)} reports
+   * it.
+   */
   public String generate(
       PreparedPrompt prepared, SamplingOptions options, TokenConstraint constraint) {
     Objects.requireNonNull(options, "options");
@@ -206,9 +223,6 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
     synchronized (operationLock) {
       requireOpen();
       requirePreparedHere(prepared);
-      if (continuousBatching == null) {
-        return generateSequentially(prepared, options, constraint);
-      }
       return collect(stream -> generatePrepared(prepared, options, stream, constraint));
     }
   }

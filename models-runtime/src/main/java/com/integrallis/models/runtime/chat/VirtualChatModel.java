@@ -621,12 +621,14 @@ public final class VirtualChatModel {
       }
       Duration routing = since(routingStarted);
       ActiveMember selected = members.get(selection.memberId());
-      if (selected == null) {
-        throw new IllegalArgumentException("selector chose unknown member " + selection.memberId());
-      }
 
       Response response;
       try {
+        // Inside the failure path, so a selector that charged work for this selection releases it.
+        if (selected == null) {
+          throw new IllegalArgumentException(
+              "selector chose unknown member " + selection.memberId());
+        }
         awaitPrefill(selection.memberId());
         scheduleInactivePrefills(selection.memberId(), turn, declaredTools);
 

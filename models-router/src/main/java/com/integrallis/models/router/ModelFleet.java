@@ -196,11 +196,57 @@ public final class ModelFleet<T> {
       RoutingExecution execution,
       ModelInvocation<? super T, ? extends R> invocation,
       Function<? super R, RoutingUsage> usage) {
-    RoutingDecision initial = decide(request, requirements, continuity, execution);
+    RoutingDecision initial = decideAndReserve(request, requirements, continuity, execution);
+    ReservationHolder charge = new ReservationHolder(initial.reservation());
     try {
-      return executeDecision(request, execution, invocation, usage, initial);
+      return executeDecision(request, execution, invocation, usage, initial, charge);
     } finally {
-      initial.workReservation().ifPresent(WorkReservation::release);
+      charge.release();
+    }
+  }
+
+  /**
+   * Like {@link #decide(RoutingRequest, RoutingRequirements, RoutingContinuity, RoutingExecution)},
+   * but charges the work; the caller releases it in {@code finally}.
+   */
+  private RoutingDecision decideAndReserve(
+      RoutingRequest request,
+      RoutingRequirements requirements,
+      RoutingContinuity continuity,
+      RoutingExecution execution) {
+    Objects.requireNonNull(request, "request");
+    Objects.requireNonNull(requirements, "requirements");
+    Objects.requireNonNull(continuity, "continuity");
+    execution.checkActive();
+    if (execution.options().budgeted()
+        && request.taskTypeOverride() == null
+        && !router.classifierIsLocal()) {
+      throw new IllegalArgumentException(
+          "budgeted classification requires a declared local classifier or a task override");
+    }
+    RoutingDecision decision =
+        router.routeAndReserve(execution.account(request), continuity, requirements);
+    try {
+      execution.checkActive();
+    } catch (RuntimeException | Error cancelled) {
+      decision.workReservation().ifPresent(WorkReservation::release);
+      throw cancelled;
+    }
+    return decision;
+  }
+
+  /** The charge of the attempt currently running, moved along fallbacks. */
+  private static final class ReservationHolder {
+    private WorkReservation current;
+
+    private ReservationHolder(WorkReservation current) {
+      this.current = current;
+    }
+
+    private void release() {
+      if (current != null) {
+        current.release();
+      }
     }
   }
 
@@ -209,7 +255,8 @@ public final class ModelFleet<T> {
       RoutingExecution execution,
       ModelInvocation<? super T, ? extends R> invocation,
       Function<? super R, RoutingUsage> usage,
-      RoutingDecision initial) {
+      RoutingDecision initial,
+      ReservationHolder charge) {
     List<ModelCandidate> order = new ArrayList<>();
     order.add(initial.selected());
     order.addAll(initial.fallbacks());
@@ -225,6 +272,10 @@ public final class ModelFleet<T> {
       } catch (RoutingBudgetExceededException denied) {
         budgetFailure = denied;
         continue;
+      }
+      if (index > 0 && charge.current != null) {
+        charge.current.release();
+        charge.current = router.chargeFallback(initial, candidate.id());
       }
       long started = System.nanoTime();
       R value;
