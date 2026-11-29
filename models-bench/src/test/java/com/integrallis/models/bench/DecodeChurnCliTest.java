@@ -73,10 +73,9 @@ class DecodeChurnCliTest {
         assertThat(decoder.completionTokens()).isLessThan(DECODE_CAP);
         assertThat(decoder.gaps()).isEqualTo(decoder.completionTokens() - 1);
         assertThat(decoder.tokenTimesMicros()).hasSize(decoder.completionTokens()).isSorted();
-        // At most one gap per decoder spans the hold. The holding decoder always has one; a decoder
-        // that had not yet emitted a token when the hold began (admitted later on a slow host) has
-        // none, because no gap of its own straddles the hold.
-        assertThat(decoder.gatedGaps()).isBetween(0, 1);
+        // Gated gaps straddle the instrument's own holds: at most one for the arrival hold, plus
+        // one for the decoder-admission hold that only happens when a decoder was submitted late.
+        assertThat(decoder.gatedGaps()).isBetween(0, 2);
         gatedGaps += decoder.gatedGaps();
         recordedGaps += decoder.gaps() - decoder.gatedGaps();
       }

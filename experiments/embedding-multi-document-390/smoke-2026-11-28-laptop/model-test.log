@@ -1,0 +1,106 @@
+
+> Task :models-api:compileJava UP-TO-DATE
+> Task :backend-java:compileJava
+> Task :writeReleaseDependencyManifest UP-TO-DATE
+> Task :backend-java:processResources UP-TO-DATE
+> Task :backend-java:classes
+> Task :backend-java:jar
+> Task :models-backend-onnx:compileJava UP-TO-DATE
+> Task :backend-native:compileJava UP-TO-DATE
+> Task :models-runtime:compileJava UP-TO-DATE
+> Task :models-test:compileJava UP-TO-DATE
+> Task :backend-java:compileTestJava
+> Task :backend-java:processTestResources UP-TO-DATE
+> Task :backend-java:testClasses
+> Task :backend-native:processResources UP-TO-DATE
+> Task :backend-native:classes UP-TO-DATE
+> Task :backend-native:jar UP-TO-DATE
+> Task :models-api:processResources UP-TO-DATE
+> Task :models-api:classes UP-TO-DATE
+> Task :models-api:jar UP-TO-DATE
+> Task :models-backend-onnx:processResources UP-TO-DATE
+> Task :models-backend-onnx:classes UP-TO-DATE
+> Task :models-backend-onnx:jar UP-TO-DATE
+> Task :models-runtime:processResources UP-TO-DATE
+> Task :models-runtime:classes UP-TO-DATE
+> Task :models-runtime:jar UP-TO-DATE
+> Task :models-test:processResources NO-SOURCE
+> Task :models-test:classes UP-TO-DATE
+> Task :models-test:jar UP-TO-DATE
+
+> Task :backend-java:downloadAllMiniLmL6V2Q4KMModel
+/Users/briansam-bodden/.jvllm/models/all-MiniLM-L6-v2-Q4_K_M.gguf
+
+> Task :backend-java:downloadEmbeddingGemma2Q80Model
+/Users/briansam-bodden/.jvllm/models/embeddinggemma-2-Q8_0.gguf
+
+> Task :backend-java:downloadQwen3Embedding06BQ80Model
+/Users/briansam-bodden/.jvllm/models/Qwen3-Embedding-0.6B-Q8_0.gguf
+
+> Task :backend-native:cargoBuildRelease
+    Finished `release` profile [optimized] target(s) in 5m 42s
+
+> Task :backend-java:multiDocumentEmbeddingModelTest
+
+MultiDocumentEmbeddingModelTest > everyBatchedRowEqualsTheDocumentEmbeddedAlone(String) > [1] model=embeddinggemma2 STANDARD_ERROR
+    Nov 28, 2026 4:00:04 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+    INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+    Nov 28, 2026 4:00:04 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+    INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=6 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+
+MultiDocumentEmbeddingModelTest > everyBatchedRowEqualsTheDocumentEmbeddedAlone(String) > [1] model=embeddinggemma2 STANDARD_OUT
+    multi-document exactness embeddinggemma2/java: 16 rows bit-identical, 2 batches, largest 16 docs / 494 tokens
+    multi-document exactness embeddinggemma2/rust: 16 rows bit-identical, 2 batches, largest 16 docs / 494 tokens
+
+MultiDocumentEmbeddingModelTest > everyBatchedRowEqualsTheDocumentEmbeddedAlone(String) > [1] model=embeddinggemma2 PASSED
+
+MultiDocumentEmbeddingModelTest > everyBatchedRowEqualsTheDocumentEmbeddedAlone(String) > [2] model=embeddinggemma300m STANDARD_OUT
+    multi-document exactness embeddinggemma300m/java: 16 rows bit-identical, 2 batches, largest 16 docs / 494 tokens
+    multi-document exactness embeddinggemma300m/rust: 16 rows bit-identical, 2 batches, largest 16 docs / 494 tokens
+
+MultiDocumentEmbeddingModelTest > everyBatchedRowEqualsTheDocumentEmbeddedAlone(String) > [2] model=embeddinggemma300m PASSED
+
+MultiDocumentEmbeddingModelTest > everyBatchedRowEqualsTheDocumentEmbeddedAlone(String) > [3] model=minilm STANDARD_OUT
+    multi-document exactness minilm/java: 16 rows bit-identical, 4 batches, largest 13 docs / 441 tokens
+    multi-document exactness minilm/rust: 16 rows bit-identical, 4 batches, largest 13 docs / 441 tokens
+
+MultiDocumentEmbeddingModelTest > everyBatchedRowEqualsTheDocumentEmbeddedAlone(String) > [3] model=minilm PASSED
+
+MultiDocumentEmbeddingModelTest > everyBatchedRowEqualsTheDocumentEmbeddedAlone(String) > [4] model=qwen3embedding STANDARD_OUT
+    multi-document exactness qwen3embedding/java: 16 rows bit-identical, 2 batches, largest 16 docs / 497 tokens
+    multi-document exactness qwen3embedding/rust: 16 rows bit-identical, 2 batches, largest 16 docs / 497 tokens
+
+MultiDocumentEmbeddingModelTest > everyBatchedRowEqualsTheDocumentEmbeddedAlone(String) > [4] model=qwen3embedding PASSED
+
+Gradle Test Executor 13 STANDARD_ERROR
+    Nov 28, 2026 4:42:09 PM org.junit.platform.launcher.core.DiscoveryIssueNotifier logIssues
+    WARNING: TestEngine with ID 'junit-jupiter' encountered 6 non-critical issues during test discovery:
+
+    (1) [WARNING] @Nested class 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Batching' must not be static. It will only be executed if discovered as a standalone test class. You should remove the annotation or make it non-static to resolve this warning.
+        Source: ClassSource [className = 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Batching', filePosition = null]
+                at com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Batching.<no-method>(SourceFile:0)
+
+    (2) [WARNING] @Nested class 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Contract' must not be static. It will only be executed if discovered as a standalone test class. You should remove the annotation or make it non-static to resolve this warning.
+        Source: ClassSource [className = 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Contract', filePosition = null]
+                at com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Contract.<no-method>(SourceFile:0)
+
+    (3) [WARNING] @Nested class 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Determinism' must not be static. It will only be executed if discovered as a standalone test class. You should remove the annotation or make it non-static to resolve this warning.
+        Source: ClassSource [className = 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Determinism', filePosition = null]
+                at com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Determinism.<no-method>(SourceFile:0)
+
+    (4) [WARNING] @Nested class 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Normalization' must not be static. It will only be executed if discovered as a standalone test class. You should remove the annotation or make it non-static to resolve this warning.
+        Source: ClassSource [className = 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Normalization', filePosition = null]
+                at com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Normalization.<no-method>(SourceFile:0)
+
+    (5) [WARNING] @Nested class 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$PoolingModes' must not be static. It will only be executed if discovered as a standalone test class. You should remove the annotation or make it non-static to resolve this warning.
+        Source: ClassSource [className = 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$PoolingModes', filePosition = null]
+                at com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$PoolingModes.<no-method>(SourceFile:0)
+
+    (6) [WARNING] @Nested class 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Shape' must not be static. It will only be executed if discovered as a standalone test class. You should remove the annotation or make it non-static to resolve this warning.
+        Source: ClassSource [className = 'com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Shape', filePosition = null]
+                at com.integrallis.models.backend.purejava.GgufEmbeddingBackendTest$Shape.<no-method>(SourceFile:0)
+
+BUILD SUCCESSFUL in 48m 3s
+25 actionable tasks: 8 executed, 17 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+EXIT 0

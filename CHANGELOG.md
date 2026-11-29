@@ -42,7 +42,79 @@ All notable changes to models are documented here.
   ModelJars route supplies the native projection kernel. A published comparison can now say which
   route it measured. `NativeKernelRouteDiagnosticsTest` covers both cases.
 
+- **Virtual-chat routing can observe the current prompt's reusable prefix (#394, #395, #396).**
+  `TextGenerationSession.preparePrompt` tokenizes a prompt with the session's own tokenizer and
+  compares it with the token lineage the execution path retains, without prefilling, rewinding,
+  resetting, allocating or generating. `generate(PreparedPrompt, ...)` executes it without
+  tokenizing again, and execution still recomputes reuse from the state it holds, so a stale
+  prediction costs recomputation, never a different answer. Every session generation now takes this
+  one path. `VirtualChatModel.Turn.observeReuse` gives a selector that observation per member,
+  rendered through the member's own projection and template; the selected member executes the
+  prompt its observation prepared. Each `Response` carries `RouteTelemetry`: predicted versus
+  realized reused/computed tokens, a miss reason (`MATCHED`, `STALE`, `DIVERGED`, `IN_FLIGHT`,
+  `NOT_OBSERVED`), observation, rendering and selector time. `MemberState` keeps served and
+  inactive-warming prefill work apart, and `GenerationMetrics.queueDelay` is reported where it is
+  measured and empty, never zero, where it is not. `TextGenerationSession.residentStateBytes`
+  counts a shared-prefix fork's storage once. In the router, `RoutingContinuity.prefixObserver`
+  observes only candidates that passed eligibility and continuity locks, and
+  `AdaptiveRoutingOptions.prefillTimeWeight` enables an experimental ranking by estimated time
+  (pending work plus uncached tokens times each destination's measured prefill rate), charging
+  work through a releasable `WorkReservation`; absent or stale measurements are unknown and keep
+  the existing terms. Only `ModelRouter.routeAndReserve` charges work, and only the paths that
+  release it in `finally` use it: `ModelFleet.execute` (moving the charge to a fallback) and
+  `VirtualChatRouter` (released on success, failure, an unknown member, the next selection and
+  close). Plain `route`, `ModelFleet.route`/`decide` and the streaming adapters charge nothing, so
+  nothing can leak; streamed work is therefore not counted as pending. **Both are opt-in**:
+  `VirtualChatRouter` still defaults to previous prompt lengths, and the time weight defaults to
+  zero, until real multi-turn qualification (#398) compares them. Tests:
+  `PromptReuseObservationTest` (sequential and continuous batching, reset, early edit, concurrent
+  invalidation, cancellation, close, shared-prefix forks), `VirtualChatReuseObservationTest`,
+  `PrefillCostRoutingTest`, `ReservationLifecycleTest`. Selection tests use synthetic inputs; no
+  latency benefit is claimed.
+
+  Compatibility, on the default path as well:
+  - On sequential sessions, prompt tokenization now runs under the session's own lock but outside
+    the pipeline's shared execution lock, as continuous batching already did. This assumes
+    `Tokenizer.encode` is thread-safe. Checked by reading the fields of `GgufTokenizer` (with
+    `UnigramTokenizer` and `BpePreTokenizer`) and `CactTokenizer`: all are final and populated at
+    construction, and `RustFfmBackend` delegates to a pure-Java tokenizer. This is a code reading,
+    not a concurrent stress test. A third-party `Tokenizer` with mutable encode state would need
+    its own synchronization.
+  - New record components change `equals`, `hashCode` and `toString` and break record
+    deconstruction patterns written against the old shapes: `GenerationMetrics.queueDelay`,
+    `VirtualChatModel.Turn.reuseProbe`, `MemberState.servedWork`/`inactivePrefillWork`,
+    `Response.telemetry`, `RoutingDecision.destinationCosts`/`reservation` and
+    `RoutingContinuity.prefixObserver`. Every previous canonical constructor is kept.
+  - In `VirtualChatModel`, the member's `ConstraintFactory.create` now runs after the prompt is
+    rendered and tokenized instead of before. An unknown member returned by a selector now reaches
+    `Selector.recordFailure`; `VirtualChatRouter` then only releases its reservation and records
+    no model failure.
+  - Exceptions keep the previous contract: constrained generation rethrows the original
+    `RuntimeException`/`Error` on both session kinds, and unconstrained sequential generation still
+    wraps it in `RuntimeException("Generation error")`.
+
 ### Changed
+
+- **`embedAll` embeds independent documents together on every encoder route, in bounded batches
+  (#390).** `GgufEmbeddingBackend.embedAll` called `embed` once per text on every model that pools
+  internally (BERT, `gemma-embedding` such as EmbeddingGemma 300M, EmbeddingGemma 2), and a decoder
+  with more texts than its session capacity also fell back to one text at a time. Encoders now
+  pack a batch of documents end to end through one pass (`SequenceEncoder.encodeAll`,
+  `PureJavaBackend.embedSequences`): projections run over every row, while rotary positions,
+  attention, sliding windows and pooling stay inside each document. The decoder route keeps one
+  session per document and now splits long lists into batches instead of abandoning batching.
+  Batches close at `maxBatchDocuments` (default 16, and never more than a decoder's session
+  capacity) or `maxBatchTokens` (default: 4096 or the model's context capacity, whichever is smaller, so
+  a batch never holds more tokens than one full-length document already may); a longer document runs alone. Each
+  row is bit-identical to embedding that text alone, regardless of batch neighbours or order, on
+  synthetic models for all three encoder passes and the decoder route
+  (`MultiDocumentEmbeddingTest`, `BertForwardPassRaggedBatchTest`), and on real weights with the
+  Java projections and the Rust kernel (`multiDocumentEmbeddingModelTest`). The single-sequence
+  BERT, `gemma-embedding` and EmbeddingGemma 2 paths are now the packed pass with one document,
+  and BERT's attention scores are sized to the longest document rather than the square of the
+  packed length. LFM2 encoders keep one-at-a-time encoding: their centred convolution is not yet
+  segment-aware. Mean and CLS pooling over a decoder have no batched route and say so. No speedup
+  is claimed: dedicated-host throughput and peak-memory measurement remain.
 
 - **Session image rows are prefilled in batches (#492).** `prefillEmbeddings(Session, ...)`, the
   path #425 added so an image can sit in a portable session prefix, read rows one position at a

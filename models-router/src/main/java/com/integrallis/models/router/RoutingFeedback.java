@@ -30,6 +30,9 @@ public final class RoutingFeedback {
   private final Double tokensPerSecond;
   private final Integer promptTokens;
   private final Integer cachedInputTokens;
+  private final Double prefillMillis;
+  private final Integer computedPromptTokens;
+  private final Double decodeMillis;
 
   private RoutingFeedback(Builder builder) {
     this.modelId = requireText(builder.modelId, "modelId");
@@ -40,6 +43,26 @@ public final class RoutingFeedback {
     this.tokensPerSecond = builder.tokensPerSecond;
     this.promptTokens = builder.promptTokens;
     this.cachedInputTokens = builder.cachedInputTokens;
+    this.prefillMillis = builder.prefillMillis;
+    this.computedPromptTokens = builder.computedPromptTokens;
+    this.decodeMillis = builder.decodeMillis;
+  }
+
+  /** Returns measured prefill time for the prompt tokens execution evaluated. */
+  public OptionalDouble prefillMillis() {
+    return prefillMillis == null ? OptionalDouble.empty() : OptionalDouble.of(prefillMillis);
+  }
+
+  /** Returns how many prompt tokens execution evaluated during {@link #prefillMillis()}. */
+  public OptionalInt computedPromptTokens() {
+    return computedPromptTokens == null
+        ? OptionalInt.empty()
+        : OptionalInt.of(computedPromptTokens);
+  }
+
+  /** Returns measured decode time, from the first generated token to completion. */
+  public OptionalDouble decodeMillis() {
+    return decodeMillis == null ? OptionalDouble.empty() : OptionalDouble.of(decodeMillis);
   }
 
   public static Builder success(String modelId) {
@@ -101,6 +124,9 @@ public final class RoutingFeedback {
     private Double tokensPerSecond;
     private Integer promptTokens;
     private Integer cachedInputTokens;
+    private Double prefillMillis;
+    private Integer computedPromptTokens;
+    private Double decodeMillis;
 
     private Builder(String modelId, boolean successful) {
       this.modelId = modelId;
@@ -140,6 +166,25 @@ public final class RoutingFeedback {
       }
       this.promptTokens = prompt;
       this.cachedInputTokens = cached;
+      return this;
+    }
+
+    /** Records measured prefill time and the prompt tokens it evaluated. */
+    public Builder prefill(double millis, int computedTokens) {
+      if (!Double.isFinite(millis) || millis < 0 || computedTokens < 0) {
+        throw new IllegalArgumentException("prefill requires finite non-negative time and tokens");
+      }
+      this.prefillMillis = millis;
+      this.computedPromptTokens = computedTokens;
+      return this;
+    }
+
+    /** Records measured decode time. */
+    public Builder decodeMillis(double millis) {
+      if (!Double.isFinite(millis) || millis < 0) {
+        throw new IllegalArgumentException("decodeMillis must be finite and non-negative");
+      }
+      this.decodeMillis = millis;
       return this;
     }
 

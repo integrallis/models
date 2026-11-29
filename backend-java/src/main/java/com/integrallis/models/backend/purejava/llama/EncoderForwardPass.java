@@ -71,7 +71,6 @@ public final class EncoderForwardPass implements SequenceEncoder {
   private final RotaryTable slidingWindowRopeTable;
   private final int maxSequenceLength;
 
-  private final float[] pooled;
   private final double[] pooledSum;
   private final Scratch[] workers;
 
@@ -131,6 +130,17 @@ public final class EncoderForwardPass implements SequenceEncoder {
   private float[] queries = new float[0];
   private float[] keys = new float[0];
   private float[] values = new float[0];
+
+  /**
+   * Per packed row: the row where its sequence starts, its position within that sequence, and its
+   * sequence's last position. A row's arithmetic reads only these, so packing several sequences
+   * changes which rows exist and not what any one of them computes.
+   */
+  private int[] rowSequenceStart = new int[0];
+
+  private int[] rowPosition = new int[0];
+  private int[] rowLastPosition = new int[0];
+  private int[] rowToken = new int[0];
   private int capacity;
 
   /**
@@ -179,7 +189,6 @@ public final class EncoderForwardPass implements SequenceEncoder {
     this.maxSequenceLength = config.contextLength();
 
     int dim = config.embeddingDim();
-    this.pooled = new float[dim];
     this.pooledSum = new double[dim];
 
     // Sized for the widest activation any projection consumes, so the quantized kernels never
@@ -292,40 +301,82 @@ public final class EncoderForwardPass implements SequenceEncoder {
    */
   @Override
   public float[] encode(int[] tokens) {
-    Objects.requireNonNull(tokens, "tokens");
-    if (tokens.length == 0) {
-      throw new IllegalArgumentException("tokens must not be empty");
+    return encodeAll(new int[][] {tokens})[0];
+  }
+
+  /**
+   * Encodes independent sequences in one packed pass, returning one pooled vector each.
+   *
+   * <p>Every row's projections, norms and feed-forward are already computed one position at a time,
+   * so packing changes no arithmetic: what it buys is one schedule over all rows instead of one per
+   * sequence, which keeps the workers busy when sequences are shorter than the worker count. Rotary
+   * positions restart for each sequence, attention and the sliding window stay inside it, and
+   * pooling covers only its rows, so each vector equals the one-sequence result. A single sequence
+   * is a packed batch of one.
+   *
+   * @throws IllegalArgumentException if any sequence is empty or longer than the trained context
+   */
+  @Override
+  public float[][] encodeAll(int[][] sequences) {
+    Objects.requireNonNull(sequences, "sequences");
+    int batch = sequences.length;
+    if (batch == 0) {
+      return new float[0][];
     }
-    if (tokens.length > maxSequenceLength) {
-      throw new IllegalArgumentException(
-          "sequence of "
-              + tokens.length
-              + " tokens exceeds the model's context length of "
-              + maxSequenceLength);
+    int[] starts = new int[batch + 1];
+    int longest = 0;
+    for (int sequence = 0; sequence < batch; sequence++) {
+      int[] tokens = Objects.requireNonNull(sequences[sequence], "tokens");
+      if (tokens.length == 0) {
+        throw new IllegalArgumentException("tokens must not be empty");
+      }
+      if (tokens.length > maxSequenceLength) {
+        throw new IllegalArgumentException(
+            "sequence of "
+                + tokens.length
+                + " tokens exceeds the model's context length of "
+                + maxSequenceLength);
+      }
+      starts[sequence + 1] = Math.addExact(starts[sequence], tokens.length);
+      longest = Math.max(longest, tokens.length);
     }
 
-    int sequenceLength = tokens.length;
-    ensureCapacity(sequenceLength);
-    embedTokens(tokens, sequenceLength);
-    prepareRotaryFactors(sequenceLength);
+    int rows = starts[batch];
+    ensureCapacity(rows);
+    for (int sequence = 0; sequence < batch; sequence++) {
+      int[] tokens = sequences[sequence];
+      for (int position = 0; position < tokens.length; position++) {
+        int row = starts[sequence] + position;
+        rowSequenceStart[row] = starts[sequence];
+        rowPosition[row] = position;
+        rowLastPosition[row] = tokens.length - 1;
+        rowToken[row] = tokens[position];
+      }
+    }
+    embedTokens(rows);
+    prepareRotaryFactors(longest);
 
     for (int layer = 0; layer < config.numLayers(); layer++) {
       LlamaWeights.LayerWeights layerWeights = weights.layer(layer);
-      projectQueryKeyValue(layerWeights, layer, sequenceLength);
-      applyAttentionAndFeedForward(layerWeights, layer, sequenceLength);
+      projectQueryKeyValue(layerWeights, layer, rows);
+      applyAttentionAndFeedForward(layerWeights, layer, rows);
     }
 
-    return poolAndProject(sequenceLength);
+    float[][] pooled = new float[batch][];
+    for (int sequence = 0; sequence < batch; sequence++) {
+      pooled[sequence] = poolAndProject(starts[sequence], sequences[sequence].length);
+    }
+    return pooled;
   }
 
-  private void embedTokens(int[] tokens, int sequenceLength) {
+  private void embedTokens(int rows) {
     int dim = config.embeddingDim();
     float scale = config.embeddingScale();
     forEachPosition(
-        sequenceLength,
-        (position, scratch) -> {
-          weights.embedToken(tokens[position], scratch.normed);
-          int base = position * dim;
+        rows,
+        (row, scratch) -> {
+          weights.embedToken(rowToken[row], scratch.normed);
+          int base = row * dim;
           for (int index = 0; index < dim; index++) {
             hidden[base + index] = scratch.normed[index] * scale;
           }
@@ -359,20 +410,15 @@ public final class EncoderForwardPass implements SequenceEncoder {
 
     forEachPosition(
         sequenceLength,
-        (position, scratch) -> {
+        (row, scratch) -> {
+          int position = rowPosition[row];
           float[] normed = scratch.normed;
           TensorOps.rmsNorm(
-              normed,
-              0,
-              hidden,
-              position * dim,
-              layerWeights.attentionNorm(),
-              dim,
-              config.rmsNormEps());
+              normed, 0, hidden, row * dim, layerWeights.attentionNorm(), dim, config.rmsNormEps());
 
-          int queryOffset = position * queryDim;
-          int keyOffset = position * keyDim;
-          int valueOffset = position * valueDim;
+          int queryOffset = row * queryDim;
+          int keyOffset = row * keyDim;
+          int valueOffset = row * valueDim;
           matmul(
               scratch,
               queries,
@@ -439,13 +485,17 @@ public final class EncoderForwardPass implements SequenceEncoder {
     int numHeads = config.numHeads();
     int groupSize = numHeads / config.numKvHeads();
     float scale = (float) (1.0 / Math.sqrt(keyLength));
-    int lastPosition = sequenceLength - 1;
 
     forEachPosition(
         sequenceLength,
-        (position, scratch) -> {
+        (row, scratch) -> {
+          int position = rowPosition[row];
+          int lastPosition = rowLastPosition[row];
+          int sequenceStart = rowSequenceStart[row];
           float[] attentionOut = scratch.attentionOut;
-          float[] scores = scratch.scores(sequenceLength);
+          // Indexed by position within the sequence, so it is one sequence wide however many are
+          // packed alongside it.
+          float[] scores = scratch.scores(lastPosition + 1);
           java.util.Arrays.fill(attentionOut, 0.0f);
           int firstVisible = config.attentionStartPosition(layer, position);
           int lastVisible = config.attentionEndPosition(layer, position, lastPosition);
@@ -453,13 +503,13 @@ public final class EncoderForwardPass implements SequenceEncoder {
 
           for (int head = 0; head < numHeads; head++) {
             int kvHead = head / groupSize;
-            int queryOffset = position * queryDim + head * keyLength;
+            int queryOffset = row * queryDim + head * keyLength;
 
             VectorUtil.batchDotProductExact(
                 queries,
                 queryOffset,
                 keys,
-                firstVisible * keyDim + kvHead * keyLength,
+                (sequenceStart + firstVisible) * keyDim + kvHead * keyLength,
                 keyDim,
                 visibleCount,
                 keyLength,
@@ -475,7 +525,7 @@ public final class EncoderForwardPass implements SequenceEncoder {
                 attentionOut,
                 head * valueLength,
                 values,
-                firstVisible * valueDim + kvHead * valueLength,
+                (sequenceStart + firstVisible) * valueDim + kvHead * valueLength,
                 valueDim,
                 scores,
                 firstVisible,
@@ -494,7 +544,7 @@ public final class EncoderForwardPass implements SequenceEncoder {
               dim,
               config.attentionOutputDim());
           normalizeProjection(attentionProjected, layerWeights.attentionPostNorm(), dim);
-          int base = position * dim;
+          int base = row * dim;
           for (int index = 0; index < dim; index++) {
             hidden[base + index] += attentionProjected[index];
           }
@@ -551,7 +601,7 @@ public final class EncoderForwardPass implements SequenceEncoder {
    * over those normalized states, and only then does the dense head run. Projecting before pooling
    * would be a different function entirely.
    */
-  private float[] poolAndProject(int sequenceLength) {
+  private float[] poolAndProject(int firstRow, int sequenceLength) {
     int dim = config.embeddingDim();
     java.util.Arrays.fill(pooledSum, 0.0);
     for (int position = 0; position < sequenceLength; position++) {
@@ -559,7 +609,7 @@ public final class EncoderForwardPass implements SequenceEncoder {
           workers[0].normed,
           0,
           hidden,
-          position * dim,
+          (firstRow + position) * dim,
           weights.outputNormWeight(),
           dim,
           config.rmsNormEps());
@@ -567,13 +617,14 @@ public final class EncoderForwardPass implements SequenceEncoder {
         pooledSum[index] += workers[0].normed[index];
       }
     }
+    float[] pooled = new float[dim];
     for (int index = 0; index < dim; index++) {
       pooled[index] = (float) (pooledSum[index] / sequenceLength);
     }
     if (denseHead != null) {
       denseHead.project(pooled);
     }
-    return pooled.clone();
+    return pooled;
   }
 
   private void ensureCapacity(int sequenceLength) {
@@ -584,6 +635,10 @@ public final class EncoderForwardPass implements SequenceEncoder {
     queries = new float[Math.multiplyExact(sequenceLength, config.queryDim())];
     keys = new float[Math.multiplyExact(sequenceLength, config.keyDim())];
     values = new float[Math.multiplyExact(sequenceLength, config.valueDim())];
+    rowSequenceStart = new int[sequenceLength];
+    rowPosition = new int[sequenceLength];
+    rowLastPosition = new int[sequenceLength];
+    rowToken = new int[sequenceLength];
     // Scores are per-worker rather than shared: each position writes the whole array while
     // scanning its own visible window.
     capacity = sequenceLength;

@@ -87,13 +87,56 @@ public final class BertForwardPass implements SequenceEncoder {
   @Override
   public synchronized float[] encode(int[] tokens) {
     execute(tokens, null);
-    return pool(tokens.length);
+    return pool(0, tokens.length);
+  }
+
+  /**
+   * Encodes independent sequences in one packed pass and applies the declared pooling to each.
+   *
+   * <p>The sequences are laid end to end exactly as in {@link #encodeBatchCls(int[][], int[][])}:
+   * the row-wise projections see every token of every document, attention and pooling see one
+   * document's tokens. Each vector is bit-identical to {@link #encode(int[])} of that sequence.
+   */
+  @Override
+  public synchronized float[][] encodeAll(int[][] sequences) {
+    Objects.requireNonNull(sequences, "sequences");
+    if (sequences.length == 0) {
+      return new float[0][];
+    }
+    int batchSize = sequences.length;
+    int[] lengths = new int[batchSize];
+    int[][] tokenTypes = new int[batchSize][];
+    for (int i = 0; i < batchSize; i++) {
+      int[] tokens = Objects.requireNonNull(sequences[i], "sequences[" + i + "]");
+      if (tokens.length == 0) {
+        throw new IllegalArgumentException("tokens must not be empty");
+      }
+      if (tokens.length > config.contextLength()) {
+        throw new IllegalArgumentException(
+            "sequence of "
+                + tokens.length
+                + " tokens exceeds the model's context length of "
+                + config.contextLength());
+      }
+      lengths[i] = tokens.length;
+      tokenTypes[i] = new int[tokens.length];
+    }
+    int[] starts = new int[batchSize + 1];
+    for (int i = 0; i < batchSize; i++) {
+      starts[i + 1] = Math.addExact(starts[i], lengths[i]);
+    }
+    executeBatch(sequences, tokenTypes, starts, lengths);
+    float[][] result = new float[batchSize][];
+    for (int doc = 0; doc < batchSize; doc++) {
+      result[doc] = pool(starts[doc], lengths[doc]);
+    }
+    return result;
   }
 
   /** Encodes a sequence with one BERT segment id per token and applies the declared pooling. */
   public synchronized float[] encode(int[] tokens, int[] tokenTypes) {
     execute(tokens, Objects.requireNonNull(tokenTypes, "tokenTypes"));
-    return pool(tokens.length);
+    return pool(0, tokens.length);
   }
 
   /** Returns the final hidden state of the leading CLS token for a cross-encoder head. */
@@ -186,39 +229,14 @@ public final class BertForwardPass implements SequenceEncoder {
               + config.contextLength());
     }
 
-    int sequenceLength = tokens.length;
-    int dim = config.embeddingDim();
-    ensureCapacity(sequenceLength);
-    for (int position = 0; position < sequenceLength; position++) {
-      int tokenType = tokenTypes == null ? 0 : tokenTypes[position];
-      if (tokenType < 0 || tokenType >= tokenTypeEmbeddings.length) {
-        throw new IllegalArgumentException(
-            "token type " + tokenType + " is outside the model's token type table");
-      }
-      weights.tokenEmbedding(tokens[position], tokenEmbedding);
-      if (!config.usesRotaryPositions()) {
-        weights.positionEmbedding(position, positionEmbedding);
-      }
-      int offset = position * dim;
-      for (int index = 0; index < dim; index++) {
-        normalized[offset + index] =
-            tokenEmbedding[index]
-                + (config.usesRotaryPositions() ? 0.0f : positionEmbedding[index])
-                + tokenTypeEmbeddings[tokenType][index];
-      }
-      TensorOps.layerNorm(
-          hidden,
-          offset,
-          normalized,
-          offset,
-          weights.inputNormWeight(),
-          weights.inputNormBias(),
-          dim,
-          config.layerNormEps());
-    }
-    for (int layerIndex = 0; layerIndex < config.numLayers(); layerIndex++) {
-      executeLayer(weights.layer(layerIndex), sequenceLength);
-    }
+    // One document is a packed batch of one: a single code path, so the batched and the
+    // single-sequence results cannot drift apart.
+    int[] types = tokenTypes == null ? new int[tokens.length] : tokenTypes;
+    executeBatch(
+        new int[][] {tokens},
+        new int[][] {types},
+        new int[] {0, tokens.length},
+        new int[] {tokens.length});
   }
 
   private void executeBatch(int[][] tokens, int[][] tokenTypes, int[] starts, int[] lengths) {
@@ -226,6 +244,11 @@ public final class BertForwardPass implements SequenceEncoder {
     int batchSize = lengths.length;
     int totalPositions = starts[batchSize];
     ensureCapacity(totalPositions);
+    int longest = 0;
+    for (int length : lengths) {
+      longest = Math.max(longest, length);
+    }
+    ensureScores(longest);
     for (int doc = 0; doc < batchSize; doc++) {
       for (int position = 0; position < lengths[doc]; position++) {
         int tokenType = tokenTypes[doc][position];
@@ -260,60 +283,9 @@ public final class BertForwardPass implements SequenceEncoder {
     }
   }
 
-  private void executeLayer(BertWeights.Layer layer, int sequenceLength) {
-    int dim = config.embeddingDim();
-    int batchElements = sequenceLength * dim;
-    if (layer.queryKeyValue() == null) {
-      project(queries, hidden, sequenceLength, layer.query());
-      project(keys, hidden, sequenceLength, layer.key());
-      project(values, hidden, sequenceLength, layer.value());
-      addBias(queries, sequenceLength, dim, layer.queryBias());
-      addBias(keys, sequenceLength, dim, layer.keyBias());
-      addBias(values, sequenceLength, dim, layer.valueBias());
-    } else {
-      project(queryKeyValues, hidden, sequenceLength, layer.queryKeyValue());
-      splitQueryKeyValue(sequenceLength, dim);
-      applyRotaryPositions(sequenceLength, dim);
-    }
-
-    attend(sequenceLength);
-    project(attentionProjected, attention, sequenceLength, layer.attentionOutput());
-    addBias(attentionProjected, sequenceLength, dim, layer.attentionOutputBias());
-    for (int index = 0; index < batchElements; index++) {
-      attentionProjected[index] += hidden[index];
-    }
-    normalizeRows(
-        normalized,
-        attentionProjected,
-        sequenceLength,
-        layer.attentionNormWeight(),
-        layer.attentionNormBias());
-
-    project(feedForward, normalized, sequenceLength, layer.feedForwardUp());
-    addBias(feedForward, sequenceLength, config.hiddenDim(), layer.feedForwardUpBias());
-    if (layer.feedForwardGate() == null) {
-      TensorOps.geluErf(feedForward, 0, feedForward, 0, sequenceLength * config.hiddenDim());
-    } else {
-      project(feedForwardGate, normalized, sequenceLength, layer.feedForwardGate());
-      TensorOps.swiGlu(
-          feedForward, feedForwardGate, feedForward, sequenceLength * config.hiddenDim());
-    }
-    project(feedForwardProjected, feedForward, sequenceLength, layer.feedForwardDown());
-    addBias(feedForwardProjected, sequenceLength, dim, layer.feedForwardDownBias());
-    for (int index = 0; index < batchElements; index++) {
-      feedForwardProjected[index] += normalized[index];
-    }
-    normalizeRows(
-        hidden,
-        feedForwardProjected,
-        sequenceLength,
-        layer.outputNormWeight(),
-        layer.outputNormBias());
-  }
-
   /**
-   * Executes one BERT layer over a batch of {@code batchSize} documents each of length {@code
-   * positionsPerDoc}. Total rows = {@code batchSize * positionsPerDoc}.
+   * Executes one BERT layer over packed documents: {@code lengths[d]} rows starting at row {@code
+   * starts[d]}. Projections run over all rows; attention runs per document.
    */
   private void executeLayerBatched(BertWeights.Layer layer, int[] starts, int[] lengths) {
     int dim = config.embeddingDim();
@@ -384,7 +356,9 @@ public final class BertForwardPass implements SequenceEncoder {
       int base = starts[doc];
       int length = lengths[doc];
       for (int position = 0; position < length; position++) {
-        int scoreOffset = position * length;
+        // One row of scores at a time: each is consumed before the next is written, so the
+        // buffer is the longest document's width rather than the square of the packed length.
+        int scoreOffset = 0;
         for (int head = 0; head < config.numHeads(); head++) {
           int headOffset = head * headDim;
           VectorUtil.batchDotProductExact(
@@ -433,69 +407,11 @@ public final class BertForwardPass implements SequenceEncoder {
       for (int position = 0; position < lengths[doc]; position++) {
         for (int head = 0; head < config.numHeads(); head++) {
           int offset = (base + position) * dim + head * headDim;
+          // Nomic-BERT follows the same split-half (NeoX) RoPE layout as llama.cpp's
+          // LLM_ARCH_NOMIC_BERT, not the adjacent-pair layout used by Llama.
           TensorOps.ropeNeox(queries, offset, position, headDim, config.ropeTheta());
           TensorOps.ropeNeox(keys, offset, position, headDim, config.ropeTheta());
         }
-      }
-    }
-  }
-
-  private void attend(int sequenceLength) {
-    int dim = config.embeddingDim();
-    int headDim = config.headDim();
-    float scale = (float) (1.0 / Math.sqrt(headDim));
-    Arrays.fill(attention, 0, sequenceLength * dim, 0.0f);
-    for (int position = 0; position < sequenceLength; position++) {
-      int scoreOffset = position * sequenceLength;
-      for (int head = 0; head < config.numHeads(); head++) {
-        int headOffset = head * headDim;
-        VectorUtil.batchDotProductExact(
-            queries,
-            position * dim + headOffset,
-            keys,
-            headOffset,
-            dim,
-            sequenceLength,
-            headDim,
-            scores,
-            scoreOffset);
-        for (int keyPosition = 0; keyPosition < sequenceLength; keyPosition++) {
-          scores[scoreOffset + keyPosition] *= scale;
-        }
-        TensorOps.softmax(scores, scoreOffset, sequenceLength);
-        VectorUtil.addWeightedRowsInPlace(
-            attention,
-            position * dim + headOffset,
-            values,
-            headOffset,
-            dim,
-            scores,
-            scoreOffset,
-            sequenceLength,
-            headDim);
-      }
-    }
-  }
-
-  private void splitQueryKeyValue(int sequenceLength, int dim) {
-    for (int position = 0; position < sequenceLength; position++) {
-      int source = position * dim * 3;
-      int target = position * dim;
-      System.arraycopy(queryKeyValues, source, queries, target, dim);
-      System.arraycopy(queryKeyValues, source + dim, keys, target, dim);
-      System.arraycopy(queryKeyValues, source + dim * 2, values, target, dim);
-    }
-  }
-
-  private void applyRotaryPositions(int sequenceLength, int dim) {
-    int headDim = config.headDim();
-    for (int position = 0; position < sequenceLength; position++) {
-      for (int head = 0; head < config.numHeads(); head++) {
-        int offset = position * dim + head * headDim;
-        // Nomic-BERT follows the same split-half (NeoX) RoPE layout as llama.cpp's
-        // LLM_ARCH_NOMIC_BERT, not the adjacent-pair layout used by Llama.
-        TensorOps.ropeNeox(queries, offset, position, headDim, config.ropeTheta());
-        TensorOps.ropeNeox(keys, offset, position, headDim, config.ropeTheta());
       }
     }
   }
@@ -595,16 +511,17 @@ public final class BertForwardPass implements SequenceEncoder {
     }
   }
 
-  private float[] pool(int sequenceLength) {
+  /** Pools the {@code sequenceLength} rows starting at row {@code start}. */
+  private float[] pool(int start, int sequenceLength) {
     int dim = config.embeddingDim();
     float[] pooled = new float[dim];
     if (config.pooling() == BertConfig.Pooling.CLS || config.pooling() == BertConfig.Pooling.RANK) {
-      System.arraycopy(hidden, 0, pooled, 0, dim);
+      System.arraycopy(hidden, start * dim, pooled, 0, dim);
       return pooled;
     }
     Arrays.fill(pooledSum, 0.0);
     for (int position = 0; position < sequenceLength; position++) {
-      int offset = position * dim;
+      int offset = (start + position) * dim;
       for (int index = 0; index < dim; index++) {
         pooledSum[index] += hidden[offset + index];
       }
@@ -613,6 +530,12 @@ public final class BertForwardPass implements SequenceEncoder {
       pooled[index] = (float) (pooledSum[index] / sequenceLength);
     }
     return pooled;
+  }
+
+  private void ensureScores(int longestSequence) {
+    if (scores.length < longestSequence) {
+      scores = new float[longestSequence];
+    }
   }
 
   private void ensureCapacity(int sequenceLength) {
@@ -633,7 +556,6 @@ public final class BertForwardPass implements SequenceEncoder {
     feedForward = new float[Math.multiplyExact(sequenceLength, hiddenDim)];
     feedForwardGate = new float[Math.multiplyExact(sequenceLength, hiddenDim)];
     feedForwardProjected = new float[stateElements];
-    scores = new float[Math.multiplyExact(sequenceLength, sequenceLength)];
 
     int widestActivation = Math.max(dim, hiddenDim);
     quantizedActivations = new byte[Math.multiplyExact(sequenceLength, widestActivation)];

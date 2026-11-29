@@ -32,6 +32,9 @@ public final class AdaptiveRoutingOptions {
   private final Duration failureCooldown;
   private final boolean toolLoopHardLock;
   private final boolean nonPortableContextHardLock;
+  private final double prefillTimeWeight;
+  private final Duration calibrationMaxAge;
+  private final Duration reservationTimeout;
 
   private AdaptiveRoutingOptions(Builder builder) {
     this.sessionIdleTimeout = builder.sessionIdleTimeout;
@@ -46,6 +49,9 @@ public final class AdaptiveRoutingOptions {
     this.failureCooldown = builder.failureCooldown;
     this.toolLoopHardLock = builder.toolLoopHardLock;
     this.nonPortableContextHardLock = builder.nonPortableContextHardLock;
+    this.prefillTimeWeight = builder.prefillTimeWeight;
+    this.calibrationMaxAge = builder.calibrationMaxAge;
+    this.reservationTimeout = builder.reservationTimeout;
   }
 
   /** Returns production-oriented defaults with bounded state and conservative switching. */
@@ -106,6 +112,30 @@ public final class AdaptiveRoutingOptions {
     return nonPortableContextHardLock;
   }
 
+  /**
+   * Returns the weight of the experimental estimated-time ranking; zero, the default, disables it.
+   *
+   * <p>When positive, every eligible destination is charged its estimated time to first token in
+   * milliseconds: pending work already assigned to it plus its uncached prompt tokens times its own
+   * measured prefill rate. When every eligible destination has a fresh measurement, that estimate
+   * replaces the token-count cache-affinity and queue-depth terms. When any lacks one, the decision
+   * keeps the existing terms (counting in-flight assignments as queue depth) and reports the
+   * missing estimates as unknown. It stays opt-in until real multi-turn qualification decides it.
+   */
+  public double prefillTimeWeight() {
+    return prefillTimeWeight;
+  }
+
+  /** Returns how long a measured prefill rate stays usable before it is treated as unknown. */
+  public Duration calibrationMaxAge() {
+    return calibrationMaxAge;
+  }
+
+  /** Returns how long an unreleased work reservation is counted before it is dropped as stale. */
+  public Duration reservationTimeout() {
+    return reservationTimeout;
+  }
+
   /** Fluent builder. */
   public static final class Builder {
     private Duration sessionIdleTimeout = Duration.ofMinutes(5);
@@ -120,8 +150,35 @@ public final class AdaptiveRoutingOptions {
     private Duration failureCooldown = Duration.ofSeconds(30);
     private boolean toolLoopHardLock = true;
     private boolean nonPortableContextHardLock = true;
+    private double prefillTimeWeight;
+    private Duration calibrationMaxAge = Duration.ofMinutes(10);
+    private Duration reservationTimeout = Duration.ofMinutes(5);
 
     private Builder() {}
+
+    /** Enables the experimental estimated-time ranking; see {@link #prefillTimeWeight()}. */
+    public Builder prefillTimeWeight(double value) {
+      this.prefillTimeWeight = requireWeight(value, "prefillTimeWeight");
+      return this;
+    }
+
+    public Builder calibrationMaxAge(Duration value) {
+      this.calibrationMaxAge = requirePositive(value, "calibrationMaxAge");
+      return this;
+    }
+
+    public Builder reservationTimeout(Duration value) {
+      this.reservationTimeout = requirePositive(value, "reservationTimeout");
+      return this;
+    }
+
+    private static Duration requirePositive(Duration value, String field) {
+      Objects.requireNonNull(value, field);
+      if (value.isNegative() || value.isZero()) {
+        throw new IllegalArgumentException(field + " must be positive");
+      }
+      return value;
+    }
 
     public Builder sessionIdleTimeout(Duration value) {
       this.sessionIdleTimeout = requireDuration(value, "sessionIdleTimeout");
