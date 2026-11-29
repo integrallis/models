@@ -17,6 +17,12 @@ rotary embeddings, dequantization, and normalization.
 Exits `0` when every probe cleared the floors, `1` when any did not, `2` on a usage or integrity
 problem. Takes seconds: only this side runs.
 
+A larger or different probe set (a multilingual parity study, say) runs through the same gate with
+`--probes <probes.txt> --reference <reference.json>`, the reference generated from that file in
+this directory's format. Both digests are still checked: the reference must name the probe file's
+SHA-256 and the artifact's, or nothing is compared. `benchmark-results/2026-11-28-bge-m3-intake/`
+is a worked example, including the script that turns `llama-embedding` output into a reference.
+
 ## Why the reference is committed
 
 The reference vectors cannot drift unless the oracle build or the probe set changes, and both are

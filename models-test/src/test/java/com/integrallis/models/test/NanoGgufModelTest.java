@@ -42,4 +42,18 @@ class NanoGgufModelTest {
       assertThat(backend.forward(5, 0)).hasSize(32);
     }
   }
+
+  @Test
+  void halfPrecisionProjectionsBatchSeveralSessions(@TempDir Path directory) throws Exception {
+    Path single = NanoGgufModel.write(directory.resolve("f32.gguf"));
+    Path half = NanoGgufModel.writeHalfPrecisionProjections(directory.resolve("f16.gguf"));
+
+    try (var f32 = PureJavaBackend.load(single);
+        var f16 = PureJavaBackend.load(half)) {
+      assertThat(f32.maxBatchSize()).isEqualTo(1);
+      assertThat(f16.maxBatchSize()).isGreaterThan(1);
+      assertThat(f16.metadata().modelName()).isEqualTo("ModelsNano");
+      assertThat(f16.forward(5, 0)).hasSize(32);
+    }
+  }
 }

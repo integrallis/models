@@ -576,10 +576,14 @@ public final class PureJavaBackend
       }
 
       BackendDiagnostics diagnostics =
-          endOfGenerationDiagnostics(
-              backendConfiguration.enrich(
-                  architectureDiagnostics(loaded.executionPlan().diagnostics(), loaded.decoder())),
-              tokenizer);
+          kernelDiagnostics(
+              endOfGenerationDiagnostics(
+                  backendConfiguration.enrich(
+                      architectureDiagnostics(
+                          loaded.executionPlan().diagnostics(), loaded.decoder())),
+                  tokenizer),
+              batchedMatrixKernel,
+              batchedAttentionKernel);
 
       return new PureJavaBackend(
           modelPath,
@@ -2077,6 +2081,50 @@ public final class PureJavaBackend
     }
     return new BackendDiagnostics(
         diagnostics.backend(), diagnostics.planVersion(), environment, diagnostics.optimizations());
+  }
+
+  /** Diagnostic id: whether a native batched projection kernel was supplied to this backend. */
+  public static final String NATIVE_BATCHED_MATRIX_KERNEL = "native-batched-matrix-kernel";
+
+  /** Diagnostic id: whether a native batched causal-attention kernel was supplied. */
+  public static final String NATIVE_BATCHED_ATTENTION_KERNEL = "native-batched-attention-kernel";
+
+  /**
+   * Records which batched kernels this backend was given, so a published measurement can name its
+   * route (#482). {@link #load(Path)} and {@link #load(Path, BackendConfiguration)} supply neither,
+   * and prefill then runs on the Vector API kernels; the ModelJars route and the kernel-taking
+   * overloads supply native ones. The decision says what was installed, not which projections a
+   * kernel accepted: a supplied kernel may still decline individual shapes.
+   */
+  private static BackendDiagnostics kernelDiagnostics(
+      BackendDiagnostics diagnostics,
+      GgufBatchedMatrixKernel batchedMatrixKernel,
+      BatchedCausalAttentionKernel batchedAttentionKernel) {
+    List<OptimizationDecision> optimizations = new ArrayList<>(diagnostics.optimizations());
+    boolean matrixInstalled = batchedMatrixKernel != GgufBatchedMatrixKernel.none();
+    optimizations.add(
+        new OptimizationDecision(
+            NATIVE_BATCHED_MATRIX_KERNEL,
+            matrixInstalled ? OptimizationStatus.ENABLED : OptimizationStatus.DISABLED,
+            matrixInstalled
+                ? "a batched projection kernel was supplied at load"
+                : "no batched projection kernel was supplied at load; prefill projections run on"
+                    + " the Vector API kernels. Pass one to a kernel-taking load overload, or open"
+                    + " the model through ModelJars",
+            Map.of("implementation", batchedMatrixKernel.implementation())));
+    boolean attentionInstalled = batchedAttentionKernel != BatchedCausalAttentionKernel.none();
+    optimizations.add(
+        new OptimizationDecision(
+            NATIVE_BATCHED_ATTENTION_KERNEL,
+            attentionInstalled ? OptimizationStatus.ENABLED : OptimizationStatus.DISABLED,
+            attentionInstalled
+                ? "a batched causal-attention kernel was supplied at load"
+                : "no batched causal-attention kernel was supplied at load; attention runs in Java",
+            Map.of(
+                "implementation",
+                attentionInstalled ? batchedAttentionKernel.getClass().getName() : "java")));
+    return new BackendDiagnostics(
+        diagnostics.backend(), diagnostics.planVersion(), diagnostics.environment(), optimizations);
   }
 
   private static BackendDiagnostics architectureDiagnostics(

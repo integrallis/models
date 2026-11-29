@@ -104,6 +104,9 @@ public final class InferenceBenchmarkCli {
       case "profile-sessions" -> SessionBatchProfileCli.run(commandArgs);
       case "profile-runtime-sessions" -> RuntimeBatchProfileCli.run(commandArgs);
       case "profile-ragged-prefill" -> RaggedPrefillProfileCli.run(commandArgs);
+      case "replay-session" -> SessionReplayCli.run(commandArgs);
+      case "synthesize-session" -> SyntheticSessionCli.run(commandArgs);
+      case "decode-churn" -> DecodeChurnCli.run(commandArgs);
       case "profile-hotspots" -> ProfileHotspotCli.run(commandArgs);
       case "triage-decisions" -> TriageDecisionBenchCli.run(commandArgs);
       case "compare" -> BenchmarkComparisonCli.run(commandArgs);

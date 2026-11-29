@@ -320,9 +320,20 @@ public final class EmbeddingEquivalence {
    * @return the pinned reference
    */
   public static Reference loadReference(String name) {
+    return parseReference(readResource(RESOURCE_ROOT + name), name);
+  }
+
+  /**
+   * Parses a reference set from its JSON text, for a probe set kept outside the committed one.
+   *
+   * @param json the reference document, in the committed references' format
+   * @param name where it came from, named in a parse failure
+   * @return the reference
+   */
+  public static Reference parseReference(String json, String name) {
     JsonNode root;
     try {
-      root = new ObjectMapper().readTree(readResource(RESOURCE_ROOT + name));
+      root = new ObjectMapper().readTree(json);
     } catch (IOException failure) {
       throw new UncheckedIOException("reference vectors are not valid JSON: " + name, failure);
     }

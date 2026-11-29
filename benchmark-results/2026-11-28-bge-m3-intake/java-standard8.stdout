@@ -1,0 +1,23 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: Using incubator modules: jdk.incubator.vector
+Nov 28, 2026 3:40:03 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 28, 2026 3:40:03 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=6 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+BGE-M3 GGUF Q8_0 vs llama.cpp 918fe468dbaae80bcdaf975c1b368023f2578ead | 8 probes | cls pooling, dim 1024
+  0.9998157  The cat sat on the mat.
+  0.9998764  How do I reset my password?
+  0.9997889  Quantum chromodynamics describes the strong interaction.
+  0.9997582  a
+  0.9997991  The quick brown fox jumps over the lazy dog near the ...
+  0.9998307  Database backups are retained for 30 days.
+  0.9998274  def add(a, b): return a + b
+  0.9998735  ¿Dónde está la biblioteca?
+min 0.9997582  mean 0.9998212  max component delta 0.002737  floor 0.9990
+unit length: held (max deviation 4.23e-09, floor 1e-03)
+REPRODUCED in 3.6s
+report: /Users/briansam-bodden/Code/java-ai/projects/models-bge-m3/benchmark-results/2026-11-28-bge-m3-intake/java-standard8.json

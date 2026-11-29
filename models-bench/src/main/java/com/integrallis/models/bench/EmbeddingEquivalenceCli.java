@@ -23,6 +23,7 @@ import com.integrallis.models.api.Pooling;
 import com.integrallis.models.backend.purejava.GgufEmbeddingBackend;
 import com.integrallis.models.backend.purejava.PureJavaBackend;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -53,18 +54,24 @@ public final class EmbeddingEquivalenceCli {
   /**
    * Runs the gate.
    *
-   * @param args {@code --model <path>} and optionally {@code --report <path>}
+   * @param args {@code --model <path>}, optionally {@code --report <path>}, and optionally {@code
+   *     --probes <path> --reference <path>} to compare a caller's probe file against the reference
+   *     generated from it instead of the committed pair
    * @return zero when the runtime reproduced the reference, non-zero otherwise
    * @throws IOException if the artifact or report path cannot be read or written
    */
   public static int run(String[] args) throws IOException {
     Path artifact = null;
     Path report = null;
+    Path probeFile = null;
+    Path referenceFile = null;
     for (int index = 0; index < args.length; index++) {
       try {
         switch (args[index]) {
           case "--model" -> artifact = Path.of(requireValue(args, ++index, "--model"));
           case "--report" -> report = Path.of(requireValue(args, ++index, "--report"));
+          case "--probes" -> probeFile = Path.of(requireValue(args, ++index, "--probes"));
+          case "--reference" -> referenceFile = Path.of(requireValue(args, ++index, "--reference"));
           default -> {
             return usage("unknown argument: " + args[index]);
           }
@@ -82,13 +89,35 @@ public final class EmbeddingEquivalenceCli {
       return usage("artifact does not exist: " + artifact);
     }
 
-    List<String> probes = EmbeddingEquivalence.loadProbes();
+    if ((probeFile == null) != (referenceFile == null)) {
+      return usage("--probes and --reference must be given together");
+    }
+    // A caller's probe file and the reference generated from it, or the committed pair. Either
+    // way the reference must name both digests below, or nothing is compared.
+    String probesRaw =
+        probeFile == null
+            ? EmbeddingEquivalence.loadProbesRaw()
+            : Files.readString(probeFile, StandardCharsets.UTF_8);
+    List<String> probes = probesRaw.lines().filter(line -> !line.isEmpty()).toList();
 
     // The reference is chosen by artifact digest, so a model can only ever be compared against
     // vectors generated from its own exact bytes.
     String artifactSha256 = Hashing.sha256(artifact);
     EmbeddingEquivalence.Reference reference =
-        EmbeddingEquivalence.referenceFor(artifactSha256).orElse(null);
+        referenceFile == null
+            ? EmbeddingEquivalence.referenceFor(artifactSha256).orElse(null)
+            : EmbeddingEquivalence.parseReference(
+                Files.readString(referenceFile, StandardCharsets.UTF_8), referenceFile.toString());
+    if (reference != null && !reference.artifactSha256().equalsIgnoreCase(artifactSha256)) {
+      return usage(
+          "the reference was generated from other bytes"
+              + System.lineSeparator()
+              + "  artifact  "
+              + artifactSha256
+              + System.lineSeparator()
+              + "  reference "
+              + reference.artifactSha256());
+    }
     if (reference == null) {
       return usage(
           "no committed reference matches this artifact"
@@ -98,7 +127,7 @@ public final class EmbeddingEquivalenceCli {
               + System.lineSeparator()
               + "  generate one, see embedding-equivalence/README.md");
     }
-    String probeSetSha256 = EmbeddingEquivalence.sha256(EmbeddingEquivalence.loadProbesRaw());
+    String probeSetSha256 = EmbeddingEquivalence.sha256(probesRaw);
     if (!probeSetSha256.equals(reference.probeSetSha256())) {
       return usage(
           "probe set has changed since the reference was generated; regenerate it (see"
@@ -265,7 +294,8 @@ public final class EmbeddingEquivalenceCli {
   private static int usage(String problem) {
     System.err.println(problem);
     System.err.println(
-        "usage: embedding-equivalence --model <artifact.gguf> [--report <out.json>]");
+        "usage: embedding-equivalence --model <artifact.gguf> [--report <out.json>]"
+            + " [--probes <probes.txt> --reference <reference.json>]");
     return USAGE;
   }
 
