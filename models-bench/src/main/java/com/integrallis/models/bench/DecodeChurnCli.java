@@ -290,7 +290,19 @@ final class DecodeChurnCli {
 
   /** Raw timings of one round, all in System.nanoTime(). */
   private record Round(
-      List<RequestTrace> decoders, List<RequestTrace> arrivals, long pauseStart, long pauseEnd) {}
+      List<RequestTrace> decoders,
+      List<RequestTrace> arrivals,
+      long pauseStart,
+      long pauseEnd,
+      long admissionStart,
+      long admissionEnd) {
+
+    /** Whether a gap spans one of the instrument's own holds rather than a scheduler step. */
+    boolean spansHold(long from, long to) {
+      return (pauseEnd > 0 && from < pauseEnd && to > pauseStart)
+          || (admissionEnd > 0 && from < admissionEnd && to > admissionStart);
+    }
+  }
 
   /**
    * What the requests of one round share.
@@ -299,7 +311,7 @@ final class DecodeChurnCli {
    * between decoders and arrivals is the scheduler's step order, not a race between caller threads:
    *
    * <ul>
-   *   <li>The first decoder to reach {@code gateAfterTokens} holds the worker inside its token
+   *   <li>The last decoder to reach {@code gateAfterTokens} holds the worker inside its token
    *       callback, releases the arrival threads, and returns only once the arrivals that start
    *       immediately are in the scheduler's queue. No decode step can happen in between, so the
    *       arrivals are admitted at the next step however slowly their threads were scheduled. A
@@ -318,9 +330,14 @@ final class DecodeChurnCli {
     final int gateAfterTokens;
     final int tailTokens;
     final long holdTimeoutNanos;
+    final int decoders;
+    int decodersAtGate;
     boolean gateTaken;
     long pauseStart;
     long pauseEnd;
+    boolean decodersAdmitted;
+    long admissionStart;
+    long admissionEnd;
 
     RoundState(
         InferencePipeline pipeline,
@@ -328,8 +345,10 @@ final class DecodeChurnCli {
         int immediateArrivals,
         int gateAfterTokens,
         int tailTokens,
-        long holdTimeoutNanos) {
+        long holdTimeoutNanos,
+        int decoders) {
       this.pipeline = pipeline;
+      this.decoders = decoders;
       this.arrivalsOutstanding = new AtomicInteger(arrivals);
       this.immediateArrivals = immediateArrivals;
       this.gateAfterTokens = gateAfterTokens;
@@ -351,6 +370,33 @@ final class DecodeChurnCli {
         LockSupport.parkNanos(20_000);
       }
       pauseEnd = System.nanoTime();
+    }
+
+    /**
+     * Holds the worker, at the first decoder's first token, until every decoder has been submitted,
+     * so a decoder that a slow host admitted late is decoding before any arrival. Worker thread
+     * only. Returns at once in the ordinary case where all decoders were admitted together.
+     */
+    void holdForDecoders() {
+      decodersAdmitted = true;
+      var metrics = pipeline.continuousBatchingMetrics().orElseThrow();
+      if (metrics.activeRequests() + metrics.queuedRequests() >= decoders) {
+        return;
+      }
+      admissionStart = System.nanoTime();
+      long deadline = admissionStart + holdTimeoutNanos;
+      while (true) {
+        metrics = pipeline.continuousBatchingMetrics().orElseThrow();
+        if (metrics.activeRequests() + metrics.queuedRequests() >= decoders) {
+          break;
+        }
+        if (System.nanoTime() > deadline) {
+          throw new IllegalStateException(
+              "decoders were not submitted within " + holdTimeoutNanos / 1_000_000 + " ms");
+        }
+        LockSupport.parkNanos(20_000);
+      }
+      admissionEnd = System.nanoTime();
     }
 
     /** Releases the arrival threads if no decoder ever reached the gate (it failed first). */
@@ -385,9 +431,18 @@ final class DecodeChurnCli {
       if (round.arrivalsOutstanding.get() == 0) {
         tokensAfterArrivals++;
       }
+      if (!round.decodersAdmitted) {
+        round.holdForDecoders();
+      }
+      // The gate opens when the LAST decoder reaches its gate token, so every decoder is in the
+      // batch when the arrivals are admitted. Opening on the first let a decoder that a slow host
+      // admitted late miss the arrival's prefill, which broke the overlap by timing (#500's CI).
       if (!round.gateTaken && tokenTimes.size() == round.gateAfterTokens) {
-        round.gateTaken = true;
-        round.holdForArrivals();
+        round.decodersAtGate++;
+        if (round.decodersAtGate == round.decoders) {
+          round.gateTaken = true;
+          round.holdForArrivals();
+        }
       }
     }
 
@@ -431,7 +486,8 @@ final class DecodeChurnCli {
             configuration.arrivalIntervalMillis() == 0 ? arrivals : 1,
             configuration.arrivalAfterTokens(),
             configuration.decodeTailTokens(),
-            TimeUnit.SECONDS.toNanos(60));
+            TimeUnit.SECONDS.toNanos(60),
+            decoders);
     CountDownLatch ready = new CountDownLatch(decoders + arrivals);
     CountDownLatch start = new CountDownLatch(1);
     List<Future<RequestTrace>> decoderFutures = new ArrayList<>(decoders);
@@ -450,7 +506,8 @@ final class DecodeChurnCli {
                         configuration.suppressDecoderEndOfGeneration()
                             ? endOfGenerationSuppressed(session.tokenizer())
                             : TokenConstraint.unrestricted();
-                    stream.submitted = System.nanoTime();
+                    if (prompt == workload.decoderPrompts().get(1))
+                      stream.submitted = System.nanoTime();
                     try {
                       session.generate(
                           prompt,
@@ -518,7 +575,9 @@ final class DecodeChurnCli {
           List.copyOf(decoderStreams),
           List.copyOf(arrivalStreams),
           state.pauseStart,
-          state.pauseEnd);
+          state.pauseEnd,
+          state.admissionStart,
+          state.admissionEnd);
     }
   }
 
@@ -575,7 +634,7 @@ final class DecodeChurnCli {
         long from = times.get(index - 1);
         long to = times.get(index);
         double gap = (to - from) / 1_000_000.0;
-        if (round.pauseEnd() > 0 && from < round.pauseEnd() && to > round.pauseStart()) {
+        if (round.spansHold(from, to)) {
           // spans the instrument's own hold while the arrivals were queued: not a scheduler gap
           gatedGaps++;
           continue;
