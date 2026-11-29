@@ -1859,9 +1859,14 @@ tasks.register<RerankerCanaryTask>("rerankerCanary") {
         tasks.named("downloadQwen306BQ40Model"),
         tasks.named("testClasses"),
     )
-    candidateClasspath.from(sourceSets["test"].runtimeClasspath)
-    // Released jars first so they, not this build's main classes, answer for the runtime; the
-    // experiment classes and the fixture registry come from this build's test output in both arms.
+    // Both arms have one shape: runtime jars, then the experiment classes and the fixture registry
+    // from this build's test output. The candidate once ran from the test runtime classpath (main
+    // classes as loose directories plus every test-time jar). At v0.5.23, whose backend-java and
+    // models-api sources equal 0.5.22's and whose Vectors is locked to the same version in both
+    // arms, that read coldLoadMillis 3.1% slower than the release at 1.0% noise (#507): the
+    // classpath shape, not the code, was being measured.
+    candidateClasspath.from(tasks.named("jar"), configurations["runtimeClasspath"], sourceSets["test"].output)
+    // Released jars first so they, not this build's main classes, answer for the runtime.
     baselineClasspath.from(rerankerCanaryBaseline, sourceSets["test"].output)
     ruleClasspath.from(rerankerCanaryRule)
     baselineVersion.set(canaryBaselineVersion)
