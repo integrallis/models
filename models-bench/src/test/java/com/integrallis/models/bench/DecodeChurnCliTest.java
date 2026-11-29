@@ -65,6 +65,7 @@ class DecodeChurnCliTest {
     for (DecodeChurnCli.SettingResult setting : result.settings()) {
       assertThat(setting.decoders()).hasSize(2);
       int recordedGaps = 0;
+      int gatedGaps = 0;
       for (DecodeChurnCli.DecoderMeasurement decoder : setting.decoders()) {
         assertThat(decoder.error()).isNull();
         // decoders stop by cancellation after the arrivals, never at the cap
@@ -72,10 +73,14 @@ class DecodeChurnCliTest {
         assertThat(decoder.completionTokens()).isLessThan(DECODE_CAP);
         assertThat(decoder.gaps()).isEqualTo(decoder.completionTokens() - 1);
         assertThat(decoder.tokenTimesMicros()).hasSize(decoder.completionTokens()).isSorted();
-        // exactly one gap per decoder spans the hold while the arrival was queued
-        assertThat(decoder.gatedGaps()).isEqualTo(1);
+        // At most one gap per decoder spans the hold. The holding decoder always has one; a decoder
+        // that had not yet emitted a token when the hold began (admitted later on a slow host) has
+        // none, because no gap of its own straddles the hold.
+        assertThat(decoder.gatedGaps()).isBetween(0, 1);
+        gatedGaps += decoder.gatedGaps();
         recordedGaps += decoder.gaps() - decoder.gatedGaps();
       }
+      assertThat(gatedGaps).isPositive();
       assertThat(setting.allGaps().count()).isEqualTo(recordedGaps);
       assertThat(setting.contendedGaps().count() + setting.uncontendedGaps().count())
           .isEqualTo(setting.allGaps().count());
