@@ -264,9 +264,20 @@ try (var runtime = ModelJars.openRuntime(MODEL)) {
 its qualified Models backend and chat template, and applies a matching performance profile.
 Applications that manage
 their own GGUF files, supported Hugging Face directories, or CACT artifacts can
-use the lower-level `PureJavaBackend.load(Path)` and
-`RustFfmBackend.load(Path)` APIs described in the
+use the lower-level loaders described in the
 [Using Models guide](https://integrallis.github.io/models/docs/models/current/using-models.html).
+The two loaders take different prefill routes:
+
+- `PureJavaBackend.load(Path)` runs every kernel in Java with the Vector API. It installs no
+  native batched kernel.
+- `RustFfmBackend.load(Path)`, from `backend-native` with the matching
+  `models-kernels-<platform>` jar on the runtime classpath, installs the bundled Rust projection
+  kernel. ModelJars loads artifacts qualified on `backend-native` through this loader.
+
+`diagnostics()` on the backend or the pipeline reports which route was taken, in its
+`native-batched-matrix-kernel` and `native-batched-attention-kernel` decisions. Record that
+route beside any published measurement.
+
 Wrap either backend in `InferencePipeline` for ownership-safe access to the
 tokenizer, model metadata, active context window, structured prefill,
 forward-pass logits, reset, checkpoint, rewind, and measurements for the most

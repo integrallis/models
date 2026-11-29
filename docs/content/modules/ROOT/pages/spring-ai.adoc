@@ -461,6 +461,52 @@ one `role: text` line per message. Only text is read: an image or other non-text
 `DecisionPrompt` options are not consulted. Calls are serialized around the backend; if the same
 backend instance also serves another component, the application must serialize those too.
 
+=== Fitted Questions (Opt-In)
+
+A question name can be registered with a fitted `DecisionArtifact` from `models-decisions`. A
+question asked under that name is answered by the artifact instead of by the letters: the same
+prompt is read, and the artifact's head reads the model's final hidden state and answers with the
+artifact's own temperature. Every name that is not registered keeps the letter path.
+
+[source,java]
+----
+DecisionArtifact billedTwice = DecisionArtifact.read(Path.of("/opt/models/billed-twice.artifact"));
+
+DecisionModel decisions = new ModelsSpringAiDecisionModel(
+    backend, "qwen3.5-4b", 1.0, ObservationRegistry.NOOP,
+    Map.of("billedTwice", billedTwice));
+----
+
+The constructor checks each artifact before the adapter is used:
+
+* The backend must expose hidden states.
+* An artifact that records its base model's SHA-256 is checked against the file the backend loaded.
+  A different file, or a backend that cannot name its weights file, is refused. An artifact that
+  records no digest cannot be checked and is accepted.
+
+At call time a registered name must carry the question the artifact was fitted for, with the same
+text, options and rubric. A different question under a registered name is refused. Question names
+are matched exactly, and a name that matches a registered one only when case is ignored is refused
+too. Spring Boot lowercases map keys bound from environment variables, and without this check such
+a registration would leave the question on the letter path without a sign.
+
+An artifact must have been fitted on hidden states of the same base model, read at the last token of
+the input followed by the question as this adapter renders it
+(`LetterDecisionEvaluator.questionSuffix`). An artifact fitted on another prompt layout or another
+base does not transfer.
+
+Each answer's result metadata is a `ModelsSpringAiDecisionModel.AnswerPath`, either
+`FITTED_ARTIFACT` or `LETTER_DISTRIBUTION`, so a caller can tell a fitted probability from a letter
+distribution:
+
+[source,java]
+----
+AnswerPath path = ModelsSpringAiDecisionModel.answerPath(response, "billedTwice");
+----
+
+A fitted probability is calibrated only as far as the artifact's temperature was fitted on
+held-out data for that question and that base. It says nothing about other questions or models.
+
 With `models-spring-boot-starter`, `integrallis.models.decision.enabled=true` contributes this bean
 over the chat model's backend; see xref:spring-boot.adoc#_typed_decisions_spring_ai_2_1[Spring Boot: Typed Decisions].
 

@@ -208,6 +208,7 @@ DecisionResponse answer = decisions.call(ticketText, Map.of(
 | `integrallis.models.decision.backend` | none | Name of the `InferenceBackend` bean to answer with. Without it, the application's single backend (or its `@Primary` one, or the `integrallis.models.catalog-model` one) is used, the same as the chat model.
 | `integrallis.models.decision.model-name` | the backend's name | Name reported in response metadata and observations.
 | `integrallis.models.decision.temperature` | `1.0` | Positive temperature applied across the answer letters.
+| `integrallis.models.decision.artifacts.<question-name>` | none | Path of a fitted `DecisionArtifact` that answers the question asked under that name, with the artifact's own temperature, instead of the letters. A name that is not plain letters, digits and dashes needs the bracket form, `artifacts[<question.name>]`, to be kept as written.
 |===
 
 A `DecisionModel` the application declares is kept. With the property set and no usable backend
@@ -216,7 +217,24 @@ A `DecisionModel` the application declares is kept. With the property set and no
 without the bean. On Spring AI 1.1 or 2.0 the property changes nothing: the configuration is guarded
 by class name and never loaded. The probabilities are the model's distribution over the answer
 letters, as described in xref:spring-ai.adoc#_decisions[Spring AI: Decisions]; they are not
-calibrated against a dataset. The decision model and the chat model each serialize their own calls
+calibrated against a dataset, except for questions registered under
+`integrallis.models.decision.artifacts`.
+
+[source,properties]
+----
+integrallis.models.decision.artifacts.billedTwice=/opt/models/billed-twice.artifact
+integrallis.models.decision.artifacts[ticket.billed-twice]=/opt/models/billed-twice.artifact
+----
+
+Each artifact file is read at startup and checked against the backend's weights as described in
+xref:spring-ai.adoc#_fitted_questions_opt_in[Spring AI: Fitted Questions]. A file that cannot be
+read or is not a decision artifact stops the context from starting with the property named in
+the error; an artifact fitted against a different base model stops it with the question named. Question names are matched exactly. Spring
+Boot lowercases keys bound from environment variables, so a question whose name has capitals is
+refused rather than answered by the letters; use the bracket form in a properties or YAML file for
+such names. Each answer's metadata says which path answered it.
+
+The decision model and the chat model each serialize their own calls
 over the backend, not each other's.
 
 == Add Vectors for RAG
