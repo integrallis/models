@@ -1582,8 +1582,16 @@ tasks.register<JavaExec>("flintReferenceFixture") {
 // Speed (#477): four rounds in ABBA order (released, candidate, candidate, released), each round
 // `canary.forks` fresh JVMs whose medians are the round's value, judged by the one rule in
 // models-bench's AbbaRule: noise is the larger relative spread of the two pairs, a regression
-// passes up to max(2%, 2 x noise), and noise above 5% is INCONCLUSIVE, which fails. It replaced a
-// fixed "candidate/released <= 1.15" ratio with escalating rounds; the ratio is still reported.
+// passes up to max(2%, 2 x noise), and noise above 5% is INCONCLUSIVE. It replaced a fixed
+// "candidate/released <= 1.15" ratio with escalating rounds; the ratio is still reported.
+//
+// An INCONCLUSIVE metric fails the task by default (`canary.inconclusive=fail`), which is the
+// right behaviour on a quiet registered host. On a shared GitHub-hosted runner the pair noise was
+// measured at 5.7-12.7% on PR #501, so the workflow passes `-Pcanary.inconclusive=report`: an
+// inconclusive metric is then reported as such (summary and a warning annotation) and does not
+// fail the job, while a demonstrated regression (FAIL: noise <= 5% and regression above the
+// bound) and any output mismatch still fail it. The speed verdict is meaningful only where the
+// noise is under 5%; on a hosted runner it is a tripwire for large regressions at best.
 //
 // Outputs (#477): token-exact against the released artifact. Every round must reproduce the
 // reranker's exact scores and ranking and the greedy tokens of a small generative model
@@ -1634,6 +1642,7 @@ abstract class RerankerCanaryTask : DefaultTask() {
     @get:Classpath abstract val ruleClasspath: ConfigurableFileCollection
     @get:Input abstract val baselineVersion: Property<String>
     @get:Input abstract val forks: Property<Int>
+    @get:Input abstract val inconclusive: Property<String>
     @get:Input abstract val expectOutputChange: Property<Boolean>
     @get:Input abstract val injectSlowdown: Property<Double>
     @get:Input abstract val warmups: Property<Int>
@@ -1705,13 +1714,21 @@ abstract class RerankerCanaryTask : DefaultTask() {
         }
 
         val failures = mutableListOf<String>()
+        val inconclusiveMetrics = mutableListOf<String>()
+        val reportInconclusive = when (inconclusive.get()) {
+            "fail" -> false
+            "report" -> true
+            else -> throw GradleException("canary.inconclusive must be fail or report: ${inconclusive.get()}")
+        }
         val lines = mutableListOf<String>()
         lines += "## Reranker canary: candidate vs $released"
         lines += ""
         lines += "Four rounds in ABBA order (released, candidate, candidate, released), ${forks.get()} JVM(s) a round, each round's value the median over its JVMs; " +
             "`warmups=${warmups.get()} pairIterations=${pairIterations.get()} batchIterations=${batchIterations.get()} generationTokens=${generationTokens.get()}`" +
             (if (injectSlowdown.get() > 0) "; **a ${"%.1f".format(injectSlowdown.get() * 100)}% slowdown was injected into the candidate's timed calls** (acceptance check)" else "") +
-            ". Rule: a regression passes up to max(2%, 2 x noise); noise above 5% is INCONCLUSIVE and fails. A tripwire on this runner, not a measurement."
+            ". Rule: a regression passes up to max(2%, 2 x noise); noise above 5% is INCONCLUSIVE, which " +
+            (if (reportInconclusive) "is reported without failing here (`canary.inconclusive=report`)" else "fails") +
+            "; a demonstrated regression and any output mismatch fail. A tripwire on this runner, not a measurement."
         lines += ""
         lines += "| metric | R1 released | R2 candidate | R3 candidate | R4 released | candidate/released | noise | bound | verdict |"
         lines += "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
@@ -1726,7 +1743,9 @@ abstract class RerankerCanaryTask : DefaultTask() {
             val medians = rounds.map { "%.2f".format(median(it)) }
             val shown = if (outcome == "PASS") "ok" else "**$outcome**"
             lines += "| $key | ${medians.joinToString(" | ")} | ${"%.3f".format(ratio)} | ${"%.2f".format(value("noise") * 100)}% | ${"%.2f".format(value("bound") * 100)}% | $shown |"
-            if (outcome != "PASS") {
+            if (outcome == "INCONCLUSIVE" && reportInconclusive) {
+                inconclusiveMetrics += "$key: noise ${"%.2f".format(value("noise") * 100)}% (limit 5%), regression ${"%+.2f".format(value("regression") * 100)}% against a bound of ${"%.2f".format(value("bound") * 100)}%"
+            } else if (outcome != "PASS") {
                 failures += "$key: $outcome - regression ${"%+.2f".format(value("regression") * 100)}% against a bound of ${"%.2f".format(value("bound") * 100)}%, noise ${"%.2f".format(value("noise") * 100)}%" +
                     if (outcome == "INCONCLUSIVE") " (above the 5% limit: this run measured nothing)" else ""
             }
@@ -1758,11 +1777,21 @@ abstract class RerankerCanaryTask : DefaultTask() {
         outputs("Reranker scores", rerankerOutputs)
         outputs("Greedy tokens", generationOutputs)
 
+        if (inconclusiveMetrics.isNotEmpty()) {
+            lines += ""
+            lines += "### Inconclusive (reported, not failed: `canary.inconclusive=report`)"
+            lines += ""
+            lines += "This runner's pair noise is above 5%, so these metrics measured nothing here: no speed verdict either way. Measure on the registered host class before claiming a speed change."
+            inconclusiveMetrics.forEach { lines += "- $it" }
+        }
         if (failures.isNotEmpty()) { lines += ""; lines += "### Failed"; failures.forEach { lines += "- $it" } }
         val text = lines.joinToString("\n") + "\n"
         summary.get().asFile.apply { parentFile.mkdirs(); writeText(text) }
         System.getenv("GITHUB_STEP_SUMMARY")?.let { File(it).appendText(text) }
         logger.lifecycle(text)
+        if (System.getenv("GITHUB_ACTIONS") == "true") {
+            inconclusiveMetrics.forEach { println("::warning title=Reranker canary speed INCONCLUSIVE::$it") }
+        }
         if (failures.isNotEmpty()) {
             throw GradleException("reranker canary failed against $released:\n  " + failures.joinToString("\n  ") + "\nThis is a tripwire on a shared runner. Measure on the registered host class before concluding anything, and do not merge on a red canary without that measurement.")
         }
@@ -1783,7 +1812,8 @@ tasks.register<RerankerCanaryTask>("rerankerCanary") {
     baselineClasspath.from(rerankerCanaryBaseline, sourceSets["test"].output)
     ruleClasspath.from(rerankerCanaryRule)
     baselineVersion.set(canaryBaselineVersion)
-    forks.set(providers.gradleProperty("canary.forks").map { it.toInt() }.orElse(3))
+    forks.set(providers.gradleProperty("canary.forks").map { it.toInt() }.orElse(5))
+    inconclusive.set(providers.gradleProperty("canary.inconclusive").orElse("fail"))
     expectOutputChange.set(
         providers.gradleProperty("canary.expectOutputChange")
             .orElse(providers.environmentVariable("CANARY_EXPECT_OUTPUT_CHANGE"))

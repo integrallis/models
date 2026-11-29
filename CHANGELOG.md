@@ -57,8 +57,13 @@ All notable changes to models are documented here.
   - *An ABBA speed rule that fails on noise.* `AbbaRule`: four rounds baseline, candidate,
     candidate, baseline, each a median; noise is the larger relative spread of the two pairs; a
     regression passes up to max(2%, 2 x noise); noise above 5% is INCONCLUSIVE, which fails. It is
-    now the reranker canary's speed criterion (three JVMs a round), replacing "candidate/released
-    <= 1.15" with escalating rounds; the ratio is still printed. `models-bench compare-builds`
+    now the reranker canary's speed criterion (five JVMs a round), replacing "candidate/released
+    <= 1.15" with escalating rounds; the ratio is still printed. On GitHub-hosted runners the pair
+    noise measured 5.7-12.7% (PR #501), above the 5% limit, so the workflow runs with
+    `-Pcanary.inconclusive=report`: an INCONCLUSIVE metric is reported (summary and a warning
+    annotation) without failing the job, while a demonstrated regression and any output mismatch
+    still fail it. The task's default, `canary.inconclusive=fail`, is for the registered host
+    class, the only place the speed verdict is meaningful. `models-bench compare-builds`
     applies it to four `InferenceBenchmarkCli` reports (TTFT, prefill and decode milliseconds per
     token). Tests: `AbbaRuleTest` (hand-computed verdicts, the same build passing, a 3% slowdown
     caught at the 2% floor, noise above 5% failing a faster candidate) and

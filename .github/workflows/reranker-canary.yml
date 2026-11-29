@@ -11,7 +11,13 @@ name: Reranker canary
 #
 # Since #477 the speed gate is the ABBA rule (models-bench AbbaRule): four rounds released,
 # candidate, candidate, released; a regression passes up to max(2%, 2 x noise) and noise above 5%
-# is INCONCLUSIVE, which fails. Outputs are token-exact against the released artifact: the
+# is INCONCLUSIVE. Measured on this workflow's ubuntu-latest runner (PR #501, 3 JVMs a round) the
+# pair noise was 5.7-12.7% on cold load and up to 12.7% on pair latency, so a hosted runner cannot
+# give a speed verdict at the 5% limit: the job runs with -Pcanary.inconclusive=report, which
+# reports an inconclusive metric (step summary + warning annotation) without failing. It still
+# fails on a demonstrated regression (noise <= 5% and regression above max(2%, 2 x noise)) and on
+# any output mismatch. A speed claim needs the registered host class, where the task's default
+# (canary.inconclusive=fail) applies. Outputs are token-exact against the released artifact: the
 # reranker's scores and ranking, and the greedy tokens of Qwen3 0.6B Q4_0 on a fixed prompt set.
 # A change meant to alter output carries the PR label `expect-output-change` (or the dispatch
 # input below): each build must then still repeat itself, the difference is printed, and the
@@ -118,6 +124,7 @@ jobs:
           :backend-java:rerankerCanary
           --no-daemon
           --stacktrace
+          -Pcanary.inconclusive=report
           ${{ github.event.inputs.baselineVersion != '' && format('-Pcanary.baselineVersion={0}', github.event.inputs.baselineVersion) || '' }}
           ${{ github.event.inputs.injectSlowdown != '' && format('-Pcanary.injectSlowdown={0}', github.event.inputs.injectSlowdown) || '' }}
       - name: Upload canary summary and reports
