@@ -15,7 +15,9 @@
  */
 package com.integrallis.models.api;
 
+import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Stateful SPI for running one loaded model's forward pass.
@@ -43,6 +45,21 @@ public interface InferenceBackend extends AutoCloseable {
    */
   default int contextCapacity() {
     return metadata().contextLength();
+  }
+
+  /**
+   * Returns the single file this backend read its weights from, when it read them from one file.
+   *
+   * <p>This is the identity a component fitted against a specific base checks before trusting the
+   * backend: a fitted decision head, for example, compares the file's digest with the one it was
+   * fitted against, because a model name is not an identity. A backend that loaded its weights from
+   * a directory, a stream or several files returns empty, and so does one that does not say, so a
+   * caller that needs the identity refuses rather than guesses.
+   *
+   * @return the weights file, or empty when there is no single file to name
+   */
+  default Optional<Path> weightsFile() {
+    return Optional.empty();
   }
 
   /** Returns the deterministic runtime decisions exposed by this backend. */

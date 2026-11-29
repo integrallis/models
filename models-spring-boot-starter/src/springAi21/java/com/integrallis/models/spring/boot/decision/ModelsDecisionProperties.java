@@ -15,6 +15,8 @@
  */
 package com.integrallis.models.spring.boot.decision;
 
+import java.nio.file.Path;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -28,13 +30,19 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param modelName the name reported in response metadata and observations; empty for the backend's
  *     own name
  * @param temperature positive, finite temperature applied across the answer letters
+ * @param artifacts fitted decision artifacts by Spring AI question name, as {@code
+ *     integrallis.models.decision.artifacts.<question-name>=<path>}; a question asked under one of
+ *     these names is answered by that artifact, with its own temperature, instead of by the
+ *     letters. Empty by default. A name that is not plain letters, digits and dashes needs Spring
+ *     Boot's bracket form, {@code artifacts[<question.name>]}, to keep it as written
  */
 @ConfigurationProperties("integrallis.models.decision")
 public record ModelsDecisionProperties(
     @DefaultValue("false") boolean enabled,
     String backend,
     String modelName,
-    @DefaultValue("1.0") double temperature) {
+    @DefaultValue("1.0") double temperature,
+    Map<String, Path> artifacts) {
 
   /** Normalises blank names to absent and rejects a temperature the adapter cannot use. */
   public ModelsDecisionProperties {
@@ -44,5 +52,6 @@ public record ModelsDecisionProperties(
       throw new IllegalArgumentException(
           "integrallis.models.decision.temperature must be positive and finite: " + temperature);
     }
+    artifacts = artifacts == null ? Map.of() : Map.copyOf(artifacts);
   }
 }

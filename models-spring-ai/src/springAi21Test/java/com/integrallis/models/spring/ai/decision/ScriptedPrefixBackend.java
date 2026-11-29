@@ -21,9 +21,11 @@ import com.integrallis.models.api.ModelMetadata;
 import com.integrallis.models.api.SharedInferencePrefix;
 import com.integrallis.models.api.SharedPrefixInferenceBackend;
 import com.integrallis.models.api.Tokenizer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -44,6 +46,26 @@ final class ScriptedPrefixBackend implements SharedPrefixInferenceBackend {
 
   int prefillCalls;
   int freezes;
+
+  /** Width of the hidden state this backend reports. */
+  static final int HIDDEN = 8;
+
+  /** How many reads returned a hidden state rather than logits. */
+  int hiddenReads;
+
+  boolean hiddenStates = true;
+
+  /**
+   * When set, the tokenizer encodes {@code "?\n"} as one token, as byte-pair tokenizers merge
+   * punctuation with a following newline (Qwen3 encodes {@code " ?"} alone as one token and {@code
+   * " ?\n"} as another). Text that ends in {@code ?} then encodes differently alone and with a
+   * suffix starting with a newline.
+   */
+  boolean mergeQuestionNewline;
+
+  /** The single character the merged token appends to a session's text. */
+  static final String MERGED = String.valueOf((char) 0xC8);
+
   boolean sharedPrefixes = true;
   boolean proveSharing = true;
   private final Set<InferenceSession> forks = new HashSet<>();
@@ -97,6 +119,58 @@ final class ScriptedPrefixBackend implements SharedPrefixInferenceBackend {
     String all = scripted.text.toString();
     scoredPrompts.add(all);
     return logitsAfter(all);
+  }
+
+  /**
+   * The final hidden state this backend reports after reading {@code text}: like the logits, a pure
+   * function of everything the session has seen, so a head reading it can be checked exactly.
+   */
+  static float[] hiddenAfter(String text) {
+    float[] hidden = new float[HIDDEN];
+    long seed = -7046029254386353131L;
+    for (int index = 0; index < text.length(); index++) {
+      seed = 131 * seed + text.charAt(index);
+    }
+    for (int lane = 0; lane < HIDDEN; lane++) {
+      seed = seed * 6364136223846793005L + 1442695040888963407L;
+      hidden[lane] = (float) ((seed >>> 40) % 2000) / 1000.0f - 1.0f;
+    }
+    return hidden;
+  }
+
+  /** The file this backend claims to have loaded; null for none. */
+  Path weights;
+
+  @Override
+  public Optional<Path> weightsFile() {
+    return Optional.ofNullable(weights);
+  }
+
+  @Override
+  public boolean supportsHiddenState() {
+    return hiddenStates;
+  }
+
+  @Override
+  public float[] prefillHiddenState(InferenceSession session, int[] tokens, int startPosition) {
+    if (!hiddenStates) {
+      throw new UnsupportedOperationException("hidden states switched off");
+    }
+    if (startPosition != ((Scripted) session).text.length()) {
+      throw new AssertionError(
+          "prefillHiddenState at "
+              + startPosition
+              + " but session holds "
+              + ((Scripted) session).text.length());
+    }
+    read(session, tokens);
+    hiddenReads++;
+    return hiddenAfter(((Scripted) session).text.toString());
+  }
+
+  @Override
+  public float[] forwardHiddenState(InferenceSession session, int token, int position) {
+    return prefillHiddenState(session, new int[] {token}, position);
   }
 
   @Override
@@ -191,7 +265,7 @@ final class ScriptedPrefixBackend implements SharedPrefixInferenceBackend {
     return new Tokenizer() {
       @Override
       public int[] encode(String text) {
-        return text.chars().toArray();
+        return (mergeQuestionNewline ? text.replace("?\n", MERGED) : text).chars().toArray();
       }
 
       @Override

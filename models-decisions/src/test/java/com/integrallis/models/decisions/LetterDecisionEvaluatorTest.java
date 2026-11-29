@@ -185,4 +185,161 @@ class LetterDecisionEvaluatorTest {
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("at least one");
   }
+
+  // --- Fitted questions --------------------------------------------------------------------------
+
+  /**
+   * A fitted artifact over the scripted backend's hidden state, with a temperature that is not 1.
+   */
+  private static DecisionArtifact artifactFor(AnswerSpace space) {
+    int width = ScriptedPrefixBackend.HIDDEN;
+    double[] mean = new double[width];
+    double[] scale = new double[width];
+    double[][] weights = new double[space.size()][width];
+    double[] bias = new double[space.size()];
+    for (int lane = 0; lane < width; lane++) {
+      mean[lane] = 0.05 * lane;
+      scale[lane] = 0.5 + 0.1 * lane;
+      for (int outcome = 0; outcome < space.size(); outcome++) {
+        weights[outcome][lane] = Math.sin(1.0 + outcome * 7 + lane);
+      }
+    }
+    for (int outcome = 0; outcome < space.size(); outcome++) {
+      bias[outcome] = 0.1 * outcome;
+    }
+    return new DecisionArtifact(
+        space,
+        FeatureStandardizer.of(mean, scale),
+        new LinearDecisionHead(space, weights, bias),
+        1.7,
+        "scripted",
+        "");
+  }
+
+  @Test
+  void aFittedQuestionIsAnsweredByItsArtifactFromTheHiddenStateOfTheSamePrompt() {
+    ScriptedPrefixBackend backend = new ScriptedPrefixBackend();
+    DecisionArtifact fitted = artifactFor(DUPLICATE);
+
+    LetterDecisionBatch batch =
+        new LetterDecisionEvaluator(backend, 1.0)
+            .evaluate(STATE, List.of(ROUTE, DUPLICATE), Map.of(1, fitted));
+
+    // The fitted question forked the one read of the state, like the letter question beside it.
+    assertThat(batch.statePrefills()).isEqualTo(1);
+    assertThat(batch.sharedPrefixProven()).isTrue();
+    assertThat(backend.hiddenReads).isEqualTo(1);
+    float[] hidden =
+        ScriptedPrefixBackend.hiddenAfter(
+            STATE + LetterDecisionEvaluator.questionSuffix(DUPLICATE));
+    assertThat(batch.verdicts().get(1).probabilities())
+        .containsExactly(fitted.decide(hidden).probabilities());
+    // The letter question is answered exactly as it is without the artifact.
+    assertThat(batch.verdicts().get(0).probabilities())
+        .containsExactly(
+            new LetterDecisionEvaluator(new ScriptedPrefixBackend(), 1.0)
+                .evaluate(STATE, List.of(ROUTE, DUPLICATE))
+                .verdicts()
+                .get(0)
+                .probabilities());
+  }
+
+  @Test
+  void aFittedQuestionOnItsOwnReadsTheWholePromptOnce() {
+    ScriptedPrefixBackend backend = new ScriptedPrefixBackend();
+    DecisionArtifact fitted = artifactFor(URGENCY);
+
+    LetterDecisionBatch batch =
+        new LetterDecisionEvaluator(backend, 1.0)
+            .evaluate(STATE, List.of(URGENCY), Map.of(0, fitted));
+
+    String prompt = STATE + LetterDecisionEvaluator.questionSuffix(URGENCY);
+    assertThat(backend.scoredPrompts).containsExactly(prompt);
+    assertThat(batch.verdicts().get(0).probabilities())
+        .containsExactly(fitted.decide(ScriptedPrefixBackend.hiddenAfter(prompt)).probabilities());
+  }
+
+  @Test
+  void anArtifactFittedForAnotherQuestionIsRefused() {
+    LetterDecisionEvaluator evaluator =
+        new LetterDecisionEvaluator(new ScriptedPrefixBackend(), 1.0);
+    Noul reworded = new Noul("Was the customer charged twice?");
+
+    assertThatThrownBy(
+            () -> evaluator.evaluate(STATE, List.of(reworded), Map.of(0, artifactFor(DUPLICATE))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("fitted for");
+    assertThatThrownBy(
+            () -> evaluator.evaluate(STATE, List.of(DUPLICATE), Map.of(1, artifactFor(DUPLICATE))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("question 1");
+  }
+
+  @Test
+  void anArtifactOverABackendWithoutHiddenStatesIsRefusedBeforeAnyRead() {
+    ScriptedPrefixBackend backend = new ScriptedPrefixBackend();
+    backend.hiddenStates = false;
+
+    assertThatThrownBy(
+            () ->
+                new LetterDecisionEvaluator(backend, 1.0)
+                    .evaluate(STATE, List.of(DUPLICATE), Map.of(0, artifactFor(DUPLICATE))))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("hidden states");
+    assertThat(backend.prefillCalls).isZero();
+  }
+
+  @Test
+  void sharingThePrefixFeedsEachQuestionTheTokensItReadsAlone() {
+    // The state ends in '?' and every suffix starts with a newline, so the boundary merges in the
+    // whole prompt but not in the state encoded alone. A question must read the same tokens shared
+    // as alone, letter or fitted, or its answer depends on what else was asked.
+    String state = "Was the invoice paid twice?";
+    DecisionArtifact fitted = artifactFor(DUPLICATE);
+    ScriptedPrefixBackend shared = new ScriptedPrefixBackend();
+    shared.mergeQuestionNewline = true;
+
+    LetterDecisionBatch together =
+        new LetterDecisionEvaluator(shared, 1.0)
+            .evaluate(state, List.of(ROUTE, DUPLICATE), Map.of(1, fitted));
+
+    assertThat(together.statePrefills()).isEqualTo(1);
+    assertThat(together.sharedPrefixProven()).isTrue();
+    for (int index = 0; index < 2; index++) {
+      ScriptedPrefixBackend alone = new ScriptedPrefixBackend();
+      alone.mergeQuestionNewline = true;
+      AnswerSpace space = List.of(ROUTE, DUPLICATE).get(index);
+      LetterDecisionBatch single =
+          new LetterDecisionEvaluator(alone, 1.0)
+              .evaluate(state, List.of(space), index == 1 ? Map.of(0, fitted) : Map.of());
+      assertThat(shared.scoredPrompts).contains(alone.scoredPrompts.get(0));
+      assertThat(together.verdicts().get(index).probabilities())
+          .containsExactly(single.verdicts().get(0).probabilities());
+    }
+  }
+
+  @Test
+  void aStateThatSharesNoTokenWithItsPromptsIsReadOncePerQuestion() {
+    // "?" alone is one token, but every prompt starts with the merged "?\n" token, so no token of
+    // the state is a prefix of any prompt. Nothing can be shared; each question reads its whole
+    // prompt, exactly as it does alone.
+    String state = "?";
+    ScriptedPrefixBackend shared = new ScriptedPrefixBackend();
+    shared.mergeQuestionNewline = true;
+
+    LetterDecisionBatch together =
+        new LetterDecisionEvaluator(shared, 1.0).evaluate(state, List.of(ROUTE, DUPLICATE));
+
+    assertThat(together.statePrefills()).isEqualTo(2);
+    assertThat(together.sharedPrefixProven()).isFalse();
+    for (int index = 0; index < 2; index++) {
+      ScriptedPrefixBackend alone = new ScriptedPrefixBackend();
+      alone.mergeQuestionNewline = true;
+      LetterDecisionBatch single =
+          new LetterDecisionEvaluator(alone, 1.0)
+              .evaluate(state, List.of(List.of(ROUTE, DUPLICATE).get(index)));
+      assertThat(together.verdicts().get(index).probabilities())
+          .containsExactly(single.verdicts().get(0).probabilities());
+    }
+  }
 }

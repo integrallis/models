@@ -17,10 +17,15 @@ package com.integrallis.models.spring.boot.decision;
 
 import com.integrallis.models.api.InferenceBackend;
 import com.integrallis.models.api.SharedPrefixInferenceBackend;
+import com.integrallis.models.decisions.DecisionArtifact;
 import com.integrallis.models.spring.ai.decision.ModelsSpringAiDecisionModel;
 import com.integrallis.models.spring.boot.ModelsAutoConfiguration;
 import io.micrometer.observation.ObservationRegistry;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.ai.decision.DecisionModel;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -40,6 +45,12 @@ import org.springframework.context.annotation.Bean;
  * integrallis.models.catalog-model}. An application that declares its own {@code DecisionModel}
  * keeps it. With the property set and no usable backend the context fails to start and says why:
  * the property is a request, and a request that cannot be met is not silently dropped.
+ *
+ * <p>{@code integrallis.models.decision.artifacts.<question-name>=<path>} registers a fitted {@link
+ * DecisionArtifact} for a question name; the adapter answers that name with the artifact and every
+ * other name by the letters. Each file is read and checked against the backend's weights when the
+ * context starts, and one that cannot be read, or was fitted against another base, fails startup
+ * with the property and the reason.
  *
  * <p>Requires Spring AI 2.1 or later. The class-level guard names the type as a string, so on an
  * older line Spring Boot skips this configuration from its class-file metadata and never loads it.
@@ -81,7 +92,28 @@ public class ModelsDecisionAutoConfiguration {
         shared,
         name,
         properties.temperature(),
-        observations.getIfAvailable(() -> ObservationRegistry.NOOP));
+        observations.getIfAvailable(() -> ObservationRegistry.NOOP),
+        artifacts(properties.artifacts()));
+  }
+
+  private static Map<String, DecisionArtifact> artifacts(Map<String, Path> paths) {
+    Map<String, DecisionArtifact> artifacts = new LinkedHashMap<>();
+    paths.forEach(
+        (question, path) -> {
+          try {
+            artifacts.put(question, DecisionArtifact.read(path));
+          } catch (IOException unreadable) {
+            throw new IllegalStateException(
+                "integrallis.models.decision.artifacts."
+                    + question
+                    + "="
+                    + path
+                    + " cannot be read as a decision artifact: "
+                    + unreadable.getMessage(),
+                unreadable);
+          }
+        });
+    return artifacts;
   }
 
   private static InferenceBackend backend(

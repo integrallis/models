@@ -168,7 +168,11 @@ val verifyDecisionAutoConfigurationInJar =
                 }
                 val metadata = zip.getInputStream(zip.getEntry("META-INF/spring-configuration-metadata.json"))
                     .bufferedReader().readText()
-                listOf("integrallis.models.decision.enabled", "integrallis.models.chat-template").forEach {
+                listOf(
+                    "integrallis.models.decision.enabled",
+                    "integrallis.models.decision.artifacts",
+                    "integrallis.models.chat-template",
+                ).forEach {
                     if ("\"$it\"" !in metadata) {
                         throw GradleException("spring-configuration-metadata.json does not describe $it")
                     }
