@@ -127,12 +127,16 @@ All notable changes to models are documented here.
 
 ### Fixed
 
-- **The reranker canary compares like with like (#507).** The candidate arm ran from the test
-  runtime classpath: main classes as loose directories, plus every test-time jar. The released
-  arm ran from jars. At v0.5.23, whose `backend-java` and `models-api` sources equal 0.5.22's
-  and whose Vectors is locked to one version in both arms, cold load read 3.1% slower than the
-  release at 1.0% noise. That was the classpath shape, not the code. Both arms now run from
-  runtime jars followed by this build's test output.
+- **The reranker canary now runs the release it names (#507).** In a configuration of
+  `:backend-java`, Gradle resolved `com.integrallis:backend-java:<release>` to the project itself,
+  and the release's `models-api` to the `:models-api` project. From the canary's introduction
+  (2026-11-14) its "released" arm therefore ran this build's jars, so every speed ratio and every
+  token-exact check compared the build with itself, and a passing canary said nothing about the
+  release. The lock also forced this build's Vectors onto the baseline. The baseline is now a
+  detached, unlocked configuration with every in-build project substituted by its released
+  module, so it resolves `backend-java-0.5.22.jar`, `models-api-0.5.22.jar` and
+  `vectors-core-0.1.36.jar` from Maven Central. Both arms now run runtime jars followed by this
+  build's test output, where the candidate used to run from loose main class directories.
 - **bge-m3 (XLM-RoBERTa) loads on the BERT path (#483).** `gpustack/bge-m3-GGUF` stores its
   single token-type row as the one-dimensional `token_types.weight [1024]`, and `BertWeights`
   accepted only `[dim, n]`, so the model could not be loaded. A one-dimensional table is now read

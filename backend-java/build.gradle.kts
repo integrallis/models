@@ -1667,12 +1667,28 @@ val canaryBaselineVersion: Provider<String> =
         },
     )
 
-val rerankerCanaryBaseline: Configuration by configurations.creating {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    isTransitive = true
-    description = "The last released backend-java and its runtime dependencies, from Maven Central"
-}
+// The last released backend-java and its runtime dependencies, from Maven Central. Detached, so
+// its root is not :backend-java: in a configuration of this project, Gradle resolves a dependency
+// on com.integrallis:backend-java:<release> to the project itself, and the released POM's
+// models-api to the :models-api project. From 2026-11-14 until #507 the "released" arm therefore
+// ran this build's jars, and every speed ratio and token-exact check compared the build with
+// itself. The substitution rule keeps every in-build project out of the graph. It is not locked:
+// the lock forced this build's vectorsVersion onto the release (0.5.22 ships Vectors 0.1.36), and
+// a release and its POM are immutable on Central, so the version alone pins it.
+val rerankerCanaryBaseline: Configuration =
+    configurations.detachedConfiguration(
+        dependencies.create("com.integrallis:backend-java:${canaryBaselineVersion.get()}"),
+    ).apply {
+        isTransitive = true
+        resolutionStrategy.deactivateDependencyLocking()
+        resolutionStrategy.dependencySubstitution {
+            rootProject.allprojects.forEach { p ->
+                substitute(project(p.path))
+                    .using(module("com.integrallis:${p.name}:${canaryBaselineVersion.get()}"))
+                    .because("the canary baseline is the released artifact, not this build")
+            }
+        }
+    }
 
 // The ABBA rule has one implementation, models-bench's AbbaRule; the canary runs it from the
 // models-bench jar alone (the class uses only the JDK).
@@ -1684,7 +1700,6 @@ val rerankerCanaryRule: Configuration by configurations.creating {
 }
 
 dependencies {
-    rerankerCanaryBaseline("com.integrallis:backend-java:${canaryBaselineVersion.get()}")
     rerankerCanaryRule(project(":models-bench"))
 }
 
