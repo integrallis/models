@@ -50,6 +50,38 @@ tasks.register<Test>("portableQwen35ModelTest") {
 
 tasks.named("check") { dependsOn(portableNativePrefixTest) }
 
+// #390: every row of a multi-document embedding batch equals the document embedded alone, on each
+// embedding route's pinned model, with the Java projections and with the host's Rust kernel.
+// EmbeddingGemma 300M is read from ~/.jvllm/models when present (Gemma terms keep it out of the
+// fixture downloads) and skipped otherwise. -Dmodels.embedding.multiDocument.smokeOutput=<file>
+// appends a one-at-a-time versus batched wall-clock smoke comparison, which is not a result.
+tasks.register<Test>("multiDocumentEmbeddingModelTest") {
+    group = "verification"
+    description = "Verify batched multi-document embeddings bit for bit on real weights"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("model-fixture") }
+    filter { includeTestsMatching("*.MultiDocumentEmbeddingModelTest") }
+    dependsOn(":backend-native:cargoBuildRelease")
+    dependsOn(
+        "downloadEmbeddingGemma2Q80Model",
+        "downloadQwen3Embedding06BQ80Model",
+        "downloadAllMiniLmL6V2Q4KMModel",
+    )
+    maxParallelForks = 1
+    maxHeapSize = "4g"
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+    val smokeOutput = providers.systemProperty("models.embedding.multiDocument.smokeOutput")
+    doFirst {
+        systemProperty("models.native.kernels.library",
+            project(":backend-native").tasks.named("cargoBuildRelease").get().outputs.files.singleFile.absolutePath)
+        smokeOutput.orNull?.let { systemProperty("models.embedding.multiDocument.smokeOutput", it) }
+    }
+}
+
 // These loaders and forward passes require real model artifacts. They are covered by pinned
 // real-model integration and qualification gates, not by the ordinary unit-test task whose
 // execution data feeds the 80% JaCoCo gate.

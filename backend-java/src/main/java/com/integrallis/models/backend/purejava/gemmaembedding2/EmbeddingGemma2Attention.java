@@ -32,7 +32,8 @@ final class EmbeddingGemma2Attention {
   private float[] keys;
   private float[] values;
   private float[] output;
-  private int count;
+  private int[] starts;
+  private int[] lengths;
   private int kvHeads;
   private int headDim;
   private int window;
@@ -44,7 +45,7 @@ final class EmbeddingGemma2Attention {
     plan = GgufStagePlan.of(GgufStagePlan.stage(heads, this::attendHeads));
   }
 
-  /** The owning encoder serializes calls; each worker writes only its assigned heads. */
+  /** One sequence of {@code count} positions; see the packed overload. */
   void compute(
       float[] queries,
       float[] keys,
@@ -54,14 +55,47 @@ final class EmbeddingGemma2Attention {
       int kvHeads,
       int headDim,
       int window) {
+    compute(
+        queries,
+        keys,
+        values,
+        output,
+        new int[] {0, count},
+        new int[] {count},
+        kvHeads,
+        headDim,
+        window);
+  }
+
+  /**
+   * Packed independent sequences: sequence {@code s} occupies rows {@code starts[s]} to {@code
+   * starts[s] + lengths[s] - 1}, and its positions attend only within that range, with its window
+   * measured from its own first row. Each sequence's arithmetic is the one-sequence arithmetic.
+   *
+   * <p>The owning encoder serializes calls; each worker writes only its assigned heads.
+   */
+  void compute(
+      float[] queries,
+      float[] keys,
+      float[] values,
+      float[] output,
+      int[] starts,
+      int[] lengths,
+      int kvHeads,
+      int headDim,
+      int window) {
+    int count = starts[lengths.length];
+    int longest = 0;
+    for (int length : lengths) longest = Math.max(longest, length);
     for (int head = 0; head < heads; head++) {
-      if (scores[head].length < count) scores[head] = new float[count];
+      if (scores[head].length < longest) scores[head] = new float[longest];
     }
+    this.starts = starts;
+    this.lengths = lengths;
     this.queries = queries;
     this.keys = keys;
     this.values = values;
     this.output = output;
-    this.count = count;
     this.kvHeads = kvHeads;
     this.headDim = headDim;
     this.window = window;
@@ -73,7 +107,8 @@ final class EmbeddingGemma2Attention {
       this.keys = null;
       this.values = null;
       this.output = null;
-      this.count = 0;
+      this.starts = null;
+      this.lengths = null;
     }
   }
 
@@ -83,24 +118,32 @@ final class EmbeddingGemma2Attention {
     for (int head = first; head < last; head++) {
       float[] rowScores = scores[head];
       int kvHead = head / (heads / kvHeads);
-      for (int position = 0; position < count; position++) {
-        int start = window == 0 ? 0 : Math.max(0, position - window / 2);
-        int end = window == 0 ? count : Math.min(count, position + window / 2 + 1);
-        int queryOffset = position * queryDim + head * headDim;
-        Arrays.fill(output, queryOffset, queryOffset + headDim, 0.0f);
-        for (int keyPosition = start; keyPosition < end; keyPosition++) {
-          // Scale 1: the learned query norm already supplies the scale.
-          rowScores[keyPosition] =
-              PinnedReduction.dot(
-                  queries, queryOffset, keys, keyPosition * keyDim + kvHead * headDim, headDim);
-        }
-        TensorOps.softmax(rowScores, start, end - start);
-        for (int keyPosition = start; keyPosition < end; keyPosition++) {
-          float weight = rowScores[keyPosition];
-          int valueOffset = keyPosition * keyDim + kvHead * headDim;
-          // Preserve the original separate multiply/add and increasing-key accumulation order.
-          for (int i = 0; i < headDim; i++)
-            output[queryOffset + i] += weight * values[valueOffset + i];
+      for (int sequence = 0; sequence < lengths.length; sequence++) {
+        int base = starts[sequence];
+        int length = lengths[sequence];
+        for (int position = 0; position < length; position++) {
+          int start = window == 0 ? 0 : Math.max(0, position - window / 2);
+          int end = window == 0 ? length : Math.min(length, position + window / 2 + 1);
+          int queryOffset = (base + position) * queryDim + head * headDim;
+          Arrays.fill(output, queryOffset, queryOffset + headDim, 0.0f);
+          for (int keyPosition = start; keyPosition < end; keyPosition++) {
+            // Scale 1: the learned query norm already supplies the scale.
+            rowScores[keyPosition] =
+                PinnedReduction.dot(
+                    queries,
+                    queryOffset,
+                    keys,
+                    (base + keyPosition) * keyDim + kvHead * headDim,
+                    headDim);
+          }
+          TensorOps.softmax(rowScores, start, end - start);
+          for (int keyPosition = start; keyPosition < end; keyPosition++) {
+            float weight = rowScores[keyPosition];
+            int valueOffset = (base + keyPosition) * keyDim + kvHead * headDim;
+            // Preserve the original separate multiply/add and increasing-key accumulation order.
+            for (int i = 0; i < headDim; i++)
+              output[queryOffset + i] += weight * values[valueOffset + i];
+          }
         }
       }
     }

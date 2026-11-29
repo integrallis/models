@@ -64,7 +64,7 @@ class EncoderPathTest {
    * @param withDenseTail whether to include the second of the two, used to prove a half-present
    *     head is rejected rather than partly applied
    */
-  private static Path buildNanoEncoder(
+  static Path buildNanoEncoder(
       Path dir, Random rng, boolean withDenseHead, boolean withDenseTail, String name)
       throws IOException {
     List<String> tokens = new ArrayList<>();

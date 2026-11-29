@@ -95,6 +95,27 @@ All notable changes to models are documented here.
 
 ### Changed
 
+- **`embedAll` embeds independent documents together on every encoder route, in bounded batches
+  (#390).** `GgufEmbeddingBackend.embedAll` called `embed` once per text on every model that pools
+  internally (BERT, `gemma-embedding` such as EmbeddingGemma 300M, EmbeddingGemma 2), and a decoder
+  with more texts than its session capacity also fell back to one text at a time. Encoders now
+  pack a batch of documents end to end through one pass (`SequenceEncoder.encodeAll`,
+  `PureJavaBackend.embedSequences`): projections run over every row, while rotary positions,
+  attention, sliding windows and pooling stay inside each document. The decoder route keeps one
+  session per document and now splits long lists into batches instead of abandoning batching.
+  Batches close at `maxBatchDocuments` (default 16, and never more than a decoder's session
+  capacity) or `maxBatchTokens` (default: 4096 or the model's context capacity, whichever is smaller, so
+  a batch never holds more tokens than one full-length document already may); a longer document runs alone. Each
+  row is bit-identical to embedding that text alone, regardless of batch neighbours or order, on
+  synthetic models for all three encoder passes and the decoder route
+  (`MultiDocumentEmbeddingTest`, `BertForwardPassRaggedBatchTest`), and on real weights with the
+  Java projections and the Rust kernel (`multiDocumentEmbeddingModelTest`). The single-sequence
+  BERT, `gemma-embedding` and EmbeddingGemma 2 paths are now the packed pass with one document,
+  and BERT's attention scores are sized to the longest document rather than the square of the
+  packed length. LFM2 encoders keep one-at-a-time encoding: their centred convolution is not yet
+  segment-aware. Mean and CLS pooling over a decoder have no batched route and say so. No speedup
+  is claimed: dedicated-host throughput and peak-memory measurement remain.
+
 - **Session image rows are prefilled in batches (#492).** `prefillEmbeddings(Session, ...)`, the
   path #425 added so an image can sit in a portable session prefix, read rows one position at a
   time, one matrix-vector product per row and layer. With batched prefill configured, it now takes

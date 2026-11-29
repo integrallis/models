@@ -44,6 +44,10 @@ class BertForwardPassRaggedBatchTest {
   private static final int HIDDEN = 32;
 
   private static BertConfig config() {
+    return config(BertConfig.Pooling.RANK);
+  }
+
+  private static BertConfig config(BertConfig.Pooling pooling) {
     return new BertConfig(
         "bert",
         BertConfig.EncoderStyle.BERT,
@@ -55,7 +59,7 @@ class BertForwardPassRaggedBatchTest {
         HIDDEN,
         1.0e-5f,
         0.0f,
-        BertConfig.Pooling.RANK);
+        pooling);
   }
 
   private static BertWeights.Matrix matrix(Random random, int rows, int columns, float scale) {
@@ -176,6 +180,37 @@ class BertForwardPassRaggedBatchTest {
     float[][] withoutLengths = pass.encodeBatchCls(tokens, types);
     for (int doc = 0; doc < 2; doc++) {
       assertThat(withLengths[doc]).containsExactly(withoutLengths[doc]);
+    }
+  }
+
+  @Test
+  void pooledEncodeAllMatchesEncodingEachSequenceAloneBitForBit() {
+    // #390: embedAll packs documents through encodeAll. Mean pooling must cover exactly one
+    // document's rows and CLS must read that document's first row, not the batch's.
+    for (BertConfig.Pooling pooling :
+        new BertConfig.Pooling[] {BertConfig.Pooling.MEAN, BertConfig.Pooling.CLS}) {
+      BertForwardPass pass = new BertForwardPass(config(pooling), weights(13L));
+      Random random = new Random(17L);
+      int[][] sequences = {
+        tokens(random, 4), tokens(random, 1), tokens(random, 9), tokens(random, 4)
+      };
+      sequences[3] = sequences[0].clone();
+      float[][] packed = pass.encodeAll(sequences);
+      float[][] reversed =
+          pass.encodeAll(new int[][] {sequences[3], sequences[2], sequences[1], sequences[0]});
+      for (int doc = 0; doc < sequences.length; doc++) {
+        float[] alone = pass.encode(sequences[doc]);
+        assertThat(packed[doc]).hasSize(alone.length);
+        for (int i = 0; i < alone.length; i++) {
+          assertThat(Float.floatToIntBits(packed[doc][i]))
+              .describedAs("%s document %s element %s", pooling, doc, i)
+              .isEqualTo(Float.floatToIntBits(alone[i]));
+          assertThat(Float.floatToIntBits(reversed[sequences.length - 1 - doc][i]))
+              .describedAs("%s reversed document %s element %s", pooling, doc, i)
+              .isEqualTo(Float.floatToIntBits(alone[i]));
+        }
+      }
+      assertThat(packed[0]).isNotSameAs(packed[3]);
     }
   }
 }

@@ -102,19 +102,26 @@ class RerankingModelBatchRoutingBenchmarkTest {
   void batchAmortizesOverheadVersusSequentialLoop() {
     long latencyNanos = TimeUnit.MILLISECONDS.toNanos(1); // 1 ms artificial work
 
-    // Sequential: N separate score() calls, each paying the latency
-    long sequentialStart = System.nanoTime();
-    DefaultBatchModel sequential = new DefaultBatchModel(latencyNanos);
-    for (String doc : DOCUMENTS) {
-      sequential.score(QUERY, doc);
-    }
-    long sequentialNanos = System.nanoTime() - sequentialStart;
+    // The fastest of several runs per arm. A single run let one collector pause or deschedule
+    // (about 20-30 ms, from garbage the preceding test class left in the same JVM) land on the
+    // batched arm and fail a 1 ms comparison that has nothing to do with routing.
+    long sequentialNanos = Long.MAX_VALUE;
+    long batchNanos = Long.MAX_VALUE;
+    for (int round = 0; round < 5; round++) {
+      // Sequential: N separate score() calls, each paying the latency
+      long sequentialStart = System.nanoTime();
+      DefaultBatchModel sequential = new DefaultBatchModel(latencyNanos);
+      for (String doc : DOCUMENTS) {
+        sequential.score(QUERY, doc);
+      }
+      sequentialNanos = Math.min(sequentialNanos, System.nanoTime() - sequentialStart);
 
-    // Batched: scoreBatch is called once, then internally loops
-    long batchStart = System.nanoTime();
-    LatencyModel batched = new LatencyModel(latencyNanos);
-    batched.scoreAll(QUERY, DOCUMENTS);
-    long batchNanos = System.nanoTime() - batchStart;
+      // Batched: scoreBatch is called once, then internally loops
+      long batchStart = System.nanoTime();
+      LatencyModel batched = new LatencyModel(latencyNanos);
+      batched.scoreAll(QUERY, DOCUMENTS);
+      batchNanos = Math.min(batchNanos, System.nanoTime() - batchStart);
+    }
 
     // The batch path should be faster because it pays the overhead once
     // rather than N times. Tolerance allows for scheduler noise.
