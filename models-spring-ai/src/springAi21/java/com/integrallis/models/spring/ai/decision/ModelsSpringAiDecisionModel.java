@@ -225,6 +225,25 @@ public final class ModelsSpringAiDecisionModel implements DecisionModel {
   }
 
   /**
+   * Refuses a question whose name matches a registered artifact only when case is ignored. Spring
+   * Boot lowercases map keys bound from environment variables, so a registration made that way
+   * would otherwise leave the question on the letter path without any sign of it.
+   */
+  private void requireNoCaseFoldedRegistration(String name) {
+    for (String registered : fittedArtifacts.keySet()) {
+      if (registered.equalsIgnoreCase(name)) {
+        throw new IllegalArgumentException(
+            "question '"
+                + name
+                + "' is not registered, but '"
+                + registered
+                + "' is: question names are matched exactly, so register the artifact under the"
+                + " name the prompt uses");
+      }
+    }
+  }
+
+  /**
    * Which path answered the question named {@code name} in a response from this adapter.
    *
    * @param response a response returned by this adapter
@@ -340,6 +359,9 @@ public final class ModelsSpringAiDecisionModel implements DecisionModel {
       String name = entry.getKey();
       AnswerSpace space = answerSpace(name, entry.getValue());
       DecisionArtifact artifact = fittedArtifacts.get(name);
+      if (artifact == null) {
+        requireNoCaseFoldedRegistration(name);
+      }
       if (artifact != null) {
         if (!artifact.space().equals(space)) {
           throw new IllegalArgumentException(

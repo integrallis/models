@@ -192,6 +192,25 @@ class FittedDecisionArtifactTest {
   }
 
   @Test
+  void aNameRegisteredOnlyUnderAnotherCaseIsRefusedNotAnsweredByTheLetters() {
+    // Spring Boot lowercases map keys bound from environment variables, so a registration made as
+    // INTEGRALLIS_MODELS_DECISION_ARTIFACTS_BILLEDTWICE arrives as "billedtwice". Answering
+    // "billedTwice" by the letters would hide that the artifact never ran.
+    DecisionModel model =
+        new ModelsSpringAiDecisionModel(
+            new ScriptedPrefixBackend(),
+            "scripted",
+            1.0,
+            ObservationRegistry.NOOP,
+            Map.of("billedtwice", artifact(space("billedTwice", BILLED_TWICE), 1.0, "")));
+
+    assertThatThrownBy(() -> model.call(STATE, allThree()))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("'billedTwice' is not registered")
+        .hasMessageContaining("'billedtwice' is");
+  }
+
+  @Test
   void anAdapterWithoutArtifactsReportsTheLetterPathForEveryQuestion() {
     DecisionResponse response =
         new ModelsSpringAiDecisionModel(new ScriptedPrefixBackend()).call(STATE, allThree());

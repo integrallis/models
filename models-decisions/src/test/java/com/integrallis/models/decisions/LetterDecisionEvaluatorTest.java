@@ -317,4 +317,29 @@ class LetterDecisionEvaluatorTest {
           .containsExactly(single.verdicts().get(0).probabilities());
     }
   }
+
+  @Test
+  void aStateThatSharesNoTokenWithItsPromptsIsReadOncePerQuestion() {
+    // "?" alone is one token, but every prompt starts with the merged "?\n" token, so no token of
+    // the state is a prefix of any prompt. Nothing can be shared; each question reads its whole
+    // prompt, exactly as it does alone.
+    String state = "?";
+    ScriptedPrefixBackend shared = new ScriptedPrefixBackend();
+    shared.mergeQuestionNewline = true;
+
+    LetterDecisionBatch together =
+        new LetterDecisionEvaluator(shared, 1.0).evaluate(state, List.of(ROUTE, DUPLICATE));
+
+    assertThat(together.statePrefills()).isEqualTo(2);
+    assertThat(together.sharedPrefixProven()).isFalse();
+    for (int index = 0; index < 2; index++) {
+      ScriptedPrefixBackend alone = new ScriptedPrefixBackend();
+      alone.mergeQuestionNewline = true;
+      LetterDecisionBatch single =
+          new LetterDecisionEvaluator(alone, 1.0)
+              .evaluate(state, List.of(List.of(ROUTE, DUPLICATE).get(index)));
+      assertThat(together.verdicts().get(index).probabilities())
+          .containsExactly(single.verdicts().get(0).probabilities());
+    }
+  }
 }

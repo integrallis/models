@@ -272,6 +272,7 @@ class RealModelSealedSetCalibrationIntegrationTest {
           "REAL-CALIBRATION shared-prefix arm (fitted + letter question per call): identical"
               + " %d/%d, max |diff| %.3g, shared prefix supported %s%n",
           identical, sealed, maxDifference, backend.supportsSharedPrefixes());
+      assertThat(maxDifference).as("shared-prefix arm max |diff|").isLessThan(1e-4);
     }
   }
 }

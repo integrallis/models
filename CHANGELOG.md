@@ -239,7 +239,8 @@ All notable changes to models are documented here.
   refused with its name. An artifact that records its base's SHA-256 is checked once, when the
   adapter is built, against the file the backend loaded (new `InferenceBackend.weightsFile()`,
   which `PureJavaBackend` answers for a GGUF or CACT file); a mismatch, or a backend that cannot
-  name its file, is refused there. Unregistered names keep the letter path unchanged, and fitted
+  name its file, is refused there. Unregistered names keep the letter path (whose multi-question
+  reads change only as the Fixed entry above describes), and fitted
   and letter questions still share one read of the input (`LetterDecisionEvaluator.evaluate` gains
   an overload taking the artifacts by question index). Every answer's Spring AI result metadata is
   `AnswerPath.FITTED_ARTIFACT` or `AnswerPath.LETTER_DISTRIBUTION`, read with
