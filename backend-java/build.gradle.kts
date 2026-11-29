@@ -1667,12 +1667,28 @@ val canaryBaselineVersion: Provider<String> =
         },
     )
 
-val rerankerCanaryBaseline: Configuration by configurations.creating {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    isTransitive = true
-    description = "The last released backend-java and its runtime dependencies, from Maven Central"
-}
+// The last released backend-java and its runtime dependencies, from Maven Central. Detached, so
+// its root is not :backend-java: in a configuration of this project, Gradle resolves a dependency
+// on com.integrallis:backend-java:<release> to the project itself, and the released POM's
+// models-api to the :models-api project. From 2026-11-14 until #507 the "released" arm therefore
+// ran this build's jars, and every speed ratio and token-exact check compared the build with
+// itself. The substitution rule keeps every in-build project out of the graph. It is not locked:
+// the lock forced this build's vectorsVersion onto the release (0.5.22 ships Vectors 0.1.36), and
+// a release and its POM are immutable on Central, so the version alone pins it.
+val rerankerCanaryBaseline: Configuration =
+    configurations.detachedConfiguration(
+        dependencies.create("com.integrallis:backend-java:${canaryBaselineVersion.get()}"),
+    ).apply {
+        isTransitive = true
+        resolutionStrategy.deactivateDependencyLocking()
+        resolutionStrategy.dependencySubstitution {
+            rootProject.allprojects.forEach { p ->
+                substitute(project(p.path))
+                    .using(module("com.integrallis:${p.name}:${canaryBaselineVersion.get()}"))
+                    .because("the canary baseline is the released artifact, not this build")
+            }
+        }
+    }
 
 // The ABBA rule has one implementation, models-bench's AbbaRule; the canary runs it from the
 // models-bench jar alone (the class uses only the JDK).
@@ -1684,7 +1700,6 @@ val rerankerCanaryRule: Configuration by configurations.creating {
 }
 
 dependencies {
-    rerankerCanaryBaseline("com.integrallis:backend-java:${canaryBaselineVersion.get()}")
     rerankerCanaryRule(project(":models-bench"))
 }
 
@@ -1698,6 +1713,7 @@ abstract class RerankerCanaryTask : DefaultTask() {
     @get:Input abstract val inconclusive: Property<String>
     @get:Input abstract val expectOutputChange: Property<Boolean>
     @get:Input abstract val injectSlowdown: Property<Double>
+    @get:Input abstract val selfTest: Property<Boolean>
     @get:Input abstract val warmups: Property<Int>
     @get:Input abstract val pairIterations: Property<Int>
     @get:Input abstract val batchIterations: Property<Int>
@@ -1748,19 +1764,29 @@ abstract class RerankerCanaryTask : DefaultTask() {
         val rerankerOutputs = List(4) { mutableSetOf<String>() }
         val generationOutputs = List(4) { mutableSetOf<String>() }
         val number = "-?[0-9.]+(?:[eE][-+]?[0-9]+)?"
-        for ((slot, candidate) in order.withIndex()) {
-            val arm = if (candidate) "candidate" else released
-            val classpath = if (candidate) candidateClasspath else baselineClasspath
-            val slowdown = if (candidate) injectSlowdown.get() else 0.0
-            for (fork in 1..forks.get()) {
-                val label = "$arm round ${slot + 1} fork $fork"
-                val text = exec(label, classpath, rerankerClass,
+        // A self-test runs this build in both arms: any verdict other than ok is the instrument's
+        // own bias, which the noise estimate does not see (#507).
+        val baselineArm = if (selfTest.get()) candidateClasspath else baselineClasspath
+        fun armOf(candidate: Boolean) = if (candidate) "candidate" else released
+        fun classpathOf(candidate: Boolean) = if (candidate) candidateClasspath else baselineArm
+        // The ABBA order is applied within every pass of JVMs, not once over whole rounds: five
+        // JVMs of one arm back to back gave a drift on the runner to that arm alone, and two arms
+        // running the same jars read up to 9% apart at under 2% noise (#507).
+        for (fork in 1..forks.get()) {
+            for ((slot, candidate) in order.withIndex()) {
+                val label = "${armOf(candidate)} round ${slot + 1} fork $fork"
+                val slowdown = if (candidate) injectSlowdown.get() else 0.0
+                val text = exec(label, classpathOf(candidate), rerankerClass,
                     listOf(warmups.get().toString(), pairIterations.get().toString(), batchIterations.get().toString()), slowdown)
                 for (key in gated) samples[slot].getOrPut(key) { mutableListOf() } += field(text, key, number, label).toDouble()
                 rerankerOutputs[slot] += "scores=" + field(text, "scores", "\\[[^\\]]*\\]", label) +
                     " top2=" + field(text, "topTwoOriginalIndexes", "\\[[^\\]]*\\]", label) +
                     " pairChecksum=" + field(text, "scoreChecksum", number, label)
             }
+        }
+        for ((slot, candidate) in order.withIndex()) {
+            val arm = armOf(candidate)
+            val classpath = classpathOf(candidate)
             val label = "$arm round ${slot + 1} greedy generation"
             val text = exec(label, classpath, generationClass, listOf(generationTokens.get().toString()))
             generationOutputs[slot] += field(text, "outputSha256", "\"[0-9a-f]{64}\"", label) + " " + field(text, "outputs", "\\[\\[.*?\\]\\]", label)
@@ -1776,7 +1802,8 @@ abstract class RerankerCanaryTask : DefaultTask() {
         val lines = mutableListOf<String>()
         lines += "## Reranker canary: candidate vs $released"
         lines += ""
-        lines += "Four rounds in ABBA order (released, candidate, candidate, released), ${forks.get()} JVM(s) a round, each round's value the median over its JVMs; " +
+        if (selfTest.get()) lines += "**Self-test: both arms ran this build's jars.** Any verdict other than ok is the instrument's own bias."
+        lines += "Four rounds in ABBA order (released, candidate, candidate, released), ${forks.get()} JVM(s) a round, the order applied within each pass of JVMs, each round's value the median over its JVMs; " +
             "`warmups=${warmups.get()} pairIterations=${pairIterations.get()} batchIterations=${batchIterations.get()} generationTokens=${generationTokens.get()}`" +
             (if (injectSlowdown.get() > 0) "; **a ${"%.1f".format(injectSlowdown.get() * 100)}% slowdown was injected into the candidate's timed calls** (acceptance check)" else "") +
             ". Rule: a regression passes up to max(2%, 2 x noise); noise above 5% is INCONCLUSIVE, which " +
@@ -1859,9 +1886,14 @@ tasks.register<RerankerCanaryTask>("rerankerCanary") {
         tasks.named("downloadQwen306BQ40Model"),
         tasks.named("testClasses"),
     )
-    candidateClasspath.from(sourceSets["test"].runtimeClasspath)
-    // Released jars first so they, not this build's main classes, answer for the runtime; the
-    // experiment classes and the fixture registry come from this build's test output in both arms.
+    // Both arms have one shape: runtime jars, then the experiment classes and the fixture registry
+    // from this build's test output. The candidate once ran from the test runtime classpath (main
+    // classes as loose directories plus every test-time jar). At v0.5.23, whose backend-java and
+    // models-api sources equal 0.5.22's and whose Vectors is locked to the same version in both
+    // arms, that read coldLoadMillis 3.1% slower than the release at 1.0% noise (#507): the
+    // classpath shape, not the code, was being measured.
+    candidateClasspath.from(tasks.named("jar"), configurations["runtimeClasspath"], sourceSets["test"].output)
+    // Released jars first so they, not this build's main classes, answer for the runtime.
     baselineClasspath.from(rerankerCanaryBaseline, sourceSets["test"].output)
     ruleClasspath.from(rerankerCanaryRule)
     baselineVersion.set(canaryBaselineVersion)
@@ -1874,6 +1906,7 @@ tasks.register<RerankerCanaryTask>("rerankerCanary") {
             .orElse(false),
     )
     injectSlowdown.set(providers.gradleProperty("canary.injectSlowdown").map { it.toDouble() }.orElse(0.0))
+    selfTest.set(providers.gradleProperty("canary.selfTest").map { it.toBoolean() }.orElse(false))
     warmups.set(providers.gradleProperty("canary.warmups").map { it.toInt() }.orElse(3))
     pairIterations.set(providers.gradleProperty("canary.pairIterations").map { it.toInt() }.orElse(30))
     batchIterations.set(providers.gradleProperty("canary.batchIterations").map { it.toInt() }.orElse(10))
