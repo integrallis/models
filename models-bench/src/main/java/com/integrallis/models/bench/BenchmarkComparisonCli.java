@@ -15,6 +15,7 @@
  */
 package com.integrallis.models.bench;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import java.io.IOException;
@@ -30,7 +31,7 @@ import java.util.Set;
 final class BenchmarkComparisonCli {
 
   private static final Set<String> OPTIONS =
-      Set.of("models", "llama-cpp", "ollama", "json", "markdown");
+      Set.of("models", "llama-cpp", "ollama", "logits", "json", "markdown");
 
   private BenchmarkComparisonCli() {}
 
@@ -48,13 +49,38 @@ final class BenchmarkComparisonCli {
     if (options.containsKey("ollama")) {
       reports.add(read(mapper, options.get("ollama")));
     }
-    ComparisonReport comparison = BenchmarkComparison.compare(reports);
+    ComparisonReport.LogitParity logitParity =
+        options.containsKey("logits") ? readLogitParity(mapper, options.get("logits")) : null;
+    ComparisonReport comparison = BenchmarkComparison.compare(reports, logitParity);
     Path json = Path.of(required(options, "json"));
     Path markdown = Path.of(required(options, "markdown"));
     createParent(json);
     createParent(markdown);
     mapper.writeValue(json.toFile(), comparison);
     Files.writeString(markdown, ComparisonMarkdown.render(comparison));
+  }
+
+  /** The summary of a {@code logit-compare --json} report. */
+  static ComparisonReport.LogitParity readLogitParity(ObjectMapper mapper, String path)
+      throws IOException {
+    JsonNode report = mapper.readTree(Path.of(path).toFile());
+    JsonNode summary = report.path("summary");
+    if (!summary.isObject() || !summary.has("top1Agreement")) {
+      throw new IllegalArgumentException(path + " is not a logit-compare report");
+    }
+    List<String> failures = new ArrayList<>();
+    report.path("failures").forEach(failure -> failures.add(failure.asText()));
+    return new ComparisonReport.LogitParity(
+        summary.path("records").asInt(),
+        summary.path("sequences").asInt(),
+        summary.path("top1Agreement").asDouble(),
+        summary.path("exactSequenceRate").asDouble(),
+        summary.path("klMean").asDouble(),
+        summary.path("klMedian").asDouble(),
+        summary.path("klP99").asDouble(),
+        summary.path("klMax").asDouble(),
+        summary.path("nllChangeMean").asDouble(),
+        failures);
   }
 
   private static BenchmarkReport read(ObjectMapper mapper, String path) throws IOException {
