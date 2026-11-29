@@ -135,6 +135,51 @@ class BenchmarkComparisonTest {
     assertThat(Files.readString(markdown)).contains("| rust-ffm |").contains("80.0%");
   }
 
+  @Test
+  void compareCommandReportsLogitParityBesideTheOutputMatch() throws Exception {
+    ObjectMapper mapper = new ObjectMapper();
+    Path models = directory.resolve("models.json");
+    Path llamaCpp = directory.resolve("llama.cpp.json");
+    Path logits = directory.resolve("logits.json");
+    Path json = directory.resolve("comparison.json");
+    Path markdown = directory.resolve("comparison.md");
+    mapper.writeValue(models.toFile(), report("pure-java", "sha", 16));
+    mapper.writeValue(llamaCpp.toFile(), report("llama.cpp", "sha", 20));
+    Files.writeString(
+        logits,
+        """
+        {"summary": {"records": 640, "vocabularySize": 151936, "top1Agreement": 0.995,
+          "klMean": 1.5e-4, "klMedian": 2.0e-5, "klP99": 3.0e-3, "klMax": 0.2,
+          "nllChangeMean": 1.0e-5, "sequences": 10, "exactSequences": 4,
+          "exactSequenceRate": 0.4},
+         "failures": ["p99 KL 0.003000 > 0.001000"], "sequences": [], "rows": []}
+        """);
+
+    InferenceBenchmarkCli.main(
+        new String[] {
+          "compare",
+          "--models",
+          models.toString(),
+          "--llama-cpp",
+          llamaCpp.toString(),
+          "--logits",
+          logits.toString(),
+          "--json",
+          json.toString(),
+          "--markdown",
+          markdown.toString()
+        });
+
+    assertThat(mapper.readTree(json.toFile()).path("schemaVersion").asInt()).isEqualTo(3);
+    assertThat(mapper.readTree(json.toFile()).path("logitParity").path("klP99").asDouble())
+        .isEqualTo(3.0e-3);
+    assertThat(Files.readString(markdown))
+        .contains("Logit parity of the Models row against llama.cpp: 640 prefixes over 10 prompts")
+        .contains("top-1 agreement 99.50%")
+        .contains("exact greedy continuations 40.0% (output match 100.0%)")
+        .contains("- logit bound failed: p99 KL");
+  }
+
   private static BenchmarkReport report(String backend, String sha, double decodeTokensPerSecond) {
     BenchmarkRun run =
         new BenchmarkRun(

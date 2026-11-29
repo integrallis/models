@@ -28,6 +28,18 @@ public final class BenchmarkComparison {
   private BenchmarkComparison() {}
 
   public static ComparisonReport compare(List<BenchmarkReport> reports) {
+    return compare(reports, null);
+  }
+
+  /**
+   * Compares the reports and attaches the Models row's logit parity against llama.cpp.
+   *
+   * @param reports benchmark reports, one per backend
+   * @param logitParity the {@code logit-compare} summary for the Models backend, or null
+   * @return the comparison
+   */
+  public static ComparisonReport compare(
+      List<BenchmarkReport> reports, ComparisonReport.LogitParity logitParity) {
     if (reports == null || reports.size() < 2) {
       throw new IllegalArgumentException("at least two benchmark reports are required");
     }
@@ -81,14 +93,15 @@ public final class BenchmarkComparison {
                 })
             .toList();
     return new ComparisonReport(
-        2,
+        3,
         Instant.now().toString(),
         reference.modelId(),
         reference.artifactSha256(),
         reference.artifactSizeBytes(),
         reference.run(),
         reference.environment(),
-        rows);
+        rows,
+        logitParity);
   }
 
   private static void validateComparable(BenchmarkReport reference, BenchmarkReport candidate) {

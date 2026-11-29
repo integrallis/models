@@ -47,6 +47,37 @@ public final class ComparisonMarkdown {
               backend.performanceTier(),
               backend.relativePerformance()));
     }
+    ComparisonReport.LogitParity parity = report.logitParity();
+    if (parity != null) {
+      double outputMatch =
+          report.backends().stream()
+              .filter(
+                  backend ->
+                      "pure-java".equals(backend.backend()) || "rust-ffm".equals(backend.backend()))
+              .mapToDouble(BackendComparison::outputMatchRateToLlamaCpp)
+              .findFirst()
+              .orElse(Double.NaN);
+      markdown.append(
+          String.format(
+              Locale.ROOT,
+              "%nLogit parity of the Models row against llama.cpp: %d prefixes over %d prompts,"
+                  + " top-1 agreement %.2f%%, exact greedy continuations %.1f%% (output match"
+                  + " %.1f%%), KL mean %.3e median %.3e p99 %.3e max %.3e, next-token NLL change"
+                  + " %+.2e.%n",
+              parity.records(),
+              parity.sequences(),
+              parity.top1Agreement() * 100,
+              parity.exactSequenceRate() * 100,
+              outputMatch * 100,
+              parity.klMean(),
+              parity.klMedian(),
+              parity.klP99(),
+              parity.klMax(),
+              parity.nllChangeMean()));
+      for (String failure : parity.failures()) {
+        markdown.append("- logit bound failed: ").append(failure).append('\n');
+      }
+    }
     return markdown.toString();
   }
 }

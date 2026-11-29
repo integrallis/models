@@ -74,10 +74,26 @@ public final class InferenceBenchmarkCli {
     if (args.length > 0 && dispatchCommand(args[0], Arrays.copyOfRange(args, 1, args.length))) {
       return;
     }
-    BenchmarkConfiguration configuration = parse(args);
+    RunProvenance.Arguments arguments = RunProvenance.arguments(args);
+    BenchmarkConfiguration configuration = parse(arguments.array());
+    RunProvenance.Source source = RunProvenance.requireMeasurable(arguments.allowDirty());
     BenchmarkReport report = run(configuration);
     write(configuration.output(), report);
+    List<RunProvenance.ModelDigest> models =
+        report.artifactSha256() == null
+            ? List.of()
+            : List.of(
+                new RunProvenance.ModelDigest(
+                    configuration.artifact().toAbsolutePath().toString(),
+                    report.artifactSha256(),
+                    report.artifactSizeBytes()));
+    Path meta =
+        RunProvenance.write(
+            configuration.output(),
+            RunProvenance.meta(
+                "benchmark", Arrays.asList(args), arguments.allowDirty(), source, models));
     printSummary(report, configuration.output());
+    System.out.println("meta: " + meta.toAbsolutePath());
   }
 
   private static boolean dispatchCommand(String command, String[] commandArgs) throws Exception {
@@ -94,6 +110,10 @@ public final class InferenceBenchmarkCli {
       case "profile-hotspots" -> ProfileHotspotCli.run(commandArgs);
       case "triage-decisions" -> TriageDecisionBenchCli.run(commandArgs);
       case "compare" -> BenchmarkComparisonCli.run(commandArgs);
+      case "compare-builds" -> System.exit(BuildComparisonCli.run(commandArgs));
+      case "logit-prompts" -> LogitParityCli.prompts(commandArgs);
+      case "logit-dump" -> LogitParityCli.dump(commandArgs);
+      case "logit-compare" -> System.exit(LogitParityCli.compare(commandArgs));
       case "determinism" -> DeterminismAuditCli.run(commandArgs);
       case "router-evaluate" -> RouterSelectionEvaluationCli.run(commandArgs);
       case "task-index" -> System.exit(TaskIndexCli.run(commandArgs));

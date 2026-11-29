@@ -26,7 +26,28 @@ public record ComparisonReport(
     long artifactSizeBytes,
     BenchmarkRun run,
     BenchmarkEnvironment environment,
-    List<BackendComparison> backends) {
+    List<BackendComparison> backends,
+    LogitParity logitParity) {
+
+  /**
+   * The Models row's next-token logit parity against llama.cpp, from {@code logit-compare} (#477):
+   * reported beside the SHA-256 output match, with a size for every row. Null when not supplied.
+   */
+  public record LogitParity(
+      int records,
+      int sequences,
+      double top1Agreement,
+      double exactSequenceRate,
+      double klMean,
+      double klMedian,
+      double klP99,
+      double klMax,
+      double nllChangeMean,
+      List<String> failures) {
+    public LogitParity {
+      failures = List.copyOf(failures);
+    }
+  }
 
   public ComparisonReport {
     backends = List.copyOf(backends);
