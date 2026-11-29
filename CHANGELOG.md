@@ -17,6 +17,53 @@ All notable changes to models are documented here.
 
 ### Added
 
+- **Validation instruments against llama.cpp and the released build (#477).** Four harness
+  changes; no kernel and no catalog policy changed.
+  - *Next-token logit parity beside `Match`.* `models-bench logit-prompts` writes the prompt set a
+    benchmark row measures (the same per-trial nonce prefix); `models-bench/oracle/llama-logits-oracle`
+    (C++, links an independently built llama.cpp; `oracle/build.sh` records the revision and
+    binary digests) greedily decodes each prompt and dumps the logits of every step;
+    `logit-dump` scores the same prefixes on Models along the generation path (one prefill, then
+    one `forwardTransient` per token) and checks that our tokenizer reproduces llama.cpp's prompt
+    tokens; `logit-compare` reports, in binary64, top-1 agreement, mean/median/p99/max KL, the
+    next-token NLL change, a KL for every row, and per prompt whether every step agrees, which is
+    exactly the condition for the SHA-256 output match. `--min-top1`, `--max-mean-kl` and
+    `--max-p99-kl` make it a gate (exit 1). `compare --logits` reports it beside `Match`
+    (`ComparisonReport` schema 3), and `run-controlled-inference-benchmarks.sh` runs it when
+    `LLAMA_LOGITS_ORACLE` names the oracle. The dump layout is Splash's (`sequences.txt`,
+    `records.txt`, `logits.f32`), so either tool reads the other's dumps. Tests:
+    `LogitComparisonTest` (hand-computed KL, NLL change, shift invariance, numpy-style
+    percentiles, bounds, the foreign layout) and `LogitParityCliTest`.
+  - *An ABBA speed rule that fails on noise.* `AbbaRule`: four rounds baseline, candidate,
+    candidate, baseline, each a median; noise is the larger relative spread of the two pairs; a
+    regression passes up to max(2%, 2 x noise); noise above 5% is INCONCLUSIVE, which fails. It is
+    now the reranker canary's speed criterion (five JVMs a round), replacing "candidate/released
+    <= 1.15" with escalating rounds; the ratio is still printed. On GitHub-hosted runners the pair
+    noise measured 5.7-12.7% (PR #501), above the 5% limit, so the workflow runs with
+    `-Pcanary.inconclusive=report`: an INCONCLUSIVE metric is reported (summary and a warning
+    annotation) without failing the job, while a demonstrated regression and any output mismatch
+    still fail it. The task's default, `canary.inconclusive=fail`, is for the registered host
+    class, the only place the speed verdict is meaningful. `models-bench compare-builds`
+    applies it to four `InferenceBenchmarkCli` reports (TTFT, prefill and decode milliseconds per
+    token). Tests: `AbbaRuleTest` (hand-computed verdicts, the same build passing, a 3% slowdown
+    caught at the 2% floor, noise above 5% failing a faster candidate) and
+    `BuildComparisonCliTest`. `-Pcanary.injectSlowdown=0.03` (or the workflow's dispatch input)
+    spins that share of every timed call on the candidate arm, the issue's acceptance check.
+  - *Token-exact regression against the released artifact.* The canary compares the reranker's
+    exact scores and ranking (previously a six-decimal checksum) and the greedy tokens of
+    Qwen3 0.6B Q4_0 on three fixed prompts (`GreedyOutputCanaryExperiment`), within each build
+    across all its rounds and between the builds. A change meant to alter output declares it with
+    the PR label `expect-output-change` (or `-Pcanary.expectOutputChange=true`, which replaces
+    `-Pcanary.allowScoreChange`); each build must still repeat itself and the difference is
+    printed. `compare-builds --expect-output-change` applies the same rule to benchmark reports.
+  - *Refuse unidentifiable measurements.* The benchmark run and `logit-dump` record the git
+    revision of the tree the harness was built from and refuse a dirty tree, or one they cannot
+    find, unless given `--allow-dirty`. Every run writes a meta record beside its results
+    (`<report>.meta.json`, or `meta.json` in a dump directory): revision and dirty state, command
+    and arguments, JDK and JVM arguments, host, CPU model, physical and logical cores, CPU
+    feature flags, memory, OS build, load average at the start, and the model digests: what the
+    hand-written `machine.txt` files held. `RunProvenanceTest` uses a real git repository.
+
 - **Complete Qwen3.5 checkpoints are portable.** Qwen3.5 backends now report portable prefixes
   with `RETAINED_CHECKPOINTS` truncation, meaning only a boundary that was actually captured can
   be offered. The payload carries attention KV, convolution history, recurrent state and the exact
