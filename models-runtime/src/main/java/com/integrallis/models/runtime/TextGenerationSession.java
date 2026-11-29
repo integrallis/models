@@ -28,9 +28,12 @@ import com.integrallis.models.api.SharedInferencePrefix;
 import com.integrallis.models.api.SharedPrefixInferenceBackend;
 import com.integrallis.models.api.TokenStream;
 import com.integrallis.models.api.Tokenizer;
+import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * One explicit high-level generation lineage over a loaded model.
@@ -54,6 +57,7 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
   private final ContinuousBatchingScheduler continuousBatching;
   private final ContinuousBatchingScheduler.SessionState continuousBatchingState;
   private final int[] preparedPrefixTokens;
+  private final SharedPromptPrefix origin;
   private final Runnable closeListener;
   private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -81,6 +85,25 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
       Runnable closeListener,
       ContinuousBatchingScheduler continuousBatching,
       int[] preparedPromptTokens) {
+    this(
+        backend,
+        session,
+        executionLock,
+        closeListener,
+        continuousBatching,
+        preparedPromptTokens,
+        null);
+  }
+
+  TextGenerationSession(
+      BatchInferenceBackend backend,
+      InferenceSession session,
+      Object executionLock,
+      Runnable closeListener,
+      ContinuousBatchingScheduler continuousBatching,
+      int[] preparedPromptTokens,
+      SharedPromptPrefix origin) {
+    this.origin = origin;
     this.executionLock = Objects.requireNonNull(executionLock, "executionLock");
     this.backend = new SessionBackend(backend, session);
     this.generationLoop =
@@ -122,6 +145,148 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
       requireOpen();
       return backend.allocatedStateBytes();
     }
+  }
+
+  /**
+   * Tokenizes a prompt with this session's tokenizer and observes, read-only, how much of it the
+   * session could restore from the prompt state it retains now.
+   *
+   * <p>Preparation never advances, rewinds, resets or allocates backend state and never generates a
+   * token; it waits only for this session's own in-progress operation. Pass the result to {@link
+   * #generate(PreparedPrompt, SamplingOptions)} to execute it without tokenizing again. Execution
+   * recomputes reuse from the state it then holds, so a prediction that went stale in between costs
+   * recomputation and never changes the output.
+   *
+   * @param prompt the complete prompt, already rendered through this model's chat template
+   * @return the tokenized prompt and its reuse observation
+   */
+  public PreparedPrompt preparePrompt(ModelPrompt prompt) {
+    Objects.requireNonNull(prompt, "prompt");
+    if (prompt.isEmpty()) {
+      throw new IllegalArgumentException("prompt must not be empty");
+    }
+    requireOutsideSchedulerCallback();
+    synchronized (operationLock) {
+      requireOpen();
+      long started = System.nanoTime();
+      int[] tokens = backend.tokenizer().encode(prompt);
+      Duration tokenization = Duration.ofNanos(Math.max(0, System.nanoTime() - started));
+      if (tokens.length == 0) {
+        throw new IllegalArgumentException("prompt produced no tokens");
+      }
+      PromptReuseObservation observation =
+          continuousBatching == null
+              ? generationLoop.observePromptReuse(tokens, tokenization)
+              : continuousBatchingState.observePromptReuse(tokens, tokenization);
+      Duration elapsed = Duration.ofNanos(Math.max(0, System.nanoTime() - started));
+      return new PreparedPrompt(
+          this, prompt, tokens, observation.withAdditionalCost(elapsed.minus(tokenization)));
+    }
+  }
+
+  /**
+   * Generates from a prompt this session prepared, reusing its token IDs.
+   *
+   * <p>Phase timings keep counting the preparation's tokenization, so time-to-first-token and total
+   * time remain comparable with a call that tokenizes inline. Queue delay is the wait for this
+   * session's execution owner after the call began.
+   *
+   * @throws IllegalArgumentException when another session prepared the prompt
+   */
+  public String generate(PreparedPrompt prepared, SamplingOptions options) {
+    Objects.requireNonNull(options, "options");
+    requireOutsideSchedulerCallback();
+    synchronized (operationLock) {
+      requireOpen();
+      requirePreparedHere(prepared);
+      // Same failure contract as generate(ModelPrompt, SamplingOptions) on each session kind.
+      if (continuousBatching == null) {
+        return generateSequentially(prepared, options, TokenConstraint.unrestricted());
+      }
+      return collect(
+          stream -> generatePrepared(prepared, options, stream, TokenConstraint.unrestricted()));
+    }
+  }
+
+  /**
+   * Generates from a prompt this session prepared while enforcing a token-level constraint.
+   *
+   * <p>A failure reaches the caller unchanged on every session kind, exactly as {@link
+   * ConstrainedTextGenerationModel#generate(ModelPrompt, SamplingOptions, TokenConstraint)} reports
+   * it.
+   */
+  public String generate(
+      PreparedPrompt prepared, SamplingOptions options, TokenConstraint constraint) {
+    Objects.requireNonNull(options, "options");
+    Objects.requireNonNull(constraint, "constraint");
+    requireOutsideSchedulerCallback();
+    synchronized (operationLock) {
+      requireOpen();
+      requirePreparedHere(prepared);
+      return collect(stream -> generatePrepared(prepared, options, stream, constraint));
+    }
+  }
+
+  /** Streams generation from a prompt this session prepared. */
+  public void generate(
+      PreparedPrompt prepared,
+      SamplingOptions options,
+      TokenStream stream,
+      TokenConstraint constraint) {
+    Objects.requireNonNull(options, "options");
+    Objects.requireNonNull(stream, "stream");
+    Objects.requireNonNull(constraint, "constraint");
+    requireOutsideSchedulerCallback();
+    synchronized (operationLock) {
+      requireOpen();
+      requirePreparedHere(prepared);
+      generatePrepared(prepared, options, stream, constraint);
+    }
+  }
+
+  /** Returns the version of the prompt lineage the execution path currently retains. */
+  long promptLineageEpoch() {
+    return continuousBatching == null
+        ? generationLoop.promptLineageEpoch()
+        : continuousBatchingState.promptLineageEpoch();
+  }
+
+  /**
+   * Returns the physical state bytes a group of sessions holds, counting each shared immutable
+   * prefix once.
+   *
+   * <p>Each session's {@link #allocatedInferenceStateBytes()} includes the storage of the shared
+   * prefix it forked from. Summing those values counts that storage once per fork; this method
+   * subtracts the duplicate for every additional open fork of the same physical prefix. The result
+   * is empty when any session's backend cannot measure its state, rather than a partial sum.
+   *
+   * @param sessions the open sessions to account for; duplicates are counted once
+   * @return the deduplicated physical bytes, when every session is measurable
+   */
+  public static OptionalLong residentStateBytes(
+      java.util.Collection<TextGenerationSession> sessions) {
+    Objects.requireNonNull(sessions, "sessions");
+    java.util.Set<TextGenerationSession> distinct =
+        java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    distinct.addAll(sessions);
+    java.util.Map<Object, Long> forksPerPrefix = new java.util.IdentityHashMap<>();
+    java.util.Map<Object, Long> sharedBytesPerPrefix = new java.util.IdentityHashMap<>();
+    long total = 0;
+    for (TextGenerationSession session : distinct) {
+      OptionalLong allocated = session.allocatedInferenceStateBytes();
+      if (allocated.isEmpty()) {
+        return OptionalLong.empty();
+      }
+      total = Math.addExact(total, allocated.getAsLong());
+      if (session.origin != null) {
+        forksPerPrefix.merge(session.origin.backendPrefix, 1L, Long::sum);
+        sharedBytesPerPrefix.put(session.origin.backendPrefix, session.origin.sharedBytes());
+      }
+    }
+    for (var entry : forksPerPrefix.entrySet()) {
+      total -= sharedBytesPerPrefix.get(entry.getKey()) * (entry.getValue() - 1);
+    }
+    return OptionalLong.of(total);
   }
 
   /**
@@ -388,20 +553,107 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
   }
 
   private String generateSequentially(ModelPrompt prompt, SamplingOptions options) {
-    synchronized (executionLock) {
-      return generationLoop.generate(prompt, options);
-    }
+    Objects.requireNonNull(options, "options");
+    return generateSequentially(preparePrompt(prompt), options, TokenConstraint.unrestricted());
+  }
+
+  private String generateSequentially(
+      PreparedPrompt prepared, SamplingOptions options, TokenConstraint constraint) {
+    StringBuilder result = new StringBuilder();
+    generatePrepared(
+        prepared,
+        options,
+        new TokenStream() {
+          @Override
+          public void onToken(String token) {
+            result.append(token);
+          }
+
+          @Override
+          public void onComplete() {}
+
+          @Override
+          public void onError(Throwable failure) {
+            throw new RuntimeException("Generation error", failure);
+          }
+        },
+        constraint);
+    return result.toString();
   }
 
   private void generateScheduledOrSequential(
       ModelPrompt prompt, SamplingOptions options, TokenStream stream, TokenConstraint constraint) {
+    generatePrepared(preparePrompt(prompt), options, stream, constraint);
+  }
+
+  /** The single execution path every generation entry point reaches. */
+  private void generatePrepared(
+      PreparedPrompt prepared,
+      SamplingOptions options,
+      TokenStream stream,
+      TokenConstraint constraint) {
     if (continuousBatching == null) {
+      long submitted = System.nanoTime();
       synchronized (executionLock) {
-        generationLoop.generate(prompt, options, stream, constraint);
+        long acquired = System.nanoTime();
+        long tokenizationNanos = prepared.tokenization().toNanos();
+        generationLoop.generateTokens(
+            prepared.tokens(),
+            acquired - tokenizationNanos,
+            tokenizationNanos,
+            Optional.of(Duration.ofNanos(Math.max(0, acquired - submitted))),
+            options,
+            stream,
+            constraint);
       }
       return;
     }
-    continuousBatching.generate(continuousBatchingState, prompt, options, stream, constraint);
+    continuousBatching.generate(
+        continuousBatchingState,
+        prepared.tokens(),
+        prepared.tokenization(),
+        options,
+        stream,
+        constraint);
+  }
+
+  private void requirePreparedHere(PreparedPrompt prepared) {
+    Objects.requireNonNull(prepared, "prepared");
+    if (!prepared.preparedBy(this)) {
+      throw new IllegalArgumentException(
+          "prepared prompt belongs to a different generation session");
+    }
+  }
+
+  private static String collect(java.util.function.Consumer<TokenStream> generation) {
+    StringBuilder output = new StringBuilder();
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    generation.accept(
+        new TokenStream() {
+          @Override
+          public void onToken(String token) {
+            output.append(token);
+          }
+
+          @Override
+          public void onComplete() {}
+
+          @Override
+          public void onError(Throwable throwable) {
+            failure.compareAndSet(null, throwable);
+          }
+        });
+    Throwable generationFailure = failure.get();
+    if (generationFailure instanceof RuntimeException runtimeFailure) {
+      throw runtimeFailure;
+    }
+    if (generationFailure instanceof Error error) {
+      throw error;
+    }
+    if (generationFailure != null) {
+      throw new IllegalStateException("constrained generation failed", generationFailure);
+    }
+    return output.toString();
   }
 
   private void requireOutsideSchedulerCallback() {

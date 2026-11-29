@@ -42,6 +42,57 @@ All notable changes to models are documented here.
   ModelJars route supplies the native projection kernel. A published comparison can now say which
   route it measured. `NativeKernelRouteDiagnosticsTest` covers both cases.
 
+- **Virtual-chat routing can observe the current prompt's reusable prefix (#394, #395, #396).**
+  `TextGenerationSession.preparePrompt` tokenizes a prompt with the session's own tokenizer and
+  compares it with the token lineage the execution path retains, without prefilling, rewinding,
+  resetting, allocating or generating. `generate(PreparedPrompt, ...)` executes it without
+  tokenizing again, and execution still recomputes reuse from the state it holds, so a stale
+  prediction costs recomputation, never a different answer. Every session generation now takes this
+  one path. `VirtualChatModel.Turn.observeReuse` gives a selector that observation per member,
+  rendered through the member's own projection and template; the selected member executes the
+  prompt its observation prepared. Each `Response` carries `RouteTelemetry`: predicted versus
+  realized reused/computed tokens, a miss reason (`MATCHED`, `STALE`, `DIVERGED`, `IN_FLIGHT`,
+  `NOT_OBSERVED`), observation, rendering and selector time. `MemberState` keeps served and
+  inactive-warming prefill work apart, and `GenerationMetrics.queueDelay` is reported where it is
+  measured and empty, never zero, where it is not. `TextGenerationSession.residentStateBytes`
+  counts a shared-prefix fork's storage once. In the router, `RoutingContinuity.prefixObserver`
+  observes only candidates that passed eligibility and continuity locks, and
+  `AdaptiveRoutingOptions.prefillTimeWeight` enables an experimental ranking by estimated time
+  (pending work plus uncached tokens times each destination's measured prefill rate), charging
+  work through a releasable `WorkReservation`; absent or stale measurements are unknown and keep
+  the existing terms. Only `ModelRouter.routeAndReserve` charges work, and only the paths that
+  release it in `finally` use it: `ModelFleet.execute` (moving the charge to a fallback) and
+  `VirtualChatRouter` (released on success, failure, an unknown member, the next selection and
+  close). Plain `route`, `ModelFleet.route`/`decide` and the streaming adapters charge nothing, so
+  nothing can leak; streamed work is therefore not counted as pending. **Both are opt-in**:
+  `VirtualChatRouter` still defaults to previous prompt lengths, and the time weight defaults to
+  zero, until real multi-turn qualification (#398) compares them. Tests:
+  `PromptReuseObservationTest` (sequential and continuous batching, reset, early edit, concurrent
+  invalidation, cancellation, close, shared-prefix forks), `VirtualChatReuseObservationTest`,
+  `PrefillCostRoutingTest`, `ReservationLifecycleTest`. Selection tests use synthetic inputs; no
+  latency benefit is claimed.
+
+  Compatibility, on the default path as well:
+  - On sequential sessions, prompt tokenization now runs under the session's own lock but outside
+    the pipeline's shared execution lock, as continuous batching already did. This assumes
+    `Tokenizer.encode` is thread-safe. Checked by reading the fields of `GgufTokenizer` (with
+    `UnigramTokenizer` and `BpePreTokenizer`) and `CactTokenizer`: all are final and populated at
+    construction, and `RustFfmBackend` delegates to a pure-Java tokenizer. This is a code reading,
+    not a concurrent stress test. A third-party `Tokenizer` with mutable encode state would need
+    its own synchronization.
+  - New record components change `equals`, `hashCode` and `toString` and break record
+    deconstruction patterns written against the old shapes: `GenerationMetrics.queueDelay`,
+    `VirtualChatModel.Turn.reuseProbe`, `MemberState.servedWork`/`inactivePrefillWork`,
+    `Response.telemetry`, `RoutingDecision.destinationCosts`/`reservation` and
+    `RoutingContinuity.prefixObserver`. Every previous canonical constructor is kept.
+  - In `VirtualChatModel`, the member's `ConstraintFactory.create` now runs after the prompt is
+    rendered and tokenized instead of before. An unknown member returned by a selector now reaches
+    `Selector.recordFailure`; `VirtualChatRouter` then only releases its reservation and records
+    no model failure.
+  - Exceptions keep the previous contract: constrained generation rethrows the original
+    `RuntimeException`/`Error` on both session kinds, and unconstrained sequential generation still
+    wraps it in `RuntimeException("Generation error")`.
+
 ### Changed
 
 - **Session image rows are prefilled in batches (#492).** `prefillEmbeddings(Session, ...)`, the

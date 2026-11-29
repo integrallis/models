@@ -35,6 +35,9 @@ import java.util.Optional;
  * @param usage prompt and completion token counts
  * @param promptCache prompt-prefix cache measurements
  * @param stopReason why a successful generation ended; empty when unavailable or failed
+ * @param queueDelay time the request waited for the execution owner (the session's execution lock
+ *     or the continuous-batching scheduler) before prompt preparation began; empty when that wait
+ *     was not measured, which is never reported as zero
  */
 public record GenerationMetrics(
     boolean available,
@@ -47,7 +50,8 @@ public record GenerationMetrics(
     Duration total,
     GenerationUsage usage,
     PromptCacheMetrics promptCache,
-    Optional<StopReason> stopReason) {
+    Optional<StopReason> stopReason,
+    Optional<Duration> queueDelay) {
 
   public GenerationMetrics {
     tokenization = requireDuration(tokenization, "tokenization");
@@ -60,12 +64,56 @@ public record GenerationMetrics(
     usage = Objects.requireNonNull(usage, "usage");
     promptCache = Objects.requireNonNull(promptCache, "promptCache");
     stopReason = Objects.requireNonNull(stopReason, "stopReason");
+    queueDelay = Objects.requireNonNull(queueDelay, "queueDelay");
+    queueDelay.ifPresent(value -> requireDuration(value, "queueDelay"));
     if (stopReason.isPresent() && !successful) {
       throw new IllegalArgumentException("only a successful generation has a stop reason");
     }
     if (!available && successful) {
       throw new IllegalArgumentException("unavailable metrics cannot report success");
     }
+  }
+
+  /**
+   * Creates metrics without a queue-delay measurement, preserving the previous canonical signature.
+   *
+   * @param available whether a request has completed and been measured
+   * @param successful whether that request completed without failure
+   * @param tokenization prompt tokenization time
+   * @param promptPreparation prompt-cache preparation time
+   * @param prefill prompt prefill time
+   * @param timeToFirstToken time to the first generated token, when one was
+   * @param decode decode time
+   * @param total request wall time
+   * @param usage prompt and completion token counts
+   * @param promptCache prompt-prefix cache measurements
+   * @param stopReason why a successful generation ended; empty when unavailable or failed
+   */
+  public GenerationMetrics(
+      boolean available,
+      boolean successful,
+      Duration tokenization,
+      Duration promptPreparation,
+      Duration prefill,
+      Optional<Duration> timeToFirstToken,
+      Duration decode,
+      Duration total,
+      GenerationUsage usage,
+      PromptCacheMetrics promptCache,
+      Optional<StopReason> stopReason) {
+    this(
+        available,
+        successful,
+        tokenization,
+        promptPreparation,
+        prefill,
+        timeToFirstToken,
+        decode,
+        total,
+        usage,
+        promptCache,
+        stopReason,
+        Optional.empty());
   }
 
   /**

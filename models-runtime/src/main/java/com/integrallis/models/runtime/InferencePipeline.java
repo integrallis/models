@@ -517,7 +517,8 @@ public final class InferencePipeline
                 backend,
                 () -> generationSessions.removeIf(TextGenerationSession::isClosed),
                 continuousBatching,
-                prefix.promptTokens);
+                prefix.promptTokens,
+                prefix);
         generationSessions.add(session);
         return session;
       } catch (RuntimeException | Error failure) {

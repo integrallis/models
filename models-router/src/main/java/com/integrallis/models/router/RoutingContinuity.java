@@ -18,12 +18,22 @@ package com.integrallis.models.router;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Request-time facts that determine whether conversation state can safely move between models. */
+/**
+ * Request-time facts that determine whether conversation state can safely move between models.
+ *
+ * @param cachedPrefixTokens per-model cache hints supplied by the caller. They are not verified
+ *     against the current prompt; supply {@code prefixObserver} for verified counts
+ * @param prefixObserver read-only observation of each eligible candidate's reusable prefix for the
+ *     current request. When it is not {@link PrefixReuseObserver#none()}, the router replaces the
+ *     cache hints with verified observations for eligible candidates and gives unobserved
+ *     candidates no cache credit
+ */
 public record RoutingContinuity(
     boolean activeToolLoop,
     boolean contextPortable,
     Map<String, Integer> cachedPrefixTokens,
-    String ownerModelId) {
+    String ownerModelId,
+    PrefixReuseObserver prefixObserver) {
   private static final RoutingContinuity NONE = new RoutingContinuity(false, true, Map.of());
 
   /** Retains the original constructor; session affinity supplies ownership when available. */
@@ -32,11 +42,31 @@ public record RoutingContinuity(
     this(activeToolLoop, contextPortable, cachedPrefixTokens, null);
   }
 
+  /** Retains the four-argument constructor; no prefix observer is configured. */
+  public RoutingContinuity(
+      boolean activeToolLoop,
+      boolean contextPortable,
+      Map<String, Integer> cachedPrefixTokens,
+      String ownerModelId) {
+    this(
+        activeToolLoop,
+        contextPortable,
+        cachedPrefixTokens,
+        ownerModelId,
+        PrefixReuseObserver.none());
+  }
+
+  /** Returns whether a prefix observer supplies verified evidence for this request. */
+  public boolean observesPrefixReuse() {
+    return prefixObserver != PrefixReuseObserver.none();
+  }
+
   /** Validates and defensively copies the evidence. */
   public RoutingContinuity {
     if (ownerModelId != null && ownerModelId.isBlank())
       throw new IllegalArgumentException("ownerModelId must not be blank");
     cachedPrefixTokens = Map.copyOf(cachedPrefixTokens);
+    prefixObserver = prefixObserver == null ? PrefixReuseObserver.none() : prefixObserver;
     cachedPrefixTokens.forEach(
         (model, tokens) -> {
           if (model == null || model.isBlank()) {
@@ -63,8 +93,15 @@ public record RoutingContinuity(
     private boolean activeToolLoop;
     private boolean contextPortable = true;
     private final Map<String, Integer> cachedPrefixTokens = new LinkedHashMap<>();
+    private PrefixReuseObserver prefixObserver = PrefixReuseObserver.none();
 
     private Builder() {}
+
+    /** Supplies verified, on-demand reuse observations for eligible candidates. */
+    public Builder prefixObserver(PrefixReuseObserver value) {
+      this.prefixObserver = java.util.Objects.requireNonNull(value, "prefixObserver");
+      return this;
+    }
 
     /** Binds non-portable state to its producing model, even without a remembered session. */
     public Builder ownerModelId(String value) {
@@ -92,7 +129,7 @@ public record RoutingContinuity(
 
     public RoutingContinuity build() {
       return new RoutingContinuity(
-          activeToolLoop, contextPortable, cachedPrefixTokens, ownerModelId);
+          activeToolLoop, contextPortable, cachedPrefixTokens, ownerModelId, prefixObserver);
     }
   }
 }

@@ -17,6 +17,7 @@ package com.integrallis.models.langchain4j;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.integrallis.models.router.AdaptiveRoutingOptions;
 import com.integrallis.models.router.ModelCandidate;
 import com.integrallis.models.router.ModelFleet;
 import com.integrallis.models.router.RoutingPolicy;
@@ -119,6 +120,30 @@ class RoutedStreamingChatModelTest {
     assertThat(answer.failed.get()).isSameAs(interrupted);
     assertThat(answer.completed.get()).isNull();
     assertThat(hostedCalls).hasValue(0);
+  }
+
+  @Test
+  void streamingRequestsLeaveNoWorkChargedToAnyDestination() {
+    StreamingChatModel local = model((request, handler) -> complete(handler, "local"));
+    StreamingChatModel failing =
+        model((request, handler) -> handler.onError(new RuntimeException("down")));
+    ModelFleet<StreamingChatModel> fleet =
+        ModelFleet.<StreamingChatModel>builder()
+            .model(candidate("first", true, 0.9, 0), failing)
+            .model(candidate("second", true, 0.8, 0), local)
+            .policy(RoutingPolicy.BEST_QUALITY)
+            .adaptiveOptions(AdaptiveRoutingOptions.builder().prefillTimeWeight(1.0).build())
+            .build();
+    RoutedStreamingChatModel routed = new RoutedStreamingChatModel(fleet);
+
+    for (int request = 0; request < 3; request++) {
+      RecordingHandler answer = new RecordingHandler();
+      routed.doChat(ChatRequest.builder().messages(UserMessage.from("question")).build(), answer);
+      assertThat(answer.completed.get().aiMessage().text()).isEqualTo("local");
+    }
+
+    assertThat(fleet.router().pendingReservations("first")).isZero();
+    assertThat(fleet.router().pendingReservations("second")).isZero();
   }
 
   private static void complete(StreamingChatResponseHandler handler, String text) {

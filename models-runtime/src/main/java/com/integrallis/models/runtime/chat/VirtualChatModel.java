@@ -15,13 +15,17 @@
  */
 package com.integrallis.models.runtime.chat;
 
+import com.integrallis.models.api.ModelPrompt;
 import com.integrallis.models.api.SamplingOptions;
 import com.integrallis.models.api.ToolCall;
 import com.integrallis.models.api.ToolSpec;
 import com.integrallis.models.runtime.GenerationMetrics;
+import com.integrallis.models.runtime.PreparedPrompt;
 import com.integrallis.models.runtime.PromptCacheMetrics;
+import com.integrallis.models.runtime.PromptReuseObservation;
 import com.integrallis.models.runtime.TextGenerationSession;
 import com.integrallis.models.runtime.TokenConstraint;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -30,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -199,7 +204,37 @@ public final class VirtualChatModel {
     }
   }
 
-  /** Immutable routing input, including model-specific cache affinity. */
+  /**
+   * Observes, read-only, how much of the current turn's prompt one member could reuse.
+   *
+   * <p>A virtual session supplies a probe to each {@link Turn}. Observing a member renders the turn
+   * through that member's projection and template, tokenizes it with that member's tokenizer, and
+   * compares the tokens with the prompt lineage the member's session retains. It never prefills,
+   * rewinds or generates. Results are memoized for the turn, and the selected member executes the
+   * prompt its observation prepared instead of rendering and tokenizing it again.
+   */
+  @FunctionalInterface
+  public interface ReuseProbe {
+    /**
+     * Returns the observation for one member.
+     *
+     * @throws IllegalArgumentException for a member this virtual model does not declare
+     * @throws IllegalStateException after the selector has returned its selection
+     */
+    PromptReuseObservation observe(String memberId);
+
+    /** Returns a probe for turns that offer no observation, such as hand-built routing inputs. */
+    static ReuseProbe unavailable() {
+      return memberId -> PromptReuseObservation.unavailable();
+    }
+  }
+
+  /**
+   * Immutable routing input, including model-specific cache evidence.
+   *
+   * @param reuseProbe read-only observation of each member's reusable prefix for this exact turn,
+   *     valid only while the selector chooses; call it only for members the selector would accept
+   */
   public record Turn(
       String sessionId,
       String taskType,
@@ -207,7 +242,8 @@ public final class VirtualChatModel {
       List<ChatMessage> history,
       List<ToolSpec> tools,
       String previousMemberId,
-      Map<String, MemberState> members) {
+      Map<String, MemberState> members,
+      ReuseProbe reuseProbe) {
     public Turn {
       sessionId = requireText(sessionId, "sessionId");
       taskType = taskType == null ? "" : taskType;
@@ -218,10 +254,201 @@ public final class VirtualChatModel {
       members =
           Collections.unmodifiableMap(
               new LinkedHashMap<>(Objects.requireNonNull(members, "members")));
+      reuseProbe = Objects.requireNonNull(reuseProbe, "reuseProbe");
+    }
+
+    /** Creates a turn without reuse observations, preserving the original signature. */
+    public Turn(
+        String sessionId,
+        String taskType,
+        ChatMessage input,
+        List<ChatMessage> history,
+        List<ToolSpec> tools,
+        String previousMemberId,
+        Map<String, MemberState> members) {
+      this(
+          sessionId,
+          taskType,
+          input,
+          history,
+          tools,
+          previousMemberId,
+          members,
+          ReuseProbe.unavailable());
+    }
+
+    /** Observes one member's reusable prefix for this turn; see {@link ReuseProbe}. */
+    public PromptReuseObservation observeReuse(String memberId) {
+      return Objects.requireNonNull(reuseProbe.observe(memberId), "reuse observation");
     }
   }
 
-  /** The latest cache evidence for one physical member. */
+  /**
+   * Cumulative prefill work one member performed, kept separately for routed and warming work.
+   *
+   * @param requests prompt preparations that reached the member's execution path
+   * @param reusedTokens prompt tokens restored from retained state
+   * @param computedTokens prompt tokens evaluated
+   * @param prefill measured prefill time
+   * @param failures attempts that failed after reaching the execution path
+   */
+  public record PrefillWork(
+      long requests, long reusedTokens, long computedTokens, Duration prefill, long failures) {
+    public PrefillWork {
+      if (requests < 0 || reusedTokens < 0 || computedTokens < 0 || failures < 0) {
+        throw new IllegalArgumentException("prefill work counters must not be negative");
+      }
+      prefill = Objects.requireNonNull(prefill, "prefill");
+      if (prefill.isNegative()) {
+        throw new IllegalArgumentException("prefill must not be negative");
+      }
+    }
+
+    /** Returns empty counters. */
+    public static PrefillWork none() {
+      return new PrefillWork(0, 0, 0, Duration.ZERO, 0);
+    }
+
+    PrefillWork plus(PromptCacheMetrics cache, Duration elapsed, boolean failed) {
+      return new PrefillWork(
+          requests + 1,
+          reusedTokens + cache.cacheReadInputTokens(),
+          computedTokens + (cache.inputTokens() - cache.cacheReadInputTokens()),
+          prefill.plus(elapsed),
+          failures + (failed ? 1 : 0));
+    }
+
+    PrefillWork plusFailure() {
+      return new PrefillWork(requests, reusedTokens, computedTokens, prefill, failures + 1);
+    }
+  }
+
+  /** How the reuse predicted before selection compared with the reuse execution performed. */
+  public enum ReuseOutcome {
+    /** Execution restored exactly the predicted number of tokens. */
+    MATCHED,
+    /** The session's lineage was unchanged, yet execution restored a different number of tokens. */
+    DIVERGED,
+    /** The session's lineage changed between observation and execution; the prediction expired. */
+    STALE,
+    /** The selected member had background work in flight when it was observed. */
+    IN_FLIGHT,
+    /** The selector did not observe the selected member before choosing it. */
+    NOT_OBSERVED,
+    /** The prompt did not retain the member's immutable prepared prefix. */
+    INCOMPATIBLE,
+    /** Execution produced no measurement to compare. */
+    UNMEASURED
+  }
+
+  /**
+   * Prediction, realized reuse and routing cost for one generated turn.
+   *
+   * <p>Counts are present only when measured; an unmeasured value is empty rather than zero. No
+   * prompt content is retained.
+   *
+   * @param predicted the selected member's observation taken before selection, or {@link
+   *     PromptReuseObservation.Status#UNAVAILABLE} when the selector did not observe it
+   * @param outcome how the prediction compared with execution
+   * @param reusedTokens prompt tokens execution restored
+   * @param computedTokens prompt tokens execution evaluated
+   * @param observedMembers members observed while selecting, including unselected ones
+   * @param observation time spent rendering, tokenizing and observing every observed member
+   * @param routing selector wall time, which includes {@code observation}
+   * @param rendering time spent rendering the prompt that executed
+   */
+  public record RouteTelemetry(
+      PromptReuseObservation predicted,
+      ReuseOutcome outcome,
+      OptionalInt reusedTokens,
+      OptionalInt computedTokens,
+      int observedMembers,
+      Duration observation,
+      Duration routing,
+      Duration rendering) {
+    public RouteTelemetry {
+      Objects.requireNonNull(predicted, "predicted");
+      Objects.requireNonNull(outcome, "outcome");
+      Objects.requireNonNull(reusedTokens, "reusedTokens");
+      Objects.requireNonNull(computedTokens, "computedTokens");
+      if (observedMembers < 0) {
+        throw new IllegalArgumentException("observedMembers must not be negative");
+      }
+      observation = requireDuration(observation, "observation");
+      routing = requireDuration(routing, "routing");
+      rendering = requireDuration(rendering, "rendering");
+    }
+
+    /** Returns telemetry for a response built outside a virtual session. */
+    public static RouteTelemetry unavailable() {
+      return new RouteTelemetry(
+          PromptReuseObservation.unavailable(),
+          ReuseOutcome.UNMEASURED,
+          OptionalInt.empty(),
+          OptionalInt.empty(),
+          0,
+          Duration.ZERO,
+          Duration.ZERO,
+          Duration.ZERO);
+    }
+
+    static RouteTelemetry measured(
+        PromptReuseObservation predicted,
+        boolean lineageChanged,
+        GenerationMetrics metrics,
+        int observedMembers,
+        Duration observation,
+        Duration routing,
+        Duration rendering) {
+      OptionalInt reused = OptionalInt.empty();
+      OptionalInt computed = OptionalInt.empty();
+      if (metrics.available()) {
+        PromptCacheMetrics cache = metrics.promptCache();
+        reused = OptionalInt.of(cache.cacheReadInputTokens());
+        computed = OptionalInt.of(cache.inputTokens() - cache.cacheReadInputTokens());
+      }
+      return new RouteTelemetry(
+          predicted,
+          outcome(predicted, lineageChanged, reused),
+          reused,
+          computed,
+          observedMembers,
+          observation,
+          routing,
+          rendering);
+    }
+
+    private static ReuseOutcome outcome(
+        PromptReuseObservation predicted, boolean lineageChanged, OptionalInt reused) {
+      return switch (predicted.status()) {
+        case UNAVAILABLE -> ReuseOutcome.NOT_OBSERVED;
+        case IN_FLIGHT -> ReuseOutcome.IN_FLIGHT;
+        case INCOMPATIBLE -> ReuseOutcome.INCOMPATIBLE;
+        case VERIFIED, UNSUPPORTED -> {
+          if (reused.isEmpty()) {
+            yield ReuseOutcome.UNMEASURED;
+          }
+          if (lineageChanged) {
+            yield ReuseOutcome.STALE;
+          }
+          yield reused.getAsInt() == predicted.reusableTokens().getAsInt()
+              ? ReuseOutcome.MATCHED
+              : ReuseOutcome.DIVERGED;
+        }
+      };
+    }
+  }
+
+  /**
+   * The latest cache evidence for one physical member.
+   *
+   * @param cachedPromptTokens token count of the member's latest executed or prefilled prompt. It
+   *     says nothing about how much of the next prompt matches: an early edit, a tool or template
+   *     change, or a different projection can leave none of it reusable. Use {@link
+   *     Turn#observeReuse(String)} for a verified count against the current prompt.
+   * @param servedWork prefill work performed while serving turns routed to this member
+   * @param inactivePrefillWork prefill work performed warming this member while another served
+   */
   public record MemberState(
       String id,
       Set<String> capabilities,
@@ -229,7 +456,9 @@ public final class VirtualChatModel {
       boolean prefilled,
       int cachedPromptTokens,
       PromptCacheMetrics lastPromptCache,
-      String prefillFailure) {
+      String prefillFailure,
+      PrefillWork servedWork,
+      PrefillWork inactivePrefillWork) {
     public MemberState {
       id = requireText(id, "id");
       capabilities = Set.copyOf(Objects.requireNonNull(capabilities, "capabilities"));
@@ -238,6 +467,29 @@ public final class VirtualChatModel {
       }
       lastPromptCache = Objects.requireNonNull(lastPromptCache, "lastPromptCache");
       prefillFailure = prefillFailure == null ? "" : prefillFailure;
+      servedWork = Objects.requireNonNull(servedWork, "servedWork");
+      inactivePrefillWork = Objects.requireNonNull(inactivePrefillWork, "inactivePrefillWork");
+    }
+
+    /** Creates a state without work counters, preserving the original signature. */
+    public MemberState(
+        String id,
+        Set<String> capabilities,
+        boolean invoked,
+        boolean prefilled,
+        int cachedPromptTokens,
+        PromptCacheMetrics lastPromptCache,
+        String prefillFailure) {
+      this(
+          id,
+          capabilities,
+          invoked,
+          prefilled,
+          cachedPromptTokens,
+          lastPromptCache,
+          prefillFailure,
+          PrefillWork.none(),
+          PrefillWork.none());
     }
   }
 
@@ -258,7 +510,8 @@ public final class VirtualChatModel {
       String output,
       String content,
       List<ToolCall> toolCalls,
-      GenerationMetrics metrics) {
+      GenerationMetrics metrics,
+      RouteTelemetry telemetry) {
     public Response {
       memberId = requireText(memberId, "memberId");
       routeReason = requireText(routeReason, "routeReason");
@@ -268,6 +521,29 @@ public final class VirtualChatModel {
       content = Objects.requireNonNull(content, "content");
       toolCalls = List.copyOf(Objects.requireNonNull(toolCalls, "toolCalls"));
       metrics = Objects.requireNonNull(metrics, "metrics");
+      telemetry = Objects.requireNonNull(telemetry, "telemetry");
+    }
+
+    /** Creates a response without route telemetry, preserving the previous canonical signature. */
+    public Response(
+        String memberId,
+        String routeReason,
+        String taskType,
+        Boundary boundary,
+        String output,
+        String content,
+        List<ToolCall> toolCalls,
+        GenerationMetrics metrics) {
+      this(
+          memberId,
+          routeReason,
+          taskType,
+          boundary,
+          output,
+          content,
+          toolCalls,
+          metrics,
+          RouteTelemetry.unavailable());
     }
 
     public Response(
@@ -324,6 +600,7 @@ public final class VirtualChatModel {
       List<ToolSpec> declaredTools = tools == null ? List.of() : List.copyOf(tools);
       Objects.requireNonNull(options, "options");
       history.add(input);
+      TurnProbe probe = new TurnProbe(declaredTools);
       Turn turn =
           new Turn(
               sessionId,
@@ -332,31 +609,58 @@ public final class VirtualChatModel {
               List.copyOf(history),
               declaredTools,
               previousMemberId,
-              memberStates());
-      Selection selection = Objects.requireNonNull(selector.select(turn), "selection");
-      ActiveMember selected = members.get(selection.memberId());
-      if (selected == null) {
-        throw new IllegalArgumentException("selector chose unknown member " + selection.memberId());
+              memberStates(),
+              probe);
+      probe.turn = turn;
+      long routingStarted = System.nanoTime();
+      Selection selection;
+      try {
+        selection = Objects.requireNonNull(selector.select(turn), "selection");
+      } finally {
+        probe.close();
       }
+      Duration routing = since(routingStarted);
+      ActiveMember selected = members.get(selection.memberId());
 
       Response response;
       try {
+        // Inside the failure path, so a selector that charged work for this selection releases it.
+        if (selected == null) {
+          throw new IllegalArgumentException(
+              "selector chose unknown member " + selection.memberId());
+        }
         awaitPrefill(selection.memberId());
         scheduleInactivePrefills(selection.memberId(), turn, declaredTools);
 
-        List<ChatMessage> visibleHistory = project(selected.member, turn);
-        var prompt =
-            declaredTools.isEmpty()
-                ? selected.member.template().render(visibleHistory)
-                : selected.member.template().render(visibleHistory, declaredTools);
+        Observed observed = probe.observed(selection.memberId());
+        PromptReuseObservation predicted =
+            observed == null ? PromptReuseObservation.unavailable() : observed.observation();
+        PreparedPrompt prepared;
+        Duration rendering;
+        if (observed != null && observed.prepared() != null) {
+          prepared = observed.prepared();
+          rendering = observed.rendering();
+        } else {
+          long renderingStarted = System.nanoTime();
+          ModelPrompt prompt = render(selected.member, turn, declaredTools);
+          rendering = since(renderingStarted);
+          prepared = selected.session.preparePrompt(prompt);
+        }
+        boolean lineageChanged = predicted.known() && !prepared.isCurrent();
         Optional<TokenConstraint> constraint =
             Objects.requireNonNull(
                 selected.member.constraintFactory().create(selected.session, turn),
                 "token constraint");
-        String output =
-            constraint.isPresent()
-                ? selected.session.generate(prompt, options, constraint.orElseThrow())
-                : selected.session.generate(prompt, options);
+        GenerationMetrics before = selected.session.lastGenerationMetrics();
+        String output;
+        try {
+          output =
+              constraint.isPresent()
+                  ? selected.session.generate(prepared, options, constraint.orElseThrow())
+                  : selected.session.generate(prepared, options);
+        } finally {
+          selected.recordServed(before, selected.session);
+        }
         ToolCallScanner.Result scan =
             ToolCallScanner.scan(output, selected.member.template().toolSyntax(), declaredTools);
         if (scan.content().isBlank() && scan.toolCalls().isEmpty()) {
@@ -385,7 +689,15 @@ public final class VirtualChatModel {
                 output,
                 scan.content(),
                 scan.toolCalls(),
-                metrics);
+                metrics,
+                RouteTelemetry.measured(
+                    predicted,
+                    lineageChanged,
+                    metrics,
+                    probe.observedMembers(),
+                    probe.observationTime(),
+                    routing,
+                    rendering));
       } catch (RuntimeException | Error failure) {
         try {
           selector.recordFailure(turn, selection, failure);
@@ -427,7 +739,9 @@ public final class VirtualChatModel {
                     active.prefilled,
                     cache.inputTokens(),
                     cache,
-                    active.prefillFailure));
+                    active.prefillFailure,
+                    active.servedWork(),
+                    active.inactivePrefillWork()));
           });
       return Collections.unmodifiableMap(states);
     }
@@ -483,16 +797,14 @@ public final class VirtualChatModel {
                     .thenRunAsync(
                         () -> {
                           try {
-                            List<ChatMessage> visibleHistory = project(active.member, turn);
-                            var prompt =
-                                tools.isEmpty()
-                                    ? active.member.template().render(visibleHistory)
-                                    : active.member.template().render(visibleHistory, tools);
-                            var prefill = active.session.prefillPrompt(prompt);
+                            var prefill =
+                                active.session.prefillPrompt(render(active.member, turn, tools));
+                            active.recordInactivePrefill(prefill.promptCache(), prefill.prefill());
                             active.lastPromptCache = prefill.promptCache();
                             active.prefilled = true;
                             active.prefillFailure = "";
                           } catch (RuntimeException failure) {
+                            active.recordInactivePrefillFailure();
                             active.prefillFailure =
                                 failure.getClass().getSimpleName() + ": " + failure.getMessage();
                             active.prefilled = false;
@@ -502,6 +814,83 @@ public final class VirtualChatModel {
             pendingPrefills.put(id, next);
           });
     }
+
+    private static ModelPrompt render(Member member, Turn turn, List<ToolSpec> tools) {
+      List<ChatMessage> visibleHistory = project(member, turn);
+      return tools.isEmpty()
+          ? member.template().render(visibleHistory)
+          : member.template().render(visibleHistory, tools);
+    }
+
+    /** The probe one turn offers its selector, memoizing each member's prepared prompt. */
+    private final class TurnProbe implements ReuseProbe {
+      private final List<ToolSpec> tools;
+      private final Map<String, Observed> observed = new LinkedHashMap<>();
+      private Turn turn;
+      private boolean open = true;
+      private long observationNanos;
+
+      private TurnProbe(List<ToolSpec> tools) {
+        this.tools = tools;
+      }
+
+      @Override
+      public synchronized PromptReuseObservation observe(String memberId) {
+        if (!open) {
+          throw new IllegalStateException(
+              "reuse observations are available only while the selector chooses");
+        }
+        ActiveMember active = members.get(requireText(memberId, "memberId"));
+        if (active == null) {
+          throw new IllegalArgumentException("unknown virtual model member " + memberId);
+        }
+        Observed existing = observed.get(memberId);
+        if (existing == null) {
+          existing = observeMember(active);
+          observed.put(memberId, existing);
+        }
+        return existing.observation();
+      }
+
+      private Observed observeMember(ActiveMember active) {
+        CompletableFuture<Void> pending = pendingPrefills.get(active.member.id());
+        if (pending != null && !pending.isDone()) {
+          return new Observed(PromptReuseObservation.inFlight(), null, Duration.ZERO);
+        }
+        long started = System.nanoTime();
+        try {
+          ModelPrompt prompt = render(active.member, turn, tools);
+          Duration rendering = since(started);
+          PreparedPrompt prepared = active.session.preparePrompt(prompt);
+          return new Observed(
+              prepared.observation().withAdditionalCost(rendering), prepared, rendering);
+        } catch (RuntimeException failure) {
+          // Execution reproduces the failure if this member is chosen; a probe never decides it.
+          return new Observed(PromptReuseObservation.unavailable(), null, Duration.ZERO);
+        } finally {
+          observationNanos += Math.max(0, System.nanoTime() - started);
+        }
+      }
+
+      private synchronized void close() {
+        open = false;
+      }
+
+      private synchronized Observed observed(String memberId) {
+        return observed.get(memberId);
+      }
+
+      private synchronized int observedMembers() {
+        return observed.size();
+      }
+
+      private synchronized Duration observationTime() {
+        return Duration.ofNanos(observationNanos);
+      }
+    }
+
+    private record Observed(
+        PromptReuseObservation observation, PreparedPrompt prepared, Duration rendering) {}
 
     private static List<ChatMessage> project(Member member, Turn turn) {
       List<ChatMessage> visible =
@@ -636,10 +1025,44 @@ public final class VirtualChatModel {
     private volatile PromptCacheMetrics lastPromptCache = new PromptCacheMetrics(true, 0, 0, 0);
     private volatile boolean prefilled;
     private volatile String prefillFailure = "";
+    private PrefillWork servedWork = PrefillWork.none();
+    private PrefillWork inactivePrefillWork = PrefillWork.none();
 
     private ActiveMember(Member member, TextGenerationSession session) {
       this.member = member;
       this.session = session;
+    }
+
+    /** Charges a routed attempt's measured prefill, including a failed one, to served work. */
+    private void recordServed(GenerationMetrics before, TextGenerationSession source) {
+      GenerationMetrics after;
+      try {
+        after = source.lastGenerationMetrics();
+      } catch (IllegalStateException closed) {
+        return;
+      }
+      if (after == before || !after.available()) {
+        return;
+      }
+      synchronized (this) {
+        servedWork = servedWork.plus(after.promptCache(), after.prefill(), !after.successful());
+      }
+    }
+
+    private synchronized void recordInactivePrefill(PromptCacheMetrics cache, Duration prefill) {
+      inactivePrefillWork = inactivePrefillWork.plus(cache, prefill, false);
+    }
+
+    private synchronized void recordInactivePrefillFailure() {
+      inactivePrefillWork = inactivePrefillWork.plusFailure();
+    }
+
+    private synchronized PrefillWork servedWork() {
+      return servedWork;
+    }
+
+    private synchronized PrefillWork inactivePrefillWork() {
+      return inactivePrefillWork;
     }
   }
 
@@ -659,6 +1082,18 @@ public final class VirtualChatModel {
     if (failure != null) {
       throw failure;
     }
+  }
+
+  private static Duration since(long startedNanos) {
+    return Duration.ofNanos(Math.max(0, System.nanoTime() - startedNanos));
+  }
+
+  private static Duration requireDuration(Duration value, String name) {
+    Objects.requireNonNull(value, name);
+    if (value.isNegative()) {
+      throw new IllegalArgumentException(name + " must not be negative");
+    }
+    return value;
   }
 
   private static String requireText(String value, String name) {
