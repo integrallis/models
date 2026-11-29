@@ -68,7 +68,7 @@ final class PureJavaBenchmarkTarget implements BenchmarkTarget {
         new TimingBackend(loaded), elapsedMillis, nativeDiagnostics(loaded), speculativeOptions);
   }
 
-  private static InferenceBackend loadNativeBackend(Path model) {
+  static InferenceBackend loadNativeBackend(Path model) {
     try {
       Class<?> backendClass =
           Class.forName("com.integrallis.models.backend.nativekernel.RustFfmBackend");
@@ -85,7 +85,7 @@ final class PureJavaBenchmarkTarget implements BenchmarkTarget {
     }
   }
 
-  private static BackendDiagnostics nativeDiagnostics(InferenceBackend backend) {
+  static BackendDiagnostics nativeDiagnostics(InferenceBackend backend) {
     try {
       return (BackendDiagnostics) backend.getClass().getMethod("diagnostics").invoke(backend);
     } catch (ReflectiveOperationException failure) {
