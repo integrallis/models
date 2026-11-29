@@ -302,9 +302,9 @@ final class DecodeChurnCli {
    *   <li>The first decoder to reach {@code gateAfterTokens} holds the worker inside its token
    *       callback, releases the arrival threads, and returns only once the arrivals that start
    *       immediately are in the scheduler's queue. No decode step can happen in between, so the
-   *       arrivals are admitted at the next step however slowly their threads were scheduled. The
-   *       one gap per decoder that spans this hold is reported as gated and kept out of the gap
-   *       statistics.
+   *       arrivals are admitted at the next step however slowly their threads were scheduled. A
+   *       decoder's gap that spans this hold (at most one per decoder, none for a decoder that had
+   *       not yet emitted a token) is reported as gated and kept out of the gap statistics.
    *   <li>Decoders stop by cancellation, {@code tailTokens} tokens after the last arrival
    *       completed, so they are decoding for the whole of every arrival's prefill by construction;
    *       {@code decode-tokens} is only a hard cap, and a decoder that hits it is reported.
