@@ -37,7 +37,7 @@ on:
       - "models-bench/src/main/java/com/integrallis/models/bench/AbbaRule.java"
       - "CHANGELOG.md"
   pull_request:
-    branches: [main, "release/**"]
+    branches: [main, "release/**", "bisect/**"]
     # labeled/unlabeled: adding or removing `expect-output-change` re-runs the canary.
     types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
@@ -124,7 +124,7 @@ jobs:
           :backend-java:rerankerCanary
           --no-daemon
           --stacktrace
-          -Pcanary.inconclusive=report
+          -Pcanary.inconclusive=report -Pcanary.selfTest=true
           ${{ github.event.inputs.baselineVersion != '' && format('-Pcanary.baselineVersion={0}', github.event.inputs.baselineVersion) || '' }}
           ${{ github.event.inputs.injectSlowdown != '' && format('-Pcanary.injectSlowdown={0}', github.event.inputs.injectSlowdown) || '' }}
       - name: Upload canary summary and reports
