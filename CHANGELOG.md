@@ -137,6 +137,10 @@ All notable changes to models are documented here.
   module, so it resolves `backend-java-0.5.22.jar`, `models-api-0.5.22.jar` and
   `vectors-core-0.1.36.jar` from Maven Central. Both arms now run runtime jars followed by this
   build's test output, where the candidate used to run from loose main class directories.
+  The ABBA order now applies within each pass of JVMs, not once over whole rounds of five: two
+  arms running the same jars read cold load up to 9% apart at under 2% noise when each round's
+  JVMs ran back to back. `-Pcanary.selfTest=true` runs this build in both arms to measure the
+  instrument's own bias.
 - **bge-m3 (XLM-RoBERTa) loads on the BERT path (#483).** `gpustack/bge-m3-GGUF` stores its
   single token-type row as the one-dimensional `token_types.weight [1024]`, and `BertWeights`
   accepted only `[dim, n]`, so the model could not be loaded. A one-dimensional table is now read
