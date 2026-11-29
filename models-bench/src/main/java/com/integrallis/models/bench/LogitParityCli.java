@@ -1,0 +1,379 @@
+/*
+ * Copyright 2025-2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.models.bench;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.integrallis.models.api.BackendDiagnostics;
+import com.integrallis.models.api.InferenceBackend;
+import com.integrallis.models.backend.purejava.PureJavaBackend;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+
+/**
+ * Next-token logit parity against llama.cpp: the three commands of the KL and top-1 gate (#477).
+ *
+ * <ol>
+ *   <li>{@code logit-prompts} writes the prompt set a certified {@code Match} row measured: the
+ *       base prompt behind the same per-trial nonce prefix the benchmark's measured trials carry.
+ *   <li>{@code models-bench/oracle/llama-logits-oracle} (C++, links llama.cpp) greedily decodes
+ *       each prompt and dumps the logits at every step.
+ *   <li>{@code logit-dump} scores the reference dump's prefixes on Models, on the path generation
+ *       takes: one prefill of the prompt, then one {@code forwardTransient} per token.
+ *   <li>{@code logit-compare} reports top-1 agreement, mean/median/p99/max KL and NLL change, a KL
+ *       for every row, and the per-prompt exact-continuation rate that reproduces {@code Match};
+ *       {@code --min-top1}, {@code --max-mean-kl} and {@code --max-p99-kl} turn it into a gate.
+ * </ol>
+ */
+final class LogitParityCli {
+
+  private static final Set<String> PROMPT_OPTIONS =
+      Set.of("prompt", "prompt-file", "iterations", "phase", "output");
+  private static final Set<String> DUMP_OPTIONS =
+      Set.of("model", "backend", "reference", "prompts", "context", "output");
+  private static final Set<String> COMPARE_OPTIONS =
+      Set.of("reference", "candidate", "min-top1", "max-mean-kl", "max-p99-kl", "json");
+
+  private LogitParityCli() {}
+
+  /** {@code logit-prompts}: the benchmark's measured prompt set as numbered text files. */
+  static void prompts(String[] args) throws IOException {
+    Map<String, String> values = options(args, PROMPT_OPTIONS);
+    String prompt =
+        values.containsKey("prompt-file")
+            ? Files.readString(Path.of(values.get("prompt-file")))
+            : values.get("prompt");
+    if (prompt == null || prompt.isBlank()) {
+      throw new IllegalArgumentException("--prompt or --prompt-file is required");
+    }
+    int iterations = positive(values, "iterations", 10);
+    String phase = values.getOrDefault("phase", "measurement");
+    Path output = Path.of(required(values, "output"));
+    Files.createDirectories(output);
+    try (Stream<Path> existing = Files.list(output)) {
+      if (existing.anyMatch(path -> path.toString().endsWith(".txt"))) {
+        throw new IllegalArgumentException(
+            output + " already holds prompts; use an empty directory");
+      }
+    }
+    for (int index = 0; index < iterations; index++) {
+      Files.writeString(
+          output.resolve(String.format(Locale.ROOT, "%03d.txt", index)),
+          InferenceBenchmarkCli.benchmarkPrompt(prompt, phase, index),
+          StandardCharsets.UTF_8);
+    }
+    System.out.printf(
+        Locale.ROOT,
+        "%d prompts (%s phase, base prompt sha256 %s) in %s%n",
+        iterations,
+        phase,
+        Hashing.sha256(prompt),
+        output.toAbsolutePath());
+  }
+
+  /** What {@code logit-dump} writes beside the dump as {@code dump.json}. */
+  record DumpSummary(
+      String engine,
+      String backend,
+      String model,
+      String modelSha256,
+      String reference,
+      int records,
+      int vocabularySize,
+      BackendDiagnostics backendDiagnostics,
+      List<PromptTokenization> promptTokenization) {}
+
+  /** Whether this backend's tokenizer reproduces the reference's prompt tokens for one prompt. */
+  record PromptTokenization(
+      int sequence, String promptFile, boolean equal, int referenceTokens, int candidateTokens) {}
+
+  /** {@code logit-dump}: this backend's logits after every prefix the reference dump scored. */
+  static void dump(String[] args) throws IOException {
+    RunProvenance.Arguments arguments = RunProvenance.arguments(args);
+    Map<String, String> values = options(arguments.array(), DUMP_OPTIONS);
+    String backendName = values.getOrDefault("backend", "pure-java");
+    if (!Set.of("pure-java", "rust-ffm").contains(backendName)) {
+      throw new IllegalArgumentException("--backend must be pure-java or rust-ffm: " + backendName);
+    }
+    PureJavaModelSource model = PureJavaModelSource.resolve(values.get("model"));
+    Path referenceDirectory = Path.of(required(values, "reference"));
+    Path output = Path.of(required(values, "output"));
+    if (output
+        .toAbsolutePath()
+        .normalize()
+        .equals(referenceDirectory.toAbsolutePath().normalize())) {
+      throw new IllegalArgumentException("--output must not be the reference directory");
+    }
+    RunProvenance.Source source = RunProvenance.requireMeasurable(arguments.allowDirty());
+    RunProvenance.ModelDigest digest = RunProvenance.digest(model.artifact());
+
+    try (LogitDump reference = LogitDump.open(referenceDirectory)) {
+      int longest = 0;
+      for (int sequence = 0; sequence < reference.sequenceCount(); sequence++) {
+        longest = Math.max(longest, reference.sequence(sequence).length);
+      }
+      int context = positive(values, "context", longest);
+      if (context < longest) {
+        throw new IllegalArgumentException(
+            "--context " + context + " is shorter than the longest sequence (" + longest + ")");
+      }
+      System.setProperty("models.purejava.maxContextLength", Integer.toString(context));
+      InferenceBackend backend;
+      BackendDiagnostics diagnostics;
+      if ("pure-java".equals(backendName)) {
+        PureJavaBackend loaded = model.load();
+        backend = loaded;
+        diagnostics = loaded.diagnostics();
+      } else {
+        backend = PureJavaBenchmarkTarget.loadNativeBackend(model.artifact());
+        diagnostics = PureJavaBenchmarkTarget.nativeDiagnostics(backend);
+      }
+      List<PromptTokenization> tokenization;
+      int records;
+      try (backend) {
+        tokenization = tokenization(backend, reference, values.get("prompts"));
+        records = score(backend, reference, output);
+      }
+      DumpSummary summary =
+          new DumpSummary(
+              "models",
+              backendName,
+              model.artifact().toAbsolutePath().toString(),
+              digest.sha256(),
+              referenceDirectory.toAbsolutePath().toString(),
+              records,
+              reference.vocabularySize(),
+              diagnostics,
+              tokenization);
+      new ObjectMapper()
+          .enable(SerializationFeature.INDENT_OUTPUT)
+          .writeValue(output.resolve("dump.json").toFile(), summary);
+      RunProvenance.write(
+          output,
+          RunProvenance.meta(
+              "logit-dump", Arrays.asList(args), arguments.allowDirty(), source, List.of(digest)));
+      long unequal = tokenization.stream().filter(item -> !item.equal()).count();
+      System.out.printf(
+          Locale.ROOT,
+          "%d records from %d sequences in %s%s%n",
+          records,
+          reference.sequenceCount(),
+          output.toAbsolutePath(),
+          tokenization.isEmpty()
+              ? " (prompt tokenization not checked: no --prompts)"
+              : String.format(
+                  Locale.ROOT,
+                  "; prompt tokenization equal to the reference's for %d/%d prompts",
+                  tokenization.size() - unequal,
+                  tokenization.size()));
+    }
+  }
+
+  /**
+   * Scores every record of {@code reference} on {@code backend} and writes the dump. Per sequence:
+   * reset, prefill the shortest scored prefix from position zero, then feed the reference's own
+   * next token one at a time, which is how a greedy generation reaches each later position.
+   *
+   * @return the number of records written
+   */
+  static int score(InferenceBackend backend, LogitDump reference, Path output) throws IOException {
+    Map<Integer, TreeSet<Integer>> prefixes = new TreeMap<>();
+    for (int record = 0; record < reference.records(); record++) {
+      prefixes
+          .computeIfAbsent(reference.recordSequence(record), ignored -> new TreeSet<>())
+          .add(reference.recordPrefixLength(record));
+    }
+    List<int[]> sequences = new ArrayList<>();
+    for (int sequence = 0; sequence < reference.sequenceCount(); sequence++) {
+      sequences.add(reference.sequence(sequence));
+    }
+    try (LogitDump.Writer writer = LogitDump.create(output, sequences)) {
+      for (Map.Entry<Integer, TreeSet<Integer>> entry : prefixes.entrySet()) {
+        int sequence = entry.getKey();
+        int[] tokens = sequences.get(sequence);
+        TreeSet<Integer> wanted = entry.getValue();
+        int first = wanted.first();
+        int last = wanted.last();
+        backend.reset();
+        float[] logits = backend.prefill(Arrays.copyOf(tokens, first), 0);
+        writer.append(sequence, first, logits);
+        for (int position = first; position < last; position++) {
+          logits = backend.forwardTransient(tokens[position], position);
+          if (wanted.contains(position + 1)) {
+            writer.append(sequence, position + 1, logits);
+          }
+        }
+      }
+      return writer.written();
+    }
+  }
+
+  private static List<PromptTokenization> tokenization(
+      InferenceBackend backend, LogitDump reference, String promptsDirectory) throws IOException {
+    if (promptsDirectory == null) {
+      return List.of();
+    }
+    List<Path> prompts;
+    try (Stream<Path> files = Files.list(Path.of(promptsDirectory))) {
+      prompts = files.filter(path -> path.toString().endsWith(".txt")).sorted().toList();
+    }
+    if (prompts.size() != reference.sequenceCount()) {
+      throw new IllegalArgumentException(
+          promptsDirectory
+              + " holds "
+              + prompts.size()
+              + " prompts; the reference dump holds "
+              + reference.sequenceCount()
+              + " sequences");
+    }
+    Map<Integer, Integer> promptLengths = new HashMap<>();
+    for (int record = 0; record < reference.records(); record++) {
+      promptLengths.merge(
+          reference.recordSequence(record), reference.recordPrefixLength(record), Math::min);
+    }
+    List<PromptTokenization> result = new ArrayList<>();
+    for (int sequence = 0; sequence < prompts.size(); sequence++) {
+      int[] ours = backend.tokenizer().encode(Files.readString(prompts.get(sequence)));
+      int length = promptLengths.getOrDefault(sequence, 0);
+      int[] theirs = Arrays.copyOf(reference.sequence(sequence), length);
+      result.add(
+          new PromptTokenization(
+              sequence,
+              String.valueOf(prompts.get(sequence).getFileName()),
+              Arrays.equals(ours, theirs),
+              theirs.length,
+              ours.length));
+    }
+    return result;
+  }
+
+  /** {@code logit-compare}: the comparison and its bounds; exit status 1 past a bound. */
+  static int compare(String[] args) throws IOException {
+    Map<String, String> values = options(args, COMPARE_OPTIONS);
+    LogitComparison.Bounds bounds =
+        new LogitComparison.Bounds(
+            optionalDouble(values, "min-top1"),
+            optionalDouble(values, "max-mean-kl"),
+            optionalDouble(values, "max-p99-kl"));
+    Path referenceDirectory = Path.of(required(values, "reference"));
+    Path candidateDirectory = Path.of(required(values, "candidate"));
+    LogitComparison.Report report;
+    try (LogitDump reference = LogitDump.open(referenceDirectory);
+        LogitDump candidate = LogitDump.open(candidateDirectory)) {
+      report = LogitComparison.compare(reference, candidate, bounds);
+    }
+    System.out.println(report.describe());
+    for (LogitComparison.SequenceSummary sequence : report.sequences()) {
+      System.out.printf(
+          Locale.ROOT,
+          "  sequence %d: %d/%d top-1 agree, %s, KL mean %.3e max %.3e%n",
+          sequence.sequence(),
+          sequence.agreements(),
+          sequence.records(),
+          sequence.exact()
+              ? "exact continuation"
+              : "first disagreement after " + sequence.firstDisagreementPrefix() + " tokens",
+          sequence.klMean(),
+          sequence.klMax());
+    }
+    report.failures().forEach(failure -> System.out.println("FAIL: " + failure));
+    if (values.containsKey("json")) {
+      Path json = Path.of(values.get("json"));
+      Path parent = json.toAbsolutePath().getParent();
+      if (parent != null) {
+        Files.createDirectories(parent);
+      }
+      new ObjectMapper()
+          .enable(SerializationFeature.INDENT_OUTPUT)
+          .writeValue(json.toFile(), report);
+      RunProvenance.write(
+          json,
+          RunProvenance.meta(
+              "logit-compare", Arrays.asList(args), false, RunProvenance.locate(), List.of()));
+    }
+    return report.passed() ? 0 : 1;
+  }
+
+  private static Map<String, String> options(String[] args, Set<String> allowed) {
+    Map<String, String> values = new HashMap<>();
+    for (int index = 0; index < args.length; index += 2) {
+      String option = args[index];
+      if (!option.startsWith("--") || index + 1 >= args.length) {
+        throw new IllegalArgumentException("options must use --name value pairs: " + option);
+      }
+      String name = option.substring(2);
+      if (!allowed.contains(name)) {
+        throw new IllegalArgumentException("unknown option: " + option);
+      }
+      if (values.put(name, args[index + 1]) != null) {
+        throw new IllegalArgumentException("duplicate option: " + option);
+      }
+    }
+    if (values.containsKey("prompt") && values.containsKey("prompt-file")) {
+      throw new IllegalArgumentException("--prompt and --prompt-file are mutually exclusive");
+    }
+    return values;
+  }
+
+  private static String required(Map<String, String> values, String name) {
+    String value = values.get(name);
+    if (value == null || value.isBlank()) {
+      throw new IllegalArgumentException("--" + name + " is required");
+    }
+    return value;
+  }
+
+  private static int positive(Map<String, String> values, String name, int defaultValue) {
+    String value = values.get(name);
+    if (value == null) {
+      return defaultValue;
+    }
+    int parsed;
+    try {
+      parsed = Integer.parseInt(value);
+    } catch (NumberFormatException failure) {
+      throw new IllegalArgumentException("--" + name + " must be an integer: " + value, failure);
+    }
+    if (parsed < 1) {
+      throw new IllegalArgumentException("--" + name + " must be positive: " + value);
+    }
+    return parsed;
+  }
+
+  private static Double optionalDouble(Map<String, String> values, String name) {
+    String value = values.get(name);
+    if (value == null) {
+      return null;
+    }
+    try {
+      return Double.valueOf(value);
+    } catch (NumberFormatException failure) {
+      throw new IllegalArgumentException("--" + name + " must be a number: " + value, failure);
+    }
+  }
+}
