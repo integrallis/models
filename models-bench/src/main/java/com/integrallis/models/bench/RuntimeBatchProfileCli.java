@@ -316,7 +316,7 @@ final class RuntimeBatchProfileCli {
     return pipeline.continuousBatchingMetrics().orElse(null);
   }
 
-  private static SchedulerMeasurement schedulerDelta(
+  static SchedulerMeasurement schedulerDelta(
       ContinuousBatchingMetrics before, ContinuousBatchingMetrics after) {
     if (after == null) {
       return null;

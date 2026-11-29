@@ -60,11 +60,32 @@ public final class NanoGgufModel {
     if (parent != null) {
       Files.createDirectories(parent);
     }
-    Files.write(target, build());
+    Files.write(target, build(false));
     return target;
   }
 
-  private static byte[] build() {
+  /**
+   * Writes the same nano llama model with its seven per-layer projection matrices stored as F16.
+   *
+   * <p>F16 is a format the batched matmul kernels accept, so the pure-Java backend plans batched
+   * prefill for this fixture and reports a session batch capacity above one: the fixture for
+   * exercising the continuous-batching scheduler with several sessions at once. {@link
+   * #write(Path)} stores every matrix as F32, has no batched kernel, and batches one session. The
+   * weights are the F32 fixture's, rounded to half precision, so outputs may differ from it.
+   *
+   * @return the supplied target path
+   */
+  public static Path writeHalfPrecisionProjections(Path target) throws IOException {
+    Objects.requireNonNull(target, "target");
+    Path parent = target.toAbsolutePath().getParent();
+    if (parent != null) {
+      Files.createDirectories(parent);
+    }
+    Files.write(target, build(true));
+    return target;
+  }
+
+  private static byte[] build(boolean halfProjections) {
     List<String> tokens = new ArrayList<>(VOCABULARY_SIZE);
     List<Float> scores = new ArrayList<>(VOCABULARY_SIZE);
     for (int index = 0; index < VOCABULARY_SIZE; index++) {
@@ -104,33 +125,47 @@ public final class NanoGgufModel {
       String prefix = "blk." + layer + ".";
       builder.tensor(
           prefix + "attn_norm.weight", new long[] {DIMENSION}, constantFloats(DIMENSION, 1.0f));
-      builder.tensor(
+      projection(
+          builder,
+          halfProjections,
           prefix + "attn_q.weight",
           new long[] {DIMENSION, DIMENSION},
           randomFloats(random, DIMENSION * DIMENSION));
-      builder.tensor(
+      projection(
+          builder,
+          halfProjections,
           prefix + "attn_k.weight",
           new long[] {DIMENSION, kvDimension},
           randomFloats(random, kvDimension * DIMENSION));
-      builder.tensor(
+      projection(
+          builder,
+          halfProjections,
           prefix + "attn_v.weight",
           new long[] {DIMENSION, kvDimension},
           randomFloats(random, kvDimension * DIMENSION));
-      builder.tensor(
+      projection(
+          builder,
+          halfProjections,
           prefix + "attn_output.weight",
           new long[] {DIMENSION, DIMENSION},
           randomFloats(random, DIMENSION * DIMENSION));
       builder.tensor(
           prefix + "ffn_norm.weight", new long[] {DIMENSION}, constantFloats(DIMENSION, 1.0f));
-      builder.tensor(
+      projection(
+          builder,
+          halfProjections,
           prefix + "ffn_gate.weight",
           new long[] {DIMENSION, HIDDEN_DIMENSION},
           randomFloats(random, HIDDEN_DIMENSION * DIMENSION));
-      builder.tensor(
+      projection(
+          builder,
+          halfProjections,
           prefix + "ffn_up.weight",
           new long[] {DIMENSION, HIDDEN_DIMENSION},
           randomFloats(random, HIDDEN_DIMENSION * DIMENSION));
-      builder.tensor(
+      projection(
+          builder,
+          halfProjections,
           prefix + "ffn_down.weight",
           new long[] {HIDDEN_DIMENSION, DIMENSION},
           randomFloats(random, DIMENSION * HIDDEN_DIMENSION));
@@ -300,6 +335,22 @@ public final class NanoGgufModel {
       }
     }
     return builder.build();
+  }
+
+  private static void projection(
+      GgufBuilder builder, boolean half, String name, long[] shape, byte[] floats) {
+    if (!half) {
+      builder.tensor(name, shape, floats);
+      return;
+    }
+    ByteBuffer source = ByteBuffer.wrap(floats).order(ByteOrder.LITTLE_ENDIAN);
+    ByteBuffer halves =
+        ByteBuffer.allocate(floats.length / Float.BYTES * Short.BYTES)
+            .order(ByteOrder.LITTLE_ENDIAN);
+    while (source.hasRemaining()) {
+      halves.putShort(Float.floatToFloat16(source.getFloat()));
+    }
+    builder.halfTensor(name, shape, halves.array());
   }
 
   private static byte[] randomHalves(Random random, int count) {
