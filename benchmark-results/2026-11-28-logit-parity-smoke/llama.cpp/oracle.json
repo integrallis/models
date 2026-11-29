@@ -1,0 +1,14 @@
+{
+  "engine": "llama.cpp",
+  "model": "/Users/briansam-bodden/.jvllm/models/Qwen3-1.7B-Q8_0.gguf",
+  "modelDescription": "qwen3 1.7B Q8_0",
+  "vocabularySize": 151936,
+  "prompts": 10,
+  "records": 640,
+  "maxTokens": 64,
+  "threads": 6,
+  "context": 2048,
+  "tokenization": "llama_tokenize(add_special=true, parse_special=true)",
+  "decode": "prompt in one llama_batch_get_one batch, then one token per decode, argmax",
+  "systemInfo": "CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | ACCELERATE = 1 | REPACK = 1 | "
+}
