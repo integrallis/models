@@ -352,6 +352,19 @@ All notable changes to models are documented here.
   `softmax(logits)` in one pass without materialising the log-probability vector.
 
 
+### Documentation
+
+- **The README and the Using Models guide name the two GGUF loaders' prefill routes (#482).**
+  `PureJavaBackend.load(Path)` installs no native batched kernel; `RustFfmBackend.load(Path)`
+  installs the bundled Rust projection kernel and is what ModelJars uses for artifacts qualified on
+  `backend-native`. Both pages point at the diagnostics decisions that report the route.
+- **The Spring AI and Spring Boot pages document fitted decision questions (#490):** registering a
+  `DecisionArtifact` by question name, the `integrallis.models.decision.artifacts.<question-name>`
+  property, the checks made at construction and at call time, and the `AnswerPath` each answer
+  carries.
+- **The `models-bench` README documents `replay-session`, `synthesize-session` and `decode-churn`
+  (#475, #478).**
+
 ## [0.5.23] - 2026-11-22
 
 ### Added

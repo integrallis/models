@@ -568,6 +568,69 @@ backend diagnostics, and mean/largest physical batch size. The retained Qwen
 and MiniCPM comparison is under
 `benchmark-results/2026-09-07-runtime-continuous-batching/`.
 
+## Session replay beside cold prefill
+
+`replay-session` plays agent sessions turn by turn (#475). The `replay` arm keeps one session per
+conversation, so each turn reuses whatever KV prefix the runtime kept from the turn before: the
+session's own rewind (`--reuse session`, the default) or the pipeline's prompt-prefix cache
+(`--reuse prefix-cache`). The `cold` arm plays the same prompts with the context cleared before
+every turn. Both arms run in one process on the same loaded model, alternating which goes first
+turn by turn (`--order alternate`, `replay-first` or `cold-first`), and the report compares each
+turn's output hash across them.
+
+```shell
+./gradlew :models-bench:installDist
+models-bench/build/install/models-bench/bin/models-bench replay-session \
+  --model ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf \
+  --session session.json \
+  --output build/reports/inference/session-replay.json
+```
+
+Per turn the report gives time to first token, prompt tokens, tokens reused and prefilled, decode
+rate and the output's SHA-256; per session, total prefill, decode and wall time. It also records
+the source revision, environment and model digest. `--concurrency N` plays N conversations at once
+through the continuous-batching scheduler; the arms then run as whole passes, alternating order
+across `--repetitions`. `--native true` loads the backend with an installed native matrix and
+attention kernel, and needs a distribution built with `-PmodelsBenchNative=true`.
+
+Session files use the `models-bench-session/v1` format described in
+[`benchmark-results/agent-replay/README.md`](../benchmark-results/agent-replay/README.md), with
+its provenance rules. No recorded corpus exists yet. `synthesize-session` writes a growing
+conversation sized in the named model's tokens, 2,048 to 32,768 prompt tokens over 8 turns by
+default (`--start-tokens`, `--end-tokens`, `--turns`). It is labelled synthetic in the file and in
+the replay report, and it is filler text, not an agent session:
+
+```shell
+models-bench/build/install/models-bench/bin/models-bench synthesize-session \
+  --model ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf \
+  --output build/reports/inference/synthetic-growing-conversation.json
+```
+
+## Decode gaps under concurrent prefill
+
+`decode-churn` measures how long decoding sessions wait between tokens while long prompts arrive
+(#478). N sessions (`--decoders`, default 4) decode while prompts of `--arrival-lengths` tokens
+(default `2048,8192,32768`) arrive through the continuous-batching scheduler, once per
+`--chunk-tokens` setting (default `128,512,2048`).
+
+```shell
+models-bench/build/install/models-bench/bin/models-bench decode-churn \
+  --model ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf \
+  --output build/reports/inference/decode-churn.json
+```
+
+The report keeps every decoder's raw token arrival times, so any statistic can be re-derived. Its
+summary gives inter-token gap percentiles (all gaps, gaps that overlap an arrival's prefill, and
+gaps that do not), each arrival's time to first token, the aggregate token rate, and how many
+tokens each decoder emitted while each arrival was prefilled. Arrivals are queued while the
+scheduler is held at a decoder's `--arrival-after-tokens`th token, and decoders stop
+`--decode-tail-tokens` after the last arrival completes, so the overlap follows the scheduler's
+step order rather than thread timing. The gap that spans that hold is reported as gated and left
+out of the gap statistics. All prompts are synthetic filler.
+
+Both commands are instruments and make no performance claim. A timing taken with them describes
+the host it ran on.
+
 ## Exact determinism audit
 
 Audit the raw float bits of every generated logit vector across repeated greedy inference trials:
