@@ -153,6 +153,17 @@ All notable changes to models are documented here.
   gains a bge-m3 reference and `--probes`/`--reference` to run a caller's probe file against the
   reference generated from it, with the same digest checks. `BgeM3EmbeddingModelFixtureIntegrationTest`
   (`:backend-java:bgeM3EmbeddingIntegrationTest`) runs when the fixture is installed.
+- **A decision asked beside others now reads the same tokens as when asked alone (#490).**
+  `LetterDecisionEvaluator` encoded the state alone, froze it, and appended each encoded suffix.
+  A byte-pair tokenizer can merge the state's last token with the suffix's leading newline: on
+  Qwen3 1.7B, `" ?"` is token 937 alone, and `" ?\n"` is token 17607 in the whole prompt. So with two or
+  more questions, every question read a token sequence it never reads alone, and its answer
+  depended on what else was asked. On the letter path that moved the distribution. On the new
+  fitted path, it fed the head a hidden state it was not harvested on: 10 of 10 TREC sealed items
+  differed, by up to 0.423. The shared prefix now stops at the longest prefix of the state's tokens
+  that every whole-prompt encoding starts with, and each question reads the rest of its own
+  whole-prompt tokens. The state is still read once. `sharingThePrefixFeedsEachQuestionTheTokensItReadsAlone`
+  (a scripted tokenizer that merges `?\n`) fails on the previous code.
 - **Qwen3.5 no longer loses standalone double quotes when decoding (#493).** A GGUF that
   declares neither `tokenizer.ggml.bos_token_id` nor `cls_token_id` was given BOS id 1, and every
   decode path dropped that id. In Qwen3.5's vocabulary id 1 is an ordinary `"`, so a quote before
@@ -219,7 +230,31 @@ All notable changes to models are documented here.
     and arguments, JDK and JVM arguments, host, CPU model, physical and logical cores, CPU
     feature flags, memory, OS build, load average at the start, and the model digests: what the
     hand-written `machine.txt` files held. `RunProvenanceTest` uses a real git repository.
-
+- **Spring AI `DecisionModel`: fitted `DecisionArtifact`s per question name, opt-in (#490).**
+  `ModelsSpringAiDecisionModel` takes a map from Spring AI question name to `DecisionArtifact`. A
+  question asked under a registered name is answered by the artifact: the prompt is the one the
+  letter path reads (input, then `LetterDecisionEvaluator.questionSuffix` of the question), the
+  artifact's head reads the final hidden state at its last token, and its own temperature applies.
+  The question must be the one the artifact was fitted for, rubric included, or the call is
+  refused with its name. An artifact that records its base's SHA-256 is checked once, when the
+  adapter is built, against the file the backend loaded (new `InferenceBackend.weightsFile()`,
+  which `PureJavaBackend` answers for a GGUF or CACT file); a mismatch, or a backend that cannot
+  name its file, is refused there. Unregistered names keep the letter path unchanged, and fitted
+  and letter questions still share one read of the input (`LetterDecisionEvaluator.evaluate` gains
+  an overload taking the artifacts by question index). Every answer's Spring AI result metadata is
+  `AnswerPath.FITTED_ARTIFACT` or `AnswerPath.LETTER_DISTRIBUTION`, read with
+  `ModelsSpringAiDecisionModel.answerPath(response, name)`, so a caller can tell a calibrated
+  probability from a letter distribution. The starter wires the map from
+  `integrallis.models.decision.artifacts.<question-name>=<path>` and fails startup naming the
+  property when a file cannot be read or was fitted against another base. `models-spring-ai` now
+  exposes `models-decisions` as an `api` dependency, since the constructor takes its type.
+  `FittedDecisionArtifactTest` and `ModelsDecisionArtifactsAutoConfigurationTest` cover each rule
+  through Spring AI's own types; `SealedSetCalibrationTest` runs the `models-decisions` seal-set
+  protocol (fit on train, temperature on calibration, sealed split read once) and requires the
+  sealed-split probabilities and ECE through the `DecisionModel` to equal the direct artifact
+  result exactly; `RealModelSealedSetCalibrationIntegrationTest`
+  (`:models-spring-ai:decisionCalibrationIntegrationTest`) runs the same protocol on a real GGUF
+  and a published corpus.
 - **Complete Qwen3.5 checkpoints are portable.** Qwen3.5 backends now report portable prefixes
   with `RETAINED_CHECKPOINTS` truncation, meaning only a boundary that was actually captured can
   be offered. The payload carries attention KV, convolution history, recurrent state and the exact

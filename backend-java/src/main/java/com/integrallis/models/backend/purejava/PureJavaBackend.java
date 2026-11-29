@@ -1319,6 +1319,17 @@ public final class PureJavaBackend
     return decoder.hiddenState(token, position);
   }
 
+  /**
+   * The GGUF or CACT file this backend was loaded from; empty for a Hugging Face directory, whose
+   * weights are spread over several files.
+   */
+  @Override
+  public Optional<Path> weightsFile() {
+    return modelPath != null && Files.isRegularFile(modelPath)
+        ? Optional.of(modelPath)
+        : Optional.empty();
+  }
+
   /** Whether this model's architecture exposes hidden states for embedding. */
   @Override
   public boolean supportsHiddenState() {

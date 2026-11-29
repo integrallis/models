@@ -45,8 +45,9 @@ dependencies {
     api(project(":models-router"))
     // Used only by the Spring AI 2.1 DecisionModel adapter, but declared here so it reaches the
     // published POM: the adapter's classes ship in this jar. It is the contracts-and-arithmetic
-    // tier and brings nothing beyond models-api.
-    implementation(project(":models-decisions"))
+    // tier and brings nothing beyond models-api. `api`, because the adapter's public constructor
+    // takes fitted DecisionArtifacts, so a caller compiles against this module's types.
+    api(project(":models-decisions"))
 
     add(springAi21.compileOnlyConfigurationName, "org.springframework.ai:spring-ai-model:$springAi21Version")
     add(springAi21Test.implementationConfigurationName, "org.springframework.ai:spring-ai-model:$springAi21Version")
@@ -345,6 +346,44 @@ tasks.register<Test>("decisionModelIntegrationTest") {
     outputs.upToDateWhen { false }
     maxParallelForks = 1
     maxHeapSize = "4g"
+}
+// The fitted-artifact path through Spring AI on a real model and a published corpus: harvest, fit,
+// calibrate, read the sealed split once, then ask the sealed items through the DecisionModel and
+// require the result to equal the direct DecisionArtifact one. Minutes of CPU, so not part of
+// `check`. -Dmodels.fixtures.trecLabels=<TREC_10.label> (default corpus), or
+// -Dmodels.fixtures.calibrationCorpus=snips -Dmodels.fixtures.snipsDirectory=<dir>.
+tasks.register<Test>("decisionCalibrationIntegrationTest") {
+    description = "Run the fitted DecisionArtifact path through Spring AI against a sealed split"
+    group = "verification"
+    testClassesDirs = springAi21Test.output.classesDirs
+    classpath = springAi21Test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags("integration")
+    }
+    filter {
+        includeTestsMatching(
+            "com.integrallis.models.spring.ai.decision.RealModelSealedSetCalibrationIntegrationTest",
+        )
+    }
+    systemProperty(
+        "models.fixtures.directory",
+        fixtureDirectory.orNull
+            ?: Path.of(System.getProperty("user.home"), ".jvllm", "models").toString(),
+    )
+    listOf(
+        "models.fixtures.decisionModel",
+        "models.fixtures.trecLabels",
+        "models.fixtures.snipsDirectory",
+        "models.fixtures.calibrationCorpus",
+        "models.fixtures.calibrationLimit",
+    ).forEach { key -> providers.systemProperty(key).orNull?.let { systemProperty(key, it) } }
+    dependsOn(project(":backend-java").tasks.named("downloadQwen317BQ80Model"))
+    testLogging {
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
+    maxParallelForks = 1
+    maxHeapSize = "6g"
 }
 // The coverage gate has to see the adapter too, or the one class in this module that touches the
 // newest API would be the one class nothing measures.
