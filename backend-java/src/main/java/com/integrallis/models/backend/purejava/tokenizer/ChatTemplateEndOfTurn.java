@@ -64,12 +64,11 @@ final class ChatTemplateEndOfTurn {
 
   private ChatTemplateEndOfTurn() {}
 
-  static Resolution resolve(
-      String template, String[] vocab, List<Integer> tokenTypes, int eosTokenId) {
+  static Resolution resolve(String template, String[] vocab, int[] tokenTypes, int eosTokenId) {
     if (template == null || template.isBlank()) {
       return new Resolution(-1, ABSENT);
     }
-    if (tokenTypes.isEmpty()) {
+    if (tokenTypes.length == 0) {
       return Resolution.unresolved("vocabulary declares no token types");
     }
     int generationPrompt = template.lastIndexOf(GENERATION_PROMPT);
@@ -99,12 +98,12 @@ final class ChatTemplateEndOfTurn {
   }
 
   private static List<Marker> markers(
-      String template, String[] vocab, List<Integer> tokenTypes, int eosTokenId) {
+      String template, String[] vocab, int[] tokenTypes, int eosTokenId) {
     List<Marker> found = new ArrayList<>();
-    int typed = Math.min(vocab.length, tokenTypes.size());
+    int typed = Math.min(vocab.length, tokenTypes.length);
     for (int token = 0; token < typed; token++) {
       String text = vocab[token];
-      if (tokenTypes.get(token) != TOKEN_TYPE_CONTROL || text == null || text.length() < 3) {
+      if (tokenTypes[token] != TOKEN_TYPE_CONTROL || text == null || text.length() < 3) {
         continue;
       }
       for (int at = template.indexOf(text); at >= 0; at = template.indexOf(text, at + 1)) {

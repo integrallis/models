@@ -18,6 +18,8 @@ package com.integrallis.models.backend.purejava.tokenizer;
 import com.integrallis.models.api.ModelPrompt;
 import com.integrallis.models.api.Tokenizer;
 import com.integrallis.models.backend.purejava.gguf.GgufMetadata;
+import com.integrallis.models.backend.purejava.gguf.GgufMetadataValue;
+import com.integrallis.models.backend.purejava.gguf.GgufValueType;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
@@ -371,8 +373,10 @@ public final class GgufTokenizer implements Tokenizer {
     // A file that declares neither id has no BOS unless token 1 is a control token, as <s> is in
     // SentencePiece vocabularies. Qwen3.5's GGUF declares neither and has an ordinary double quote
     // at id 1; assuming 1 there made every decode path drop that quote (#493).
-    List<Integer> declaredTokenTypes =
-        metadata.getInt32Array("tokenizer.ggml.token_type").orElse(List.of());
+    // Decoded once per load and shared by every reader below. Each getInt32Array call materializes
+    // a boxed list of the whole vocabulary; the 0.5.24 BOS rule added a fourth such copy, which the
+    // reranker canary read as a 2.7% cold-load regression against 0.5.23.
+    int[] declaredTokenTypes = tokenTypes(metadata);
     int bosTokenId =
         metadata
             .getUint32("tokenizer.ggml.bos_token_id")
@@ -404,8 +408,9 @@ public final class GgufTokenizer implements Tokenizer {
             || metadata.getUint32("tokenizer.ggml.seperator_token_id").isPresent()
             || metadata.getUint32("tokenizer.ggml.separator_token_id").isPresent();
     Terminators endOfGenerationTokens =
-        buildEndOfGenerationTokens(metadata, vocab, tokenToId, eosTokenId, eosDeclared);
-    List<SpecialToken> specialTokens = buildSpecialTokens(metadata, vocab);
+        buildEndOfGenerationTokens(
+            metadata, vocab, tokenToId, eosTokenId, eosDeclared, declaredTokenTypes);
+    List<SpecialToken> specialTokens = buildSpecialTokens(vocab, declaredTokenTypes);
 
     // Detect GPT-2 style byte-level BPE: check if the model uses "gpt2" or "bpe" tokenizer type,
     // or if the vocabulary contains the characteristic Ġ (U+0120) characters that indicate
@@ -651,7 +656,8 @@ public final class GgufTokenizer implements Tokenizer {
       String[] vocab,
       Map<String, Integer> tokenToId,
       int eosTokenId,
-      boolean eosDeclared) {
+      boolean eosDeclared,
+      int[] tokenTypes) {
     Terminators result = new Terminators(vocab.length);
     if (!eosDeclared) {
       result.mark(eosTokenId, SOURCE_DEFAULT_EOS);
@@ -662,8 +668,6 @@ public final class GgufTokenizer implements Tokenizer {
     if (eosDeclared && metadata.getUint32("tokenizer.ggml.eos_token_id").isEmpty()) {
       result.mark(eosTokenId, SOURCE_SEPARATOR_EOS);
     }
-    List<Integer> tokenTypes =
-        metadata.getInt32Array("tokenizer.ggml.token_type").orElse(List.of());
     for (int token = 0; token < vocab.length; token++) {
       if (isVocabularyTerminator(vocab[token], tokenType(tokenTypes, token))) {
         result.mark(token, SOURCE_VOCABULARY_TEXT);
@@ -733,29 +737,43 @@ public final class GgufTokenizer implements Tokenizer {
     return tokenType == TOKEN_TYPE_NORMAL || tokenType == 4 || tokenType == 5 || tokenType == 6;
   }
 
-  private static int tokenType(List<Integer> tokenTypes, int token) {
-    return token < tokenTypes.size() ? tokenTypes.get(token) : TOKEN_TYPE_UNKNOWN;
+  private static int tokenType(int[] tokenTypes, int token) {
+    return token >= 0 && token < tokenTypes.length ? tokenTypes[token] : TOKEN_TYPE_UNKNOWN;
   }
 
-  private static List<SpecialToken> buildSpecialTokens(GgufMetadata metadata, String[] vocab) {
+  /**
+   * {@code tokenizer.ggml.token_type} as a primitive array, without a boxed copy; empty if absent.
+   */
+  private static int[] tokenTypes(GgufMetadata metadata) {
+    return metadata
+        .get("tokenizer.ggml.token_type")
+        .filter(value -> value instanceof GgufMetadataValue.ArrayValue)
+        .map(value -> (GgufMetadataValue.ArrayValue) value)
+        .filter(array -> array.elementType() == GgufValueType.INT32)
+        .map(
+            array -> {
+              var elements = array.elements();
+              int[] types = new int[elements.size()];
+              for (int i = 0; i < types.length; i++) {
+                types[i] = ((GgufMetadataValue.Int32Value) elements.get(i)).value();
+              }
+              return types;
+            })
+        .orElse(new int[0]);
+  }
+
+  private static List<SpecialToken> buildSpecialTokens(String[] vocab, int[] declaredTypes) {
     boolean[] special = new boolean[vocab.length];
-    List<Integer> declaredTypes =
-        metadata.getInt32Array("tokenizer.ggml.token_type").orElse(List.of());
     for (int token = 0; token < vocab.length; token++) {
       special[token] = isVocabularyTerminator(vocab[token], tokenType(declaredTypes, token));
     }
-    metadata
-        .getInt32Array("tokenizer.ggml.token_type")
-        .ifPresent(
-            tokenTypes -> {
-              int count = Math.min(tokenTypes.size(), special.length);
-              for (int token = 0; token < count; token++) {
-                int type = tokenTypes.get(token);
-                if (type == 2 || type == 3 || type == 4) {
-                  special[token] = true;
-                }
-              }
-            });
+    int count = Math.min(declaredTypes.length, special.length);
+    for (int token = 0; token < count; token++) {
+      int type = declaredTypes[token];
+      if (type == 2 || type == 3 || type == 4) {
+        special[token] = true;
+      }
+    }
 
     List<SpecialToken> result = new ArrayList<>();
     for (int token = 0; token < special.length; token++) {
