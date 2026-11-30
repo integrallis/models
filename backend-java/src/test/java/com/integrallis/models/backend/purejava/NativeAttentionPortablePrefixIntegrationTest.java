@@ -16,10 +16,13 @@
 package com.integrallis.models.backend.purejava;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.integrallis.models.api.PortablePrefixCapabilities;
 import com.integrallis.models.backend.nativekernel.NativeGgufMatrixKernelProvider;
 import com.integrallis.models.backend.nativekernel.RustFfmBackend;
+import com.integrallis.models.backend.nativekernel.RustGgufBatchedMatrixKernel;
 import com.integrallis.models.backend.purejava.spi.BatchedCausalAttentionKernel;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -45,13 +48,19 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class NativeAttentionPortablePrefixIntegrationTest {
 
-  /** Locate the native kernel provider through ServiceLoader if the library is present. */
-  private static com.integrallis.models.backend.purejava.spi.GgufMatrixKernelProvider
-      nativeAttentionProvider() {
+  /** The configured native library; the test is skipped when none is configured. */
+  private static Path nativeLibrary() {
     String configured = System.getProperty(RustFfmBackend.LIBRARY_PATH_PROPERTY);
     assumeTrue(configured != null, RustFfmBackend.LIBRARY_PATH_PROPERTY + " is not set");
     Path library = Path.of(configured);
     assumeTrue(Files.isRegularFile(library), library + " is not a file");
+    return library;
+  }
+
+  /** Locate the native kernel provider through ServiceLoader if the library is present. */
+  private static com.integrallis.models.backend.purejava.spi.GgufMatrixKernelProvider
+      nativeAttentionProvider() {
+    nativeLibrary();
 
     for (com.integrallis.models.backend.purejava.spi.GgufMatrixKernelProvider provider :
         ServiceLoader.load(
@@ -67,8 +76,10 @@ class NativeAttentionPortablePrefixIntegrationTest {
   @Test
   void nativeAttentionPrefixRoundTripsExactContinuation(@TempDir Path dir) throws Exception {
     var provider = nativeAttentionProvider();
-    var matrix = provider.open(3).orElse(null);
-    assumeTrue(matrix != null, "Native matrix kernel unavailable");
+    // The provider's own matrix kernel runs the image-prefill policy, which does not declare
+    // portable prefixes (see providerKernelRefusesPortablePrefixes). This test is about attention
+    // state, so it pairs the provider's attention with the plain native matrix kernel, which does.
+    var matrix = RustGgufBatchedMatrixKernel.open(nativeLibrary(), 3);
     var attention = provider.openAttention(3, matrix);
     assumeTrue(
         attention != BatchedCausalAttentionKernel.none(),
@@ -83,7 +94,7 @@ class NativeAttentionPortablePrefixIntegrationTest {
             2,
             2);
 
-    var matrixRecv = provider.open(3).orElseThrow();
+    var matrixRecv = RustGgufBatchedMatrixKernel.open(nativeLibrary(), 3);
     var attentionRecv = provider.openAttention(3, matrixRecv);
 
     try (var donor = PureJavaBackend.load(model, matrix, attention);
@@ -111,6 +122,30 @@ class NativeAttentionPortablePrefixIntegrationTest {
         float[] recvLogits = receiver.forward(forkRecv, 9, 4);
         assertThat(recvLogits).containsExactly(donorLogits);
       }
+    }
+  }
+
+  /**
+   * The ServiceLoader route (what {@code LlavaBackend.load} takes when the library is present)
+   * opens the image-prefill kernel, whose cache transfer is not qualified. A backend on it reports
+   * the reason and refuses before writing anything.
+   */
+  @Test
+  void providerKernelRefusesPortablePrefixes(@TempDir Path dir) throws Exception {
+    var provider = nativeAttentionProvider();
+    var matrix = provider.open(3).orElse(null);
+    assumeTrue(matrix != null, "Native matrix kernel unavailable");
+    Path model = PureJavaBackendTest.buildNanoModelFile(dir, new Random(42));
+    try (var backend = PureJavaBackend.load(model, matrix, BatchedCausalAttentionKernel.none())) {
+      assertThat(backend.portablePrefixCapabilities().status())
+          .isEqualTo(PortablePrefixCapabilities.Status.MATRIX_KERNEL_UNSUPPORTED);
+      var session = backend.openSession();
+      backend.prefill(session, new int[] {2, 3, 4, 5}, 0);
+      var prefix = backend.freezePrefix(session);
+      var output = new ByteArrayOutputStream();
+      assertThatThrownBy(() -> backend.writePrefix(prefix, 4, new DataOutputStream(output)))
+          .isInstanceOf(UnsupportedOperationException.class);
+      assertThat(output.size()).isZero();
     }
   }
 }

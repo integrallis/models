@@ -17,8 +17,11 @@ package com.integrallis.models.backend.purejava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.integrallis.models.api.InferenceSession;
+import com.integrallis.models.api.OptimizationStatus;
+import com.integrallis.models.api.PortablePrefixCapabilities;
 import com.integrallis.models.backend.purejava.LlavaBackend.LlavaPrefix;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -88,6 +91,33 @@ class LlavaPortablePrefixTest {
         .build();
   }
 
+  /**
+   * {@code LlavaBackend.load} takes a native matrix kernel from ServiceLoader when the native
+   * library is present: the release build, and {@code testWithNativeKernels} in every CI check.
+   * That kernel's cache transfer is not qualified, so on that route a backend must report {@code
+   * MATRIX_KERNEL_UNSUPPORTED} and refuse to fingerprint, and the transfer assertions below are
+   * skipped with that reason. On the Vector API route prefixes must be supported. The 0.5.24 dry
+   * run failed here because these tests assumed the Vector API route.
+   */
+  private static void requireTransferRoute(LlavaBackend llava) throws IOException {
+    boolean nativeMatrix =
+        llava.diagnostics().optimizations().stream()
+            .anyMatch(
+                decision ->
+                    decision.id().equals(PureJavaBackend.NATIVE_BATCHED_MATRIX_KERNEL)
+                        && decision.status() == OptimizationStatus.ENABLED);
+    if (!nativeMatrix) {
+      assertThat(llava.portablePrefixCapabilities().supported()).isTrue();
+      return;
+    }
+    assertThat(llava.portablePrefixCapabilities().status())
+        .isEqualTo(PortablePrefixCapabilities.Status.MATRIX_KERNEL_UNSUPPORTED);
+    assertThatThrownBy(llava::portablePrefixFingerprint)
+        .isInstanceOf(UnsupportedOperationException.class)
+        .hasMessageContaining("MATRIX_KERNEL_UNSUPPORTED");
+    assumeTrue(false, "native matrix kernel discovered: prefixes are refused on this route");
+  }
+
   private static byte[] export(LlavaBackend llava, LlavaPrefix prefix) throws IOException {
     var buffer = new ByteArrayOutputStream();
     llava.writePrefix(prefix, new DataOutputStream(buffer));
@@ -105,7 +135,7 @@ class LlavaPortablePrefixTest {
       throws Exception {
     try (var donor = LlavaBackend.load(text, projector);
         var receiver = LlavaBackend.load(text, projector)) {
-      assertThat(donor.portablePrefixCapabilities().supported()).isTrue();
+      requireTransferRoute(donor);
       assertThat(donor.imageTokenCount()).isEqualTo(SyntheticLlava.IMAGE_ROWS);
       LlavaPrefix prefix = donor.freezePrefix(readMixed(donor, imageA, imageB));
       int positions = HEAD.length + MIDDLE.length + TAIL.length + 2 * SyntheticLlava.IMAGE_ROWS;
@@ -147,6 +177,7 @@ class LlavaPortablePrefixTest {
       throws Exception {
     try (var donor = LlavaBackend.load(text, projector);
         var receiver = LlavaBackend.load(text, projector)) {
+      requireTransferRoute(donor);
       byte[] bytes = export(donor, donor.freezePrefix(readMixed(donor, imageA, imageB)));
       assertThatThrownBy(() -> importInto(receiver, bytes, expected(imageA, imageA)))
           .isInstanceOf(IOException.class)
@@ -175,6 +206,7 @@ class LlavaPortablePrefixTest {
   void aDifferentProjectorIsADifferentIdentity() throws Exception {
     try (var donor = LlavaBackend.load(text, projector);
         var receiver = LlavaBackend.load(text, otherProjector)) {
+      requireTransferRoute(donor);
       assertThat(donor.portablePrefixFingerprint())
           .isNotEqualTo(receiver.portablePrefixFingerprint());
       byte[] bytes = export(donor, donor.freezePrefix(readMixed(donor, imageA, imageB)));
@@ -188,6 +220,7 @@ class LlavaPortablePrefixTest {
   void aTamperedImageDigestABadFormatAndAnOverBudgetPayloadAreRefused() throws Exception {
     try (var donor = LlavaBackend.load(text, projector);
         var receiver = LlavaBackend.load(text, projector)) {
+      requireTransferRoute(donor);
       byte[] bytes = export(donor, donor.freezePrefix(readMixed(donor, imageA, imageB)));
       // The first image digest sits after magic(4) + identity(32) + count(4) + the head run
       // (kind 1 + length 4 + 2 tokens x 4) + the image's kind and length (5).

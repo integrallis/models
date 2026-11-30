@@ -226,7 +226,15 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   text-image-text-image-text prefixes continue exactly as the donor and as a recomputation, the
   images measurably change the logits, a changed image, changed tokens, a tampered digest, a
   different projector, a wrong format and an over-budget payload are each refused, and closing a
-  fork, freezing a session and foreign-backend use behave as documented.
+  fork, freezing a session and foreign-backend use behave as documented. Transfer needs the Vector
+  API route: when `backend-native` and its library are present, `LlavaBackend.load` takes the
+  native image-prefill kernel from ServiceLoader, whose cache transfer is not qualified, so
+  `portablePrefixCapabilities()` reports `MATRIX_KERNEL_UNSUPPORTED` and export is refused before
+  anything is written. `check` now also runs `backend-java`'s default tests with the native library
+  discoverable (`testWithNativeKernels`), the route the release build takes; the 0.5.24 dry run
+  failed on four of these tests that assumed the Vector API route. The new task also runs a native
+  attention round-trip test that had been skipped in every run and opened the image-prefill kernel;
+  it now pairs that attention with the plain native matrix kernel.
 
 
 - **`DecisionModel` auto-configuration in `models-spring-boot-starter` (#463).** On Spring AI 2.1
