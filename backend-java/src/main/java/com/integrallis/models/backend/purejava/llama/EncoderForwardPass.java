@@ -17,6 +17,7 @@ package com.integrallis.models.backend.purejava.llama;
 
 import com.integrallis.models.backend.purejava.SequenceEncoder;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
+import com.integrallis.models.backend.purejava.internal.ComputeThreads;
 import com.integrallis.models.backend.purejava.ops.RotaryTable;
 import com.integrallis.models.backend.purejava.ops.TensorOps;
 import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
@@ -205,23 +206,17 @@ public final class EncoderForwardPass implements SequenceEncoder {
   /**
    * How many positions to compute at once.
    *
-   * <p>Defaults to the available processors. The projections here are too narrow to trip vectors'
-   * own parallel-matmul threshold — the widest is under a million elements — so without this the
-   * whole encode runs on one core however many are free.
+   * <p>Defaults to {@link ComputeThreads#defaultThreads()}, the performance-core rule the GGUF
+   * executor and the native kernel pool use (#481): positions are joined at a barrier every layer,
+   * so an efficiency-core or SMT-sibling worker holds up the rest. The projections here are too
+   * narrow to trip vectors' own parallel-matmul threshold — the widest is under a million elements
+   * — so without this the whole encode runs on one core however many are free.
    *
    * <p>Settable to one via {@code -Dmodels.encoder.threads}, which is how a test pins the schedule
    * when it wants to prove the result does not depend on it.
    */
-  private static int resolveParallelism() {
-    String configured = System.getProperty(PARALLELISM_PROPERTY);
-    if (configured != null && !configured.isBlank()) {
-      int requested = Integer.parseInt(configured.trim());
-      if (requested < 1) {
-        throw new IllegalArgumentException(PARALLELISM_PROPERTY + " must be >= 1: " + requested);
-      }
-      return requested;
-    }
-    return Math.max(1, Runtime.getRuntime().availableProcessors());
+  static int resolveParallelism() {
+    return ComputeThreads.fromProperty(PARALLELISM_PROPERTY);
   }
 
   /**

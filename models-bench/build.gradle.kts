@@ -115,6 +115,11 @@ jmh {
     (project.findProperty("bench.model") as String?)?.let {
         jvmArgs.add("-Dmodels.bench.model=$it")
     }
+    // Extra JVM arguments for the benchmark forks, whitespace-separated, e.g. the -D fixture paths
+    // the pool-sizing benchmarks (#481) read. Configuration in data, not a recompile.
+    (project.findProperty("jmh.jvmArgsAppend") as String?)?.let {
+        jvmArgsAppend.addAll(it.trim().split(Regex("\\s+")))
+    }
     (project.findProperty("jmh.includes") as String?)?.let {
         includes.set(listOf(it))
     }

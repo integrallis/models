@@ -17,6 +17,7 @@ package com.integrallis.models.backend.nativekernel;
 
 import com.integrallis.models.backend.purejava.diagnostics.PerformanceCliff;
 import com.integrallis.models.backend.purejava.diagnostics.PerformanceCliffs;
+import com.integrallis.models.backend.purejava.internal.ComputeThreads;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -2305,10 +2306,11 @@ public final class NativeKernelLibrary implements AutoCloseable {
     }
   }
 
-  private static int configuredThreadCount() {
+  static int configuredThreadCount() {
     String configured = System.getProperty(THREAD_COUNT_PROPERTY);
     if (configured == null || configured.isBlank()) {
-      return Runtime.getRuntime().availableProcessors();
+      // The shared compute-thread rule, as NativeKernelSettings resolves it (#481).
+      return ComputeThreads.defaultThreads();
     }
     try {
       int threadCount = Integer.parseInt(configured);

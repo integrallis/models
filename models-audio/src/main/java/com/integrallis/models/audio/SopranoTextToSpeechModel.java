@@ -22,6 +22,7 @@ import com.integrallis.models.api.SamplingOptions;
 import com.integrallis.models.api.SpeechSynthesisOptions;
 import com.integrallis.models.api.TextToSpeechModel;
 import com.integrallis.models.backend.nativekernel.RustGgufBatchedMatrixKernel;
+import com.integrallis.models.backend.purejava.internal.ComputeThreads;
 import com.integrallis.models.runtime.Sampler;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -60,7 +61,7 @@ public final class SopranoTextToSpeechModel implements TextToSpeechModel {
         SopranoBackendEngine.load(
             modelPath,
             RustGgufBatchedMatrixKernel.openBundled(
-                nativeThreadRecommendation(Runtime.getRuntime().availableProcessors()))));
+                nativeThreadRecommendation(ComputeThreads.defaultThreads()))));
   }
 
   /** Opens Soprano with an explicit Models native projection library. */
@@ -71,8 +72,7 @@ public final class SopranoTextToSpeechModel implements TextToSpeechModel {
         SopranoBackendEngine.load(
             modelPath,
             RustGgufBatchedMatrixKernel.open(
-                nativeLibrary,
-                nativeThreadRecommendation(Runtime.getRuntime().availableProcessors()))));
+                nativeLibrary, nativeThreadRecommendation(ComputeThreads.defaultThreads()))));
   }
 
   static int nativeThreadRecommendation(int availableProcessors) {
