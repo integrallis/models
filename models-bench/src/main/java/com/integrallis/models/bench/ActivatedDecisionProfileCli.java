@@ -126,7 +126,8 @@ final class ActivatedDecisionProfileCli {
   }
 
   static int run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-decision-profile", args);
+    Configuration configuration = parse(provenance.arguments());
     String sourceSha256 = Hashing.sha256(configuration.records());
     if (!SOURCE_SHA256.equals(sourceSha256)) {
       throw new IllegalArgumentException(
@@ -218,6 +219,7 @@ final class ActivatedDecisionProfileCli {
       Files.createDirectories(parent);
     }
     mapper.writeValue(configuration.output().toFile(), report);
+    provenance.record(configuration.output(), List.of(configuration.model()));
     System.out.printf(
         "%s threshold=%.4f calibration=%.4f screen=%.4f calls=%d/%d no-calls=%d/%d report=%s%n",
         report.verdict(),

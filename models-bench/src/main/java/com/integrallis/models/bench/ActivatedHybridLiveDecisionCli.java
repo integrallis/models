@@ -103,7 +103,8 @@ final class ActivatedHybridLiveDecisionCli {
   }
 
   static int run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-hybrid-live-decision", args);
+    Configuration configuration = parse(provenance.arguments());
     requireHash(
         configuration.model(), ActivatedHybridDevelopmentCli.MODEL_SHA256, "base GGUF model");
     requireHash(
@@ -204,6 +205,7 @@ final class ActivatedHybridLiveDecisionCli {
       Files.createDirectories(parent);
     }
     mapper.writeValue(configuration.output().toFile(), report);
+    provenance.record(configuration.output(), List.of(configuration.model()));
     System.out.printf(
         "%s calls=%d/%d no-calls=%d/%d shared=%d/%d report=%s%n",
         summary.verdict(),

@@ -85,6 +85,34 @@ class Gemma3nConfigTest {
     assertThat(config.ownsKvCache(20)).isFalse();
   }
 
+  /**
+   * The published header carries no {@code rope.freq_base_swa}, and the reference then rotates the
+   * sliding layers at its hparams default of 10000 (llama-hparams.h, {@code
+   * rope_freq_base_train_swa}; gemma3n.cpp reads the key as optional) while the full layers use
+   * {@code rope.freq_base} = 1000000. Sharing one base for both left 24 of E2B's 30 layers rotating
+   * at the wrong frequency and the parity run at top-1 0.26.
+   */
+  @Test
+  void theSlidingLayersRotateAtTheReferenceDefaultBaseWhenTheFileDeclaresNone() {
+    Gemma3nConfig config = Gemma3nConfig.fromMetadata(new GgufMetadata(entries()));
+
+    assertThat(config.ropeTheta()).isEqualTo(1_000_000.0f);
+    assertThat(config.slidingRopeTheta()).isEqualTo(10_000.0f);
+    assertThat(config.ropeThetaFor(0)).isEqualTo(10_000.0f);
+    assertThat(config.ropeThetaFor(4)).isEqualTo(1_000_000.0f);
+  }
+
+  @Test
+  void aDeclaredSlidingRopeBaseIsHonoured() {
+    Map<String, GgufMetadataValue> entries = entries();
+    entries.put("gemma3n.rope.freq_base_swa", new GgufMetadataValue.Float32Value(50_000.0f));
+
+    Gemma3nConfig config = Gemma3nConfig.fromMetadata(new GgufMetadata(entries));
+
+    assertThat(config.ropeThetaFor(0)).isEqualTo(50_000.0f);
+    assertThat(config.ropeThetaFor(4)).isEqualTo(1_000_000.0f);
+  }
+
   @Test
   void anIntegerSharedKeyValueLayerCountIsRefusedRatherThanSilentlyIgnored() {
     Map<String, GgufMetadataValue> entries = entries();

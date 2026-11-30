@@ -38,7 +38,9 @@ public final class VisionTaskQualificationCli {
 
   private VisionTaskQualificationCli() {}
 
-  public static void main(String[] args) throws Exception {
+  public static void main(String[] arguments) throws Exception {
+    RunProvenance.Run provenance = RunProvenance.begin("vision-task-qualification", arguments);
+    String[] args = provenance.arguments();
     if (args.length != 4) {
       throw new IllegalArgumentException(
           "Usage: text.gguf mmproj.gguf cases.json output-directory");
@@ -71,6 +73,7 @@ public final class VisionTaskQualificationCli {
       }
       runCases(backend, corpus, output);
     }
+    provenance.record(output, List.of(Path.of(args[0]), Path.of(args[1])));
   }
 
   private static void runCases(ImageInferenceBackend backend, Path corpus, Path output)

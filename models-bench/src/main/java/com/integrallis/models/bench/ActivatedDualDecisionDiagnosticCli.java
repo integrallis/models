@@ -73,8 +73,9 @@ final class ActivatedDualDecisionDiagnosticCli {
       List<Observation> observations) {}
 
   static int run(String[] args) throws IOException {
+    RunProvenance.Run provenance = RunProvenance.begin("activated-dual-decision-diagnostic", args);
     ActivatedDecisionProfileCli.Configuration configuration =
-        ActivatedDecisionProfileCli.parse(args);
+        ActivatedDecisionProfileCli.parse(provenance.arguments());
     String sourceSha256 = Hashing.sha256(configuration.records());
     if (!ActivatedDecisionProfileCli.SOURCE_SHA256.equals(sourceSha256)) {
       throw new IllegalArgumentException("dual diagnostic requires the exposed V15 records");
@@ -165,6 +166,7 @@ final class ActivatedDualDecisionDiagnosticCli {
       Files.createDirectories(parent);
     }
     mapper.writeValue(configuration.output().toFile(), report);
+    provenance.record(configuration.output(), List.of(configuration.model()));
     System.out.printf(
         Locale.ROOT,
         "score = specialist + %.2f * base; call when score > %.6f%n",

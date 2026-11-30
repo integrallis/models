@@ -234,7 +234,8 @@ final class ActivatedAnswerabilityQualificationCli {
   }
 
   static int run(String[] args) throws Exception {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-answerability", args);
+    Configuration configuration = parse(provenance.arguments());
     JsonNode window = JSON.readTree(configuration.window().toFile());
     JsonNode suite = suite(window, configuration.suite());
     List<Case> cases = cases(suite);
@@ -346,6 +347,7 @@ final class ActivatedAnswerabilityQualificationCli {
             summary,
             List.copyOf(results));
     JSON.writerWithDefaultPrettyPrinter().writeValue(configuration.report().toFile(), report);
+    provenance.record(configuration.report(), List.of(configuration.model()));
     System.out.printf(
         "%s backend=%s arm=%s suite=%s cases=%d structured=%.4f balancedAccuracy=%.4f shared=%d"
             + " complete=%s%n",

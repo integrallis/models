@@ -100,7 +100,8 @@ final class DecodeChurnCli {
   private DecodeChurnCli() {}
 
   static void run(String[] args) throws Exception {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("decode-churn", args);
+    Configuration configuration = parse(provenance.arguments());
     String previousContext = System.getProperty(PureJavaBackend.MAX_CONTEXT_LENGTH_PROPERTY);
     if (configuration.contextLength() > 0) {
       System.setProperty(
@@ -117,6 +118,7 @@ final class DecodeChurnCli {
                       : model.load(),
               configuration);
       write(configuration.output(), result);
+      provenance.record(configuration.output(), List.of(model.artifact()));
       printSummary(result, configuration.output());
     } finally {
       if (previousContext == null) {

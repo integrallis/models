@@ -226,7 +226,15 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   text-image-text-image-text prefixes continue exactly as the donor and as a recomputation, the
   images measurably change the logits, a changed image, changed tokens, a tampered digest, a
   different projector, a wrong format and an over-budget payload are each refused, and closing a
-  fork, freezing a session and foreign-backend use behave as documented.
+  fork, freezing a session and foreign-backend use behave as documented. Transfer needs the Vector
+  API route: when `backend-native` and its library are present, `LlavaBackend.load` takes the
+  native image-prefill kernel from ServiceLoader, whose cache transfer is not qualified, so
+  `portablePrefixCapabilities()` reports `MATRIX_KERNEL_UNSUPPORTED` and export is refused before
+  anything is written. `check` now also runs `backend-java`'s default tests with the native library
+  discoverable (`testWithNativeKernels`), the route the release build takes; the 0.5.24 dry run
+  failed on four of these tests that assumed the Vector API route. The new task also runs a native
+  attention round-trip test that had been skipped in every run and opened the image-prefill kernel;
+  it now pairs that attention with the plain native matrix kernel.
 
 
 - **`DecisionModel` auto-configuration in `models-spring-boot-starter` (#463).** On Spring AI 2.1
@@ -325,6 +333,19 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   `softmax(logits)` in one pass without materialising the log-probability vector.
 
 ### Fixed
+
+- **Tokenizer BOS follows llama.cpp on raw text (architecture parity).** A byte-level BPE model
+  whose GGUF declares no `add_bos_token` gets a BOS on raw text only for llama.cpp's listed
+  pre-tokenizers (`llama-bpe`, `llama3`, `lfm2`, `tekken`, `pixtral`, `chameleon` and the rest of
+  `src/llama-vocab.cpp`'s list) or Gemma 4. A model whose own chat template opens with `bos_token`
+  still gets one on template-rendered prompts, never a second one. Before, such a template also put
+  a BOS on raw text: Hunyuan 0.5B encoded every raw prompt with a BOS llama.cpp does not add, and
+  every rendered chat prompt with two. Of the local byte-level GGUFs, only Hunyuan changes.
+- **`deepseek-v3`, `hunyuan-dense`, `hy_v4` and `joyai-llm` pre-tokenizers.** They fell back to no
+  pre-splitting, so numbers split differently from llama.cpp. They now use llama.cpp's three-regex
+  group (digits in runs of at most three, CJK and kana runs, then words and punctuation).
+- **`logit-dump` compares prompt tokenization as an application tokenizes:** raw prompts through
+  `encode(String)`, template text through `encodeControl`, with the first differing index reported.
 
 - **The reranker canary now runs the release it names (#507).** In a configuration of
   `:backend-java`, Gradle resolved `com.integrallis:backend-java:<release>` to the project itself,

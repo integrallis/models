@@ -145,7 +145,8 @@ final class ActivatedPrefixSharingBenchmarkCli {
   }
 
   static int run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-prefix-sharing", args);
+    Configuration configuration = parse(provenance.arguments());
     List<Measurement> measurements = new ArrayList<>();
     List<TierSummary> summaries = new ArrayList<>();
     BenchmarkEnvironment environment = BenchmarkEnvironment.capture();
@@ -241,6 +242,7 @@ final class ActivatedPrefixSharingBenchmarkCli {
             memoryComplete,
             qualified);
     write(configuration.report(), report);
+    provenance.record(configuration.report(), List.of(configuration.model()));
     System.out.printf(
         "%s crossover=%s 4k-improvement=%.1f%% peak-rss=%d report=%s%n",
         qualified ? "PASS" : "FAIL",

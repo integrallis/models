@@ -23,6 +23,7 @@ import com.integrallis.models.bench.ProfileSupport.ProfileRecording;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -48,7 +49,8 @@ final class DecodeProfileCli {
   private DecodeProfileCli() {}
 
   static void run(String[] args) throws Exception {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("profile-decode", args);
+    Configuration configuration = parse(provenance.arguments());
     System.setProperty(
         "models.purejava.maxContextLength", Integer.toString(configuration.contextLength()));
     // Default stays pure-Java. --native injects the installed kernel so the profile describes the
@@ -72,6 +74,7 @@ final class DecodeProfileCli {
           result.gcPauseMillis(),
           configuration.output().toAbsolutePath());
     }
+    provenance.record(configuration.output(), List.of(configuration.model().artifact()));
   }
 
   static Configuration parse(String[] args) throws IOException {

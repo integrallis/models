@@ -120,7 +120,8 @@ final class Needle2ToolQualificationCli {
   }
 
   static int run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("needle2-tool-qualification", args);
+    Configuration configuration = parse(provenance.arguments());
     String artifactSha256 = Hashing.sha256(configuration.model());
     if (!ARTIFACT_SHA256.equals(artifactSha256)) {
       throw new IllegalArgumentException(
@@ -207,6 +208,7 @@ final class Needle2ToolQualificationCli {
             results,
             true);
     write(configuration.report(), mapper, report);
+    provenance.record(configuration.report(), List.of(configuration.model()));
     System.out.printf(
         "%s structured=%.3f selection=%.3f schema=%.3f declared-only=%.3f "
             + "arguments=%.3f refusal=%.3f report=%s%n",

@@ -23,6 +23,7 @@ import com.integrallis.models.bench.ProfileSupport.ProfileRecording;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -38,7 +39,8 @@ final class PrefillProfileCli {
   private PrefillProfileCli() {}
 
   static void run(String[] args) throws Exception {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("profile-prefill", args);
+    Configuration configuration = parse(provenance.arguments());
     System.setProperty(
         "models.purejava.maxContextLength", Integer.toString(configuration.contextLength()));
     try (InferenceBackend backend = configuration.model().load();
@@ -55,6 +57,7 @@ final class PrefillProfileCli {
           result.gcPauseMillis(),
           configuration.output().toAbsolutePath());
     }
+    provenance.record(configuration.output(), List.of(configuration.model().artifact()));
   }
 
   static Configuration parse(String[] args) throws IOException {
