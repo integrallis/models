@@ -4,6 +4,39 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+## [0.5.24] - 2026-11-30
+
+Fixes Qwen3.5 dropping standalone double quotes when decoding (#493), and pins Vectors 0.1.46 for
+its Q5_0 fix on 128-bit hosts such as Apple Silicon. Adds fitted decision artifacts to the Spring
+AI `DecisionModel`, packed multi-document embedding on every encoder route, and opt-in KV-aware
+routing. Read the compatibility notes before upgrading.
+
+**Compatibility:**
+
+- Portable prefixes exported by 0.5.23 are refused on import. The prefix fingerprint now covers
+  the decoder's implementation classes, so the refusal fails closed.
+- `RoutingContinuity`, `RoutingDecision`, `GenerationMetrics`, `VirtualChatModel.Turn`,
+  `MemberState` and `Response` gained record components. The previous constructors remain, so
+  compiled callers keep linking. Source that deconstructs these records needs updating, and
+  `equals` compares the new fields.
+- `models-spring-ai` exposes `models-decisions` as an API dependency.
+- `embedAll` on BERT, `gemma-embedding` and EmbeddingGemma 2 now packs documents into one pass by
+  default. Each row is bit-identical to embedding the text alone on the synthetic models CI runs.
+  The real-weight checks are integration tests outside `check`.
+- Qwen3.5 backends now report shared prefixes, so multi-question decisions and the pipeline fork
+  a shared prefix on Qwen3.5 where they previously read each prompt whole.
+
+**Not covered by CI:** fitted decisions on a real model (`decisionCalibrationIntegrationTest`), the
+starter end to end, `FusedInferenceBackend` beyond a toy backend, and real-weight LLaVA
+portable-prefix and bge-m3 parity tests. Fitted artifacts need a backend that exposes hidden
+states; `RustFfmBackend` and Qwen3.5 refuse a registration when the adapter is built.
+
+**Qualification:** the published Qwen3.5 qualification records were measured with the tokenizer
+that dropped quotes, so they describe output this release no longer produces.
+
+**`backend-cuda`:** remains opt-in and unchanged since 0.5.23. Its last recorded G1 result is
+exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.00x gate.
+
 ### Added
 
 - **`models-bench` replays agent sessions beside cold prefill, and measures decode gaps under
@@ -93,96 +126,6 @@ All notable changes to models are documented here.
     `RuntimeException`/`Error` on both session kinds, and unconstrained sequential generation still
     wraps it in `RuntimeException("Generation error")`.
 
-### Changed
-
-- **`embedAll` embeds independent documents together on every encoder route, in bounded batches
-  (#390).** `GgufEmbeddingBackend.embedAll` called `embed` once per text on every model that pools
-  internally (BERT, `gemma-embedding` such as EmbeddingGemma 300M, EmbeddingGemma 2), and a decoder
-  with more texts than its session capacity also fell back to one text at a time. Encoders now
-  pack a batch of documents end to end through one pass (`SequenceEncoder.encodeAll`,
-  `PureJavaBackend.embedSequences`): projections run over every row, while rotary positions,
-  attention, sliding windows and pooling stay inside each document. The decoder route keeps one
-  session per document and now splits long lists into batches instead of abandoning batching.
-  Batches close at `maxBatchDocuments` (default 16, and never more than a decoder's session
-  capacity) or `maxBatchTokens` (default: 4096 or the model's context capacity, whichever is smaller, so
-  a batch never holds more tokens than one full-length document already may); a longer document runs alone. Each
-  row is bit-identical to embedding that text alone, regardless of batch neighbours or order, on
-  synthetic models for all three encoder passes and the decoder route
-  (`MultiDocumentEmbeddingTest`, `BertForwardPassRaggedBatchTest`), and on real weights with the
-  Java projections and the Rust kernel (`multiDocumentEmbeddingModelTest`). The single-sequence
-  BERT, `gemma-embedding` and EmbeddingGemma 2 paths are now the packed pass with one document,
-  and BERT's attention scores are sized to the longest document rather than the square of the
-  packed length. LFM2 encoders keep one-at-a-time encoding: their centred convolution is not yet
-  segment-aware. Mean and CLS pooling over a decoder have no batched route and say so. No speedup
-  is claimed: dedicated-host throughput and peak-memory measurement remain.
-
-- **Session image rows are prefilled in batches (#492).** `prefillEmbeddings(Session, ...)`, the
-  path #425 added so an image can sit in a portable session prefix, read rows one position at a
-  time, one matrix-vector product per row and layer. With batched prefill configured, it now takes
-  the session's ragged batch path, the one session token prefill already uses. Each row's
-  key/value state is stored before any row of its chunk attends, so the causal boundary is
-  unchanged. An image row gives exactly what a token with that embedding gives on the same path
-  (`LlamaHiddenStatePrefillTest`), within reduction tolerance of the row path. No speedup is
-  claimed until it is measured under a frozen protocol.
-
-### Fixed
-
-- **The reranker canary now runs the release it names (#507).** In a configuration of
-  `:backend-java`, Gradle resolved `com.integrallis:backend-java:<release>` to the project itself,
-  and the release's `models-api` to the `:models-api` project. From the canary's introduction
-  (2026-11-14) its "released" arm therefore ran this build's jars, so every speed ratio and every
-  token-exact check compared the build with itself, and a passing canary said nothing about the
-  release. The lock also forced this build's Vectors onto the baseline. The baseline is now a
-  detached, unlocked configuration with every in-build project substituted by its released
-  module, so it resolves `backend-java-0.5.22.jar`, `models-api-0.5.22.jar` and
-  `vectors-core-0.1.36.jar` from Maven Central. Both arms now run runtime jars followed by this
-  build's test output, where the candidate used to run from loose main class directories.
-  The ABBA order now applies within each pass of JVMs, not once over whole rounds of five: two
-  arms running the same jars read cold load up to 9% apart at under 2% noise when each round's
-  JVMs ran back to back. `-Pcanary.selfTest=true` runs this build in both arms to measure the
-  instrument's own bias.
-- **bge-m3 (XLM-RoBERTa) loads on the BERT path (#483).** `gpustack/bge-m3-GGUF` stores its
-  single token-type row as the one-dimensional `token_types.weight [1024]`, and `BertWeights`
-  accepted only `[dim, n]`, so the model could not be loaded. A one-dimensional table is now read
-  as one row, as llama.cpp reads it; `BertWeightsTokenTypesTest` fails without the change and
-  shows the two layouts encode identically. On the pinned Q8_0 the runtime then matches llama.cpp
-  `918fe468` at min cosine 0.99976 on the committed 8 probes and 0.99953 on 44 WMT24++ sentences in
-  ten languages, with token ids identical to llama.cpp and to BAAI's `tokenizer.json` on all 52;
-  the GGUF's position table is HF's shifted by two rows, bit for bit
-  (`benchmark-results/2026-11-28-bge-m3-intake/`). The models-bench `embedding-equivalence` gate
-  gains a bge-m3 reference and `--probes`/`--reference` to run a caller's probe file against the
-  reference generated from it, with the same digest checks. `BgeM3EmbeddingModelFixtureIntegrationTest`
-  (`:backend-java:bgeM3EmbeddingIntegrationTest`) runs when the fixture is installed.
-- **A decision asked beside others now reads the same tokens as when asked alone (#490).**
-  `LetterDecisionEvaluator` encoded the state alone, froze it, and appended each encoded suffix.
-  A byte-pair tokenizer can merge the state's last token with the suffix's leading newline: on
-  Qwen3 1.7B, `" ?"` is token 937 alone, and `" ?\n"` is token 17607 in the whole prompt. So with two or
-  more questions, every question read a token sequence it never reads alone, and its answer
-  depended on what else was asked. On the letter path that moved the distribution. On the new
-  fitted path, it fed the head a hidden state it was not harvested on: 10 of 10 TREC sealed items
-  differed, by up to 0.423. The shared prefix now stops at the longest prefix of the state's tokens
-  that every whole-prompt encoding starts with, and each question reads the rest of its own
-  whole-prompt tokens. The state is still read once. `sharingThePrefixFeedsEachQuestionTheTokensItReadsAlone`
-  (a scripted tokenizer that merges `?\n`) fails on the previous code.
-- **Qwen3.5 no longer loses standalone double quotes when decoding (#493).** A GGUF that
-  declares neither `tokenizer.ggml.bos_token_id` nor `cls_token_id` was given BOS id 1, and every
-  decode path dropped that id. In Qwen3.5's vocabulary id 1 is an ordinary `"`, so a quote before
-  a newline or at the end of the text vanished and pretty-printed JSON did not parse. The fallback
-  to 1 now applies only when token 1 is not an ordinary token (as `<s>` is not), and decode drops
-  the BOS id only when it is a control or unknown token, as llama.cpp's detokenizer does.
-  `Tokenizer.bosToken()` returns `-1` for a vocabulary with no BOS, and embedding an empty input
-  on such a model uses the EOS token. The other six local GGUF tokenizers (LFM2, LFM2.5, Laya,
-  Qwen3, Qwen2.5, MiniLM) decode and encode as before.
-- **A portable session prefix no longer carries native attention state (#425).** The batched
-  attention kernel serves only a backend's default sequence; sessions run on the Java KV cache.
-  Since 0.5.20 `writePrefix` bundled the kernel's retained store (the default sequence's) with a
-  session prefix, and `readPrefix` wrote it over the receiver's live default-sequence store. Export
-  now writes a zero attention length, import refuses any other value before touching the receiver,
-  and `portablePrefixBytes` no longer counts the store. `PortablePrefixAttentionOwnershipTest`
-  reproduces the defect without the native library (a kernel that retains state and records
-  exports and imports) and fails on the previous code.
-
-### Added
 
 - **Validation instruments against llama.cpp and the released build (#477).** Four harness
   changes; no kernel and no catalog policy changed.
@@ -285,7 +228,6 @@ All notable changes to models are documented here.
   different projector, a wrong format and an over-budget payload are each refused, and closing a
   fork, freezing a session and foreign-backend use behave as documented.
 
-### Added
 
 - **`DecisionModel` auto-configuration in `models-spring-boot-starter` (#463).** On Spring AI 2.1
   or later, `integrallis.models.decision.enabled=true` contributes `modelsDecisionModel`, a
@@ -346,11 +288,98 @@ All notable changes to models are documented here.
 
 ### Changed
 
+- **`embedAll` embeds independent documents together on every encoder route, in bounded batches
+  (#390).** `GgufEmbeddingBackend.embedAll` called `embed` once per text on every model that pools
+  internally (BERT, `gemma-embedding` such as EmbeddingGemma 300M, EmbeddingGemma 2), and a decoder
+  with more texts than its session capacity also fell back to one text at a time. Encoders now
+  pack a batch of documents end to end through one pass (`SequenceEncoder.encodeAll`,
+  `PureJavaBackend.embedSequences`): projections run over every row, while rotary positions,
+  attention, sliding windows and pooling stay inside each document. The decoder route keeps one
+  session per document and now splits long lists into batches instead of abandoning batching.
+  Batches close at `maxBatchDocuments` (default 16, and never more than a decoder's session
+  capacity) or `maxBatchTokens` (default: 4096 or the model's context capacity, whichever is smaller, so
+  a batch never holds more tokens than one full-length document already may); a longer document runs alone. Each
+  row is bit-identical to embedding that text alone, regardless of batch neighbours or order, on
+  synthetic models for all three encoder passes and the decoder route
+  (`MultiDocumentEmbeddingTest`, `BertForwardPassRaggedBatchTest`), and on real weights with the
+  Java projections and the Rust kernel (`multiDocumentEmbeddingModelTest`). The single-sequence
+  BERT, `gemma-embedding` and EmbeddingGemma 2 paths are now the packed pass with one document,
+  and BERT's attention scores are sized to the longest document rather than the square of the
+  packed length. LFM2 encoders keep one-at-a-time encoding: their centred convolution is not yet
+  segment-aware. Mean and CLS pooling over a decoder have no batched route and say so. No speedup
+  is claimed: dedicated-host throughput and peak-memory measurement remain.
+
+- **Session image rows are prefilled in batches (#492).** `prefillEmbeddings(Session, ...)`, the
+  path #425 added so an image can sit in a portable session prefix, read rows one position at a
+  time, one matrix-vector product per row and layer. With batched prefill configured, it now takes
+  the session's ragged batch path, the one session token prefill already uses. Each row's
+  key/value state is stored before any row of its chunk attends, so the causal boundary is
+  unchanged. An image row gives exactly what a token with that embedding gives on the same path
+  (`LlamaHiddenStatePrefillTest`), within reduction tolerance of the row path. No speedup is
+  claimed until it is measured under a frozen protocol.
+
+
 - **`FusionMath` and `FusionRule` moved from `models-bench` to `models-runtime`**
   (`com.integrallis.models.runtime.fusion`), unchanged in behaviour, so the runtime backend and the
   bench share one implementation. `FusionMath.entropyOfLogits` is new: the entropy of
   `softmax(logits)` in one pass without materialising the log-probability vector.
 
+### Fixed
+
+- **The reranker canary now runs the release it names (#507).** In a configuration of
+  `:backend-java`, Gradle resolved `com.integrallis:backend-java:<release>` to the project itself,
+  and the release's `models-api` to the `:models-api` project. From the canary's introduction
+  (2026-11-14) its "released" arm therefore ran this build's jars, so every speed ratio and every
+  token-exact check compared the build with itself, and a passing canary said nothing about the
+  release. The lock also forced this build's Vectors onto the baseline. The baseline is now a
+  detached, unlocked configuration with every in-build project substituted by its released
+  module, so it resolves `backend-java-0.5.22.jar`, `models-api-0.5.22.jar` and
+  `vectors-core-0.1.36.jar` from Maven Central. Both arms now run runtime jars followed by this
+  build's test output, where the candidate used to run from loose main class directories.
+  The ABBA order now applies within each pass of JVMs, not once over whole rounds of five: two
+  arms running the same jars read cold load up to 9% apart at under 2% noise when each round's
+  JVMs ran back to back. `-Pcanary.selfTest=true` runs this build in both arms to measure the
+  instrument's own bias.
+- **bge-m3 (XLM-RoBERTa) loads on the BERT path (#483).** `gpustack/bge-m3-GGUF` stores its
+  single token-type row as the one-dimensional `token_types.weight [1024]`, and `BertWeights`
+  accepted only `[dim, n]`, so the model could not be loaded. A one-dimensional table is now read
+  as one row, as llama.cpp reads it; `BertWeightsTokenTypesTest` fails without the change and
+  shows the two layouts encode identically. On the pinned Q8_0 the runtime then matches llama.cpp
+  `918fe468` at min cosine 0.99976 on the committed 8 probes and 0.99953 on 44 WMT24++ sentences in
+  ten languages, with token ids identical to llama.cpp and to BAAI's `tokenizer.json` on all 52;
+  the GGUF's position table is HF's shifted by two rows, bit for bit
+  (`benchmark-results/2026-11-28-bge-m3-intake/`). The models-bench `embedding-equivalence` gate
+  gains a bge-m3 reference and `--probes`/`--reference` to run a caller's probe file against the
+  reference generated from it, with the same digest checks. `BgeM3EmbeddingModelFixtureIntegrationTest`
+  (`:backend-java:bgeM3EmbeddingIntegrationTest`) runs when the fixture is installed.
+- **A decision asked beside others now reads the same tokens as when asked alone (#490).**
+  `LetterDecisionEvaluator` encoded the state alone, froze it, and appended each encoded suffix.
+  A byte-pair tokenizer can merge the state's last token with the suffix's leading newline: on
+  Qwen3 1.7B, `" ?"` is token 937 alone, and `" ?\n"` is token 17607 in the whole prompt. So with two or
+  more questions, every question read a token sequence it never reads alone, and its answer
+  depended on what else was asked. On the letter path that moved the distribution. On the new
+  fitted path, it fed the head a hidden state it was not harvested on: 10 of 10 TREC sealed items
+  differed, by up to 0.423. The shared prefix now stops at the longest prefix of the state's tokens
+  that every whole-prompt encoding starts with, and each question reads the rest of its own
+  whole-prompt tokens. The state is still read once. `sharingThePrefixFeedsEachQuestionTheTokensItReadsAlone`
+  (a scripted tokenizer that merges `?\n`) fails on the previous code.
+- **Qwen3.5 no longer loses standalone double quotes when decoding (#493).** A GGUF that
+  declares neither `tokenizer.ggml.bos_token_id` nor `cls_token_id` was given BOS id 1, and every
+  decode path dropped that id. In Qwen3.5's vocabulary id 1 is an ordinary `"`, so a quote before
+  a newline or at the end of the text vanished and pretty-printed JSON did not parse. The fallback
+  to 1 now applies only when token 1 is not an ordinary token (as `<s>` is not), and decode drops
+  the BOS id only when it is a control or unknown token, as llama.cpp's detokenizer does.
+  `Tokenizer.bosToken()` returns `-1` for a vocabulary with no BOS, and embedding an empty input
+  on such a model uses the EOS token. The other six local GGUF tokenizers (LFM2, LFM2.5, Laya,
+  Qwen3, Qwen2.5, MiniLM) decode and encode as before.
+- **A portable session prefix no longer carries native attention state (#425).** The batched
+  attention kernel serves only a backend's default sequence; sessions run on the Java KV cache.
+  Since 0.5.20 `writePrefix` bundled the kernel's retained store (the default sequence's) with a
+  session prefix, and `readPrefix` wrote it over the receiver's live default-sequence store. Export
+  now writes a zero attention length, import refuses any other value before touching the receiver,
+  and `portablePrefixBytes` no longer counts the store. `PortablePrefixAttentionOwnershipTest`
+  reproduces the defect without the native library (a kernel that retains state and records
+  exports and imports) and fails on the previous code.
 
 ### Documentation
 
