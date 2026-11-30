@@ -326,7 +326,8 @@ final class Gemma3nWeights {
     requireToken(token);
     GgufTensorValues.dequantizeRow(
         perLayerTokenEmbedding, perLayerTokenEmbeddingType, token, perLayerTotalDim, output);
-    float scale = (float) Math.sqrt(perLayerTotalDim / layers.length);
+    int perLayerWidth = perLayerTotalDim / layers.length; // exact: total = layers x width
+    float scale = (float) Math.sqrt((double) perLayerWidth);
     for (int index = 0; index < perLayerTotalDim; index++) {
       output[index] *= scale;
     }
