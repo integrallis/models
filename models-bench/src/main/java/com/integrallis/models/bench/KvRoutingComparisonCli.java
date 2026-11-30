@@ -141,7 +141,7 @@ final class KvRoutingComparisonCli {
   }
 
   static WorkloadVerdict workload(Path directory) throws IOException {
-    String name = directory.getFileName().toString();
+    String name = String.valueOf(directory.toAbsolutePath().normalize().getFileName());
     List<String> invalid = new ArrayList<>();
     List<List<KvRoutingQualificationCli.Report>> blocks = new ArrayList<>();
     try (Stream<Path> children = Files.list(directory)) {
