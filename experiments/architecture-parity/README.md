@@ -96,7 +96,7 @@ read from its own header (a range request) before this table was frozen.
 | `hunyuan-dense` | `bartowski/tencent_Hunyuan-0.5B-Instruct-GGUF` `tencent_Hunyuan-0.5B-Instruct-Q4_0.gguf` | `13f644b4c489` | 0.34 GB |
 | `phi3` | `microsoft/Phi-3-mini-4k-instruct-gguf` `Phi-3-mini-4k-instruct-q4.gguf` | `a64113399c2f` | 2.2 GB |
 | `mistral3` | `mistralai/Ministral-3-3B-Instruct-2512-GGUF` `Ministral-3-3B-Instruct-2512-Q4_K_M.gguf` | `eb599d408350` | 2.15 GB |
-| `mellum` | `JetBrains/Mellum2.1-12B-A2.5B-Instruct-GGUF` `Mellum2.1-12B-A2.5B-Instruct-Q4_K_M.gguf` (the Mellum2 repository is gated; Mellum2.1 is public) | `a7b59537ac5f` | 8.07 GB |
+| `mellum` | `JetBrains/Mellum2.1-12B-A2.5B-Instruct-GGUF` `Mellum2.1-12B-A2.5B-Instruct-Q4_K_M.gguf` (the publisher's GGUF; the Mellum 2 collection publishes Safetensors only) | `a7b59537ac5f` | 8.07 GB |
 | `qwen3moe` | `ggml-org/Qwen3-30B-A3B-GGUF` `Qwen3-30B-A3B-Q4_K_M.gguf` | `5e715e4820c9` | 18.56 GB |
 | `qwen35moe` | `bartowski/Qwen_Qwen3.5-35B-A3B-GGUF` `Qwen_Qwen3.5-35B-A3B-Q4_0.gguf` | `3d2a22d4eb63` | 20.84 GB |
 | `qwen3next` | `unsloth/Qwen3-Next-80B-A3B-Instruct-GGUF` `Qwen3-Next-80B-A3B-Instruct-Q4_0.gguf` | `6688872b7a4e` | 45.31 GB |
@@ -106,6 +106,12 @@ read from its own header (a range request) before this table was frozen.
 | `deepseek2` | `second-state/DeepSeek-V2-Lite-Chat-GGUF` `DeepSeek-V2-Lite-Chat-Q4_0.gguf` | `fbba16c9ee1b` | 8.91 GB |
 | `gemma3n` | `ggml-org/gemma-3n-E2B-it-GGUF` `gemma-3n-E2B-it-Q8_0.gguf` | `989cffaba239` | 4.79 GB |
 | GLiNER2 | `fastino/gliner2-base-v1` `model.safetensors` | `f9634218e535` | 0.83 GB |
+
+Mellum 2 itself (owner decision, 2026-11-30, before any `mellum` data): `JetBrains/Mellum2-12B-A2.5B-Instruct`
+Safetensors from the [Mellum 2 collection](https://huggingface.co/collections/JetBrains/mellum-2) are
+converted with `convert_hf_to_gguf.py` at the oracle revision and quantized to Q4_K_M with that
+revision's `llama-quantize`; the converted file runs the same protocol once. The Mellum2.1 file
+above is the CI fixture, because a file we produced is not a published artifact.
 
 Oracles for the non-decoder rows:
 
