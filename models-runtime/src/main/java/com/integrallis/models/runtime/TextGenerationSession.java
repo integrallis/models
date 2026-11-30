@@ -60,6 +60,8 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
   private final SharedPromptPrefix origin;
   private final Runnable closeListener;
   private final AtomicBoolean closed = new AtomicBoolean();
+  private final AtomicReference<PromptStateLifecycle> lifecycle =
+      new AtomicReference<>(PromptStateLifecycle.none());
 
   TextGenerationSession(
       BatchInferenceBackend backend,
@@ -137,6 +139,29 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
     return continuousBatching == null
         ? generationLoop.lastGenerationMetrics()
         : continuousBatchingState.lastGenerationMetrics();
+  }
+
+  /**
+   * Returns the cumulative resets and discards of this session's retained prompt state (#395).
+   *
+   * <p>Reading it takes no lock and never waits for an operation in progress, and it stays readable
+   * after the session closes. Subtract an earlier snapshot ({@link PromptStateLifecycle#since}) to
+   * find the events between two points.
+   */
+  public PromptStateLifecycle promptStateLifecycle() {
+    return lifecycle.get();
+  }
+
+  /**
+   * Returns the bytes of the immutable shared prefix this session was forked from, or zero for a
+   * session not forked from one.
+   *
+   * <p>{@link #allocatedInferenceStateBytes()} includes this storage, and every other open fork of
+   * the same prefix references it too, so it is owned by the prefix rather than by any one session.
+   * {@link #residentStateBytes(java.util.Collection)} counts it once.
+   */
+  public long sharedPrefixStorageBytes() {
+    return origin == null ? 0 : origin.sharedBytes();
   }
 
   /** Returns the physical bytes allocated for this session's backend state, when measurable. */
@@ -299,12 +324,15 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
     requireOutsideSchedulerCallback();
     synchronized (operationLock) {
       requireOpen();
-      if (continuousBatching != null) {
-        return continuousBatching.prefill(continuousBatchingState, prompt);
-      }
-      synchronized (executionLock) {
-        return generationLoop.prefillPrompt(prompt);
-      }
+      return recordingDiscards(
+          () -> {
+            if (continuousBatching != null) {
+              return continuousBatching.prefill(continuousBatchingState, prompt);
+            }
+            synchronized (executionLock) {
+              return generationLoop.prefillPrompt(prompt);
+            }
+          });
     }
   }
 
@@ -319,7 +347,7 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
             "prefilling trusted token IDs is not supported by continuous batching");
       }
       synchronized (executionLock) {
-        return generationLoop.prefillTokens(promptTokens);
+        return recordingDiscards(() -> generationLoop.prefillTokens(promptTokens));
       }
     }
   }
@@ -334,7 +362,7 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
             "next-token scoring is not supported by continuous batching");
       }
       synchronized (executionLock) {
-        return generationLoop.nextTokenLogits(prompt);
+        return recordingDiscards(() -> generationLoop.nextTokenLogits(prompt));
       }
     }
   }
@@ -349,7 +377,7 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
             "next-token hidden-state scoring is not supported by continuous batching");
       }
       synchronized (executionLock) {
-        return generationLoop.nextTokenHiddenState(prompt);
+        return recordingDiscards(() -> generationLoop.nextTokenHiddenState(prompt));
       }
     }
   }
@@ -365,10 +393,14 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
     synchronized (operationLock) {
       requireOpen();
       synchronized (executionLock) {
+        int retainedBefore = retainedPromptTokenCount();
         generationLoop.invalidatePromptCache();
         if (continuousBatchingState != null) {
           continuousBatchingState.invalidatePromptCache();
         }
+        int keptPrefix = preparedPrefixTokens == null ? 0 : preparedPrefixTokens.length;
+        lifecycle.updateAndGet(
+            current -> current.plusReset(Math.max(0, retainedBefore - keptPrefix)));
         if (preparedPrefixTokens == null) {
           backend.reset();
         } else {
@@ -592,6 +624,18 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
       SamplingOptions options,
       TokenStream stream,
       TokenConstraint constraint) {
+    recordingDiscards(
+        () -> {
+          executePrepared(prepared, options, stream, constraint);
+          return null;
+        });
+  }
+
+  private void executePrepared(
+      PreparedPrompt prepared,
+      SamplingOptions options,
+      TokenStream stream,
+      TokenConstraint constraint) {
     if (continuousBatching == null) {
       long submitted = System.nanoTime();
       synchronized (executionLock) {
@@ -615,6 +659,27 @@ public final class TextGenerationSession implements ConstrainedTextGenerationMod
         options,
         stream,
         constraint);
+  }
+
+  /**
+   * Runs one operation on the retained lineage and records a discard when it ends, normally or not,
+   * with a lineage it began without: a failed or cancelled call drops the whole retained state.
+   */
+  private <T> T recordingDiscards(java.util.function.Supplier<T> operation) {
+    int retainedBefore = retainedPromptTokenCount();
+    try {
+      return operation.get();
+    } finally {
+      if (retainedBefore > 0 && retainedPromptTokenCount() == 0) {
+        lifecycle.updateAndGet(current -> current.plusDiscard(retainedBefore));
+      }
+    }
+  }
+
+  private int retainedPromptTokenCount() {
+    return continuousBatching == null
+        ? generationLoop.retainedPromptTokenCount()
+        : continuousBatchingState.retainedPromptTokenCount();
   }
 
   private void requirePreparedHere(PreparedPrompt prepared) {
