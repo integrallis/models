@@ -5,6 +5,7 @@ Writes nothing and exits 3 when the GGUF carries no tokenizer.chat_template.
 """
 import datetime, struct, sys
 import jinja2
+import jinja2.ext
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 def metadata(path, keys):
@@ -40,7 +41,18 @@ def tok(key):
     i = meta.get(key)
     return tokens[i] if i is not None and i < len(tokens) else ""
 def raise_exception(message): raise jinja2.TemplateError(message)
-env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)
+
+class GenerationTag(jinja2.ext.Extension):
+    # Hugging Face transformers' {% generation %} ... {% endgeneration %}: marks assistant spans
+    # for masking and renders its body unchanged.
+    tags = {"generation"}
+    def parse(self, parser):
+        lineno = next(parser.stream).lineno
+        body = parser.parse_statements(["name:endgeneration"], drop_needle=True)
+        return jinja2.nodes.Scope(body, lineno=lineno)
+
+env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True,
+                                    extensions=[jinja2.ext.loopcontrols, GenerationTag])
 env.globals.update(raise_exception=raise_exception,
                    strftime_now=lambda fmt: datetime.date(2026, 11, 30).strftime(fmt))
 text = env.from_string(template).render(
