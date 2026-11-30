@@ -570,14 +570,15 @@ public record LlamaConfig(
   /** Builds the global RoPE table with the checkpoint's declared scaling algorithm. */
   RotaryTable globalRotaryTable() {
     if (ropeScaling.type() == RopeScalingType.YARN) {
-      return RotaryTable.yarn(
+      return RotaryTable.yarnWithAttentionFactor(
           ropeDimensions,
           ropeTheta,
           ropeScaling.factor(),
           ropeScaling.betaFast(),
           ropeScaling.betaSlow(),
           ropeScaling.originalContext(),
-          true);
+          true,
+          ropeScaling.attentionFactor());
     }
     return new RotaryTable(ropeDimensions, ropeTheta, ropeFrequencyScale);
   }
@@ -909,8 +910,38 @@ public record LlamaConfig(
         getArchKey(metadata, arch, "rope.scaling.original_context_length").orElse(contextLength);
     float betaFast = getArchFloatKey(metadata, arch, "rope.scaling.yarn_beta_fast").orElse(32.0f);
     float betaSlow = getArchFloatKey(metadata, arch, "rope.scaling.yarn_beta_slow").orElse(1.0f);
+    // The frequency ramp in RotaryTable.yarn is ggml's rope_yarn with ext_factor fixed at 1, which
+    // is what llama.cpp chooses when the file is silent (llama-context.cpp:267). A declared
+    // different value would change both the blend and the magnitude; refuse it rather than ignore.
+    float extFactor = getArchFloatKey(metadata, arch, "rope.scaling.yarn_ext_factor").orElse(1.0f);
+    if (extFactor != 1.0f) {
+      throw new IllegalArgumentException(
+          "Unsupported rope.scaling.yarn_ext_factor " + extFactor + "; only 1.0 is implemented");
+    }
+    float logMultiplier =
+        getArchFloatKey(metadata, arch, "rope.scaling.yarn_log_multiplier").orElse(0.0f);
     return RopeScaling.yarn(factor, originalContext, betaFast, betaSlow)
-        .withAttentionFactor(attentionFactor);
+        .withAttentionFactor(yarnMagnitude(factor, logMultiplier) * attentionFactor);
+  }
+
+  /**
+   * The cos/sin magnitude llama.cpp ends up applying for a YaRN rotation, before {@code
+   * rope.scaling.attn_factor}.
+   *
+   * <p>{@code llama_model::get_yarn_attn_factor} (llama-model.cpp:2961 at 7dfa2410) returns {@code
+   * mscale(f, 1) / mscale(f, yarn_log_multiplier)} when the file declares the multiplier and {@code
+   * mscale(f, 1)} otherwise. {@code llama_context} then divides by {@code 1 + 0.1 ln f}
+   * (llama-context.cpp:276) and ggml's {@code rope_yarn} multiplies the same term back in
+   * (ggml-cpu/ops.cpp:6329), so the two cancel and this value is what reaches cos and sin.
+   * Ministral 3 declares a multiplier of 1.0, which makes the magnitude exactly 1.
+   */
+  static float yarnMagnitude(float factor, float logMultiplier) {
+    float generic = yarnMscale(factor, 1.0f);
+    return logMultiplier != 0.0f ? generic / yarnMscale(factor, logMultiplier) : generic;
+  }
+
+  private static float yarnMscale(float factor, float multiplier) {
+    return factor <= 1.0f ? 1.0f : 0.1f * multiplier * (float) Math.log(factor) + 1.0f;
   }
 
   private static float ropeFrequencyScale(GgufMetadata metadata, String arch) {
