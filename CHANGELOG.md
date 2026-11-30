@@ -334,6 +334,19 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
 
 ### Fixed
 
+- **Tokenizer BOS follows llama.cpp on raw text (architecture parity).** A byte-level BPE model
+  whose GGUF declares no `add_bos_token` gets a BOS on raw text only for llama.cpp's listed
+  pre-tokenizers (`llama-bpe`, `llama3`, `lfm2`, `tekken`, `pixtral`, `chameleon` and the rest of
+  `src/llama-vocab.cpp`'s list) or Gemma 4. A model whose own chat template opens with `bos_token`
+  still gets one on template-rendered prompts, never a second one. Before, such a template also put
+  a BOS on raw text: Hunyuan 0.5B encoded every raw prompt with a BOS llama.cpp does not add, and
+  every rendered chat prompt with two. Of the local byte-level GGUFs, only Hunyuan changes.
+- **`deepseek-v3`, `hunyuan-dense`, `hy_v4` and `joyai-llm` pre-tokenizers.** They fell back to no
+  pre-splitting, so numbers split differently from llama.cpp. They now use llama.cpp's three-regex
+  group (digits in runs of at most three, CJK and kana runs, then words and punctuation).
+- **`logit-dump` compares prompt tokenization as an application tokenizes:** raw prompts through
+  `encode(String)`, template text through `encodeControl`, with the first differing index reported.
+
 - **The reranker canary now runs the release it names (#507).** In a configuration of
   `:backend-java`, Gradle resolved `com.integrallis:backend-java:<release>` to the project itself,
   and the release's `models-api` to the `:models-api` project. From the canary's introduction
