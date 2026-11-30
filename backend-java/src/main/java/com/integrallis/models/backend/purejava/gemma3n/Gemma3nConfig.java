@@ -43,7 +43,12 @@ import java.util.Objects;
  * @param altupActiveIndex which stream the layers actually compute
  * @param perLayerEmbeddingDim width of one layer's slice of the second embedding table
  * @param sharedKvLayers how many trailing layers read another layer's key-value cache
- * @param ropeTheta rope base, shared by sliding and full layers on the published files
+ * @param ropeTheta rope base of the full-attention layers
+ * @param slidingRopeTheta rope base of the sliding-window layers. <b>Not the same as {@code
+ *     ropeTheta}</b>: the published files carry no {@code rope.freq_base_swa} key, and the
+ *     reference then uses its hparams default of 10000 for the sliding layers while the full layers
+ *     use {@code rope.freq_base} (1000000 on E2B). This is the {@code rope_local_base_freq} of the
+ *     upstream model configuration.
  * @param rmsNormEpsilon normalisation epsilon
  * @param slidingWindow sliding-window span
  * @param slidingWindowByLayer which layers are sliding, straight from the published pattern
@@ -65,6 +70,7 @@ public record Gemma3nConfig(
     int perLayerEmbeddingDim,
     int sharedKvLayers,
     float ropeTheta,
+    float slidingRopeTheta,
     float rmsNormEpsilon,
     int slidingWindow,
     List<Boolean> slidingWindowByLayer,
@@ -168,6 +174,11 @@ public record Gemma3nConfig(
         requiredInt(metadata, "gemma3n.embedding_length_per_layer_input"),
         (int) Math.rint(sharedKv),
         requiredFloat(metadata, "gemma3n.rope.freq_base"),
+        // Optional in the reference (gemma3n.cpp reads LLM_KV_ROPE_FREQ_BASE_SWA with required =
+        // false) and absent from the published E2B header, so the reference's hparams default
+        // applies (llama-hparams.h: rope_freq_base_train_swa = 10000.0f). Falling back to
+        // rope.freq_base instead rotated every sliding layer at 1/100th of the trained frequency.
+        metadata.getFloat32("gemma3n.rope.freq_base_swa").orElse(DEFAULT_SLIDING_ROPE_THETA),
         requiredFloat(metadata, "gemma3n.attention.layer_norm_rms_epsilon"),
         requiredInt(metadata, "gemma3n.attention.sliding_window"),
         sliding,
@@ -184,6 +195,17 @@ public record Gemma3nConfig(
 
   /** The reference's hparams default, which gemma3n does not override. */
   public static final float DEFAULT_FINAL_LOGIT_SOFTCAP = 30.0f;
+
+  /**
+   * The reference's default sliding-window rope base, which applies when the file carries no {@code
+   * rope.freq_base_swa} key -- as the published E2B file does not.
+   */
+  public static final float DEFAULT_SLIDING_ROPE_THETA = 10_000.0f;
+
+  /** The rope base a layer rotates its queries and keys with. */
+  public float ropeThetaFor(int layer) {
+    return usesSlidingWindow(layer) ? slidingRopeTheta : ropeTheta;
+  }
 
   /** Query projection width. */
   public int queryDim() {
