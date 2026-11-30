@@ -87,7 +87,8 @@ final class ActivatedHiddenDecisionProfileCli {
       List<Observation> observations) {}
 
   static int run(String[] args) throws IOException {
-    Map<String, String> values = BenchmarkCliArguments.parse(args, OPTIONS);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-hidden-decision-profile", args);
+    Map<String, String> values = BenchmarkCliArguments.parse(provenance.arguments(), OPTIONS);
     Path modelPath = requiredFile(values, "model");
     Path adapterPath = requiredDirectory(values, "adapter");
     Path headPath = requiredFile(values, "head");
@@ -185,6 +186,7 @@ final class ActivatedHiddenDecisionProfileCli {
       Files.createDirectories(parent);
     }
     mapper.writeValue(output.toFile(), report);
+    provenance.record(output, List.of(modelPath));
     System.out.printf(
         "%s balanced=%.6f calls=%d/%d no-calls=%d/%d physical=%d/%d report=%s%n",
         report.verdict(),

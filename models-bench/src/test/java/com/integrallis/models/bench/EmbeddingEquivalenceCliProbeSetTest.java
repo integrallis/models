@@ -45,7 +45,9 @@ class EmbeddingEquivalenceCliProbeSetTest {
 
     assertThat(
             EmbeddingEquivalenceCli.run(
-                new String[] {"--model", model.toString(), "--probes", probes.toString()}))
+                new String[] {
+                  "--allow-dirty", "--model", model.toString(), "--probes", probes.toString()
+                }))
         .isEqualTo(USAGE);
   }
 
@@ -84,6 +86,7 @@ class EmbeddingEquivalenceCliProbeSetTest {
   private static int run(Path model, Path probes, Path reference) throws IOException {
     return EmbeddingEquivalenceCli.run(
         new String[] {
+          "--allow-dirty",
           "--model",
           model.toString(),
           "--probes",

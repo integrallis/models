@@ -72,7 +72,8 @@ final class RaggedPrefillProfileCli {
   }
 
   static void run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("profile-ragged-prefill", args);
+    Configuration configuration = parse(provenance.arguments());
     String previousContext = System.getProperty(PureJavaBackend.MAX_CONTEXT_LENGTH_PROPERTY);
     System.setProperty(
         PureJavaBackend.MAX_CONTEXT_LENGTH_PROPERTY,
@@ -80,6 +81,7 @@ final class RaggedPrefillProfileCli {
     try (PureJavaBackend backend = configuration.model().load()) {
       Result result = profile(backend, configuration, System::nanoTime);
       write(configuration.output(), result);
+      provenance.record(configuration.output(), List.of(configuration.model().artifact()));
       System.out.printf(
           Locale.ROOT,
           "ragged prefill: mode=%s concurrency=%d prompt-tokens=%d aggregate=%.2f tok/s "

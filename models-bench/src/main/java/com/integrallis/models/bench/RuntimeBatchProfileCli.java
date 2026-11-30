@@ -86,7 +86,8 @@ final class RuntimeBatchProfileCli {
   }
 
   static void run(String[] args) throws Exception {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("profile-runtime-sessions", args);
+    Configuration configuration = parse(provenance.arguments());
     String previousContext = System.getProperty(PureJavaBackend.MAX_CONTEXT_LENGTH_PROPERTY);
     System.setProperty(
         PureJavaBackend.MAX_CONTEXT_LENGTH_PROPERTY,
@@ -94,6 +95,7 @@ final class RuntimeBatchProfileCli {
     try {
       Result result = profile(configuration.model().load(), configuration);
       write(configuration.output(), result);
+      provenance.record(configuration.output(), List.of(configuration.model().artifact()));
       System.out.printf(
           Locale.ROOT,
           "runtime sessions: mode=%s concurrency=%d requests=%d tokens=%d aggregate=%.2f tok/s "

@@ -27,13 +27,16 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Produces real vision-stage vectors and timings, with an optional two-file greedy smoke. */
 public final class VisionQualificationCli {
   private VisionQualificationCli() {}
 
-  public static void main(String[] args) throws Exception {
+  public static void main(String[] arguments) throws Exception {
+    RunProvenance.Run provenance = RunProvenance.begin("vision-qualification", arguments);
+    String[] args = provenance.arguments();
     if (args.length < 5 || args.length > 6) {
       throw new IllegalArgumentException(
           "Usage: VisionQualificationCli mmproj image output-dir warmups repetitions [text-gguf]");
@@ -68,6 +71,11 @@ public final class VisionQualificationCli {
     new ObjectMapper()
         .writerWithDefaultPrettyPrinter()
         .writeValue(output.resolve("report.json").toFile(), report);
+    List<Path> models = new ArrayList<>(List.of(mmproj));
+    if (options.textModel() != null) {
+      models.add(options.textModel());
+    }
+    provenance.record(output, models);
   }
 
   private record MeasurementOptions(

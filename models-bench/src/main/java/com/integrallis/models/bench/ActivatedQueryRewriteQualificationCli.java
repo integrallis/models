@@ -99,9 +99,14 @@ final class ActivatedQueryRewriteQualificationCli {
   }
 
   static int run(String[] args) throws Exception {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-query-rewrite", args);
+    Configuration configuration = parse(provenance.arguments());
     if (configuration.suite() != null) {
-      return runSuite(configuration);
+      int status = runSuite(configuration);
+      if (configuration.report() != null) {
+        provenance.record(configuration.report(), List.of(configuration.model()));
+      }
+      return status;
     }
     try (PureJavaBackend backend =
             PureJavaBackend.loadActivatedAdapter(configuration.model(), configuration.adapter());
