@@ -202,6 +202,27 @@ public final class GgufTokenizer implements Tokenizer {
   private final boolean useWordPiece;
   private final UnigramTokenizer unigramTokenizer;
   private final boolean addBosToken;
+  private final boolean templateOwnsBos;
+
+  /**
+   * Byte-level BPE pre-tokenizer types for which llama.cpp sets add_bos when no flag is declared.
+   */
+  private static final java.util.Set<String> LLAMA_CPP_BOS_PRE_TOKENIZERS =
+      java.util.Set.of(
+          "llama3",
+          "llama-v3",
+          "llama-bpe",
+          "falcon3",
+          "falcon-h1",
+          "midm-2.0",
+          "jina-v5-nano",
+          "lfm2",
+          "tekken",
+          "pixtral",
+          "tekken-num3",
+          "chameleon",
+          "nemotron-3.5-embed");
+
   private final boolean addEosToken;
   private final boolean addSpacePrefix;
   private final BpePreTokenizer bpePreTokenizer;
@@ -260,7 +281,8 @@ public final class GgufTokenizer implements Tokenizer {
       boolean addSpacePrefix,
       BpePreTokenizer bpePreTokenizer,
       int unknownTokenId,
-      boolean normalizeNfc) {
+      boolean normalizeNfc,
+      boolean templateOwnsBos) {
     this.vocab = vocab;
     this.scores = scores;
     this.tokenToId = tokenToId;
@@ -291,6 +313,7 @@ public final class GgufTokenizer implements Tokenizer {
     this.useWordPiece = useWordPiece;
     this.unigramTokenizer = unigramTokenizer;
     this.addBosToken = addBosToken;
+    this.templateOwnsBos = templateOwnsBos;
     this.addEosToken = addEosToken;
     this.addSpacePrefix = addSpacePrefix;
     this.bpePreTokenizer = bpePreTokenizer;
@@ -426,39 +449,30 @@ public final class GgufTokenizer implements Tokenizer {
             && !useWordPiece
             && !useUnigram
             && detectByteLevel(tokenizerModel, vocab, tokenToId);
-    // add_bos_token when declared; otherwise SentencePiece and WordPiece add one and byte-level BPE
-    // does not -- EXCEPT for two cases, each measured separately and each independently sufficient.
+    // Raw text takes llama.cpp's BOS rule (src/llama-vocab.cpp, llama_vocab::impl::load): a
+    // declared
+    // tokenizer.ggml.add_bos_token wins; otherwise SentencePiece and WordPiece add one, and
+    // byte-level BPE adds one only for the pre-tokenizer types listed below (and Gemma 4, which
+    // llama.cpp forces on). The architecture parity run of 2026-11-30 found the earlier rule, which
+    // also added a BOS whenever the chat template mentions bos_token, encoding every raw Hunyuan
+    // prompt with a BOS llama.cpp does not add.
     //
-    // 1. Llama-3 BPE defaults to a leading BOS even when the optional GGUF flag is absent. The chat
-    //    envelope does not own BOS: omitting it changes every subsequent position. All three
-    //    locally cached catalog models qualified under the llama3 prompt template declare
-    //    `tokenizer.ggml.pre = llama-bpe` with no `add_bos_token`.
-    //
-    // 2. The model's own chat template emits it. MEASURED 2026-11-01: lfm2moe is byte-level BPE,
-    //    declares no add_bos_token, and its chat template opens with `{{- bos_token -}}`.
-    //    llama.cpp renders that template, so its prompt carries the BOS id; ours did not, and every
-    //    case in a qualification ran with exactly one fewer input token than the comparator -- 189
-    //    against 190, 175 against 176, on all nine. The model answered 2 of 9 where llama.cpp
-    //    answered 4 of 9, and a local greedy continuation without the BOS degenerated to
-    //    " France is France is" where with it the output matched the oracle byte for byte.
-    //
-    // Reading the template is how case 2 is decided rather than naming the architecture, because
-    // the template is the model's own statement about its envelope -- the same source this class
-    // already uses to resolve the assistant end-of-turn marker. The two cases are a union and not
-    // an either/or: a llama-bpe file whose template is absent still needs the BOS, and a non-llama
-    // file whose template emits one still needs it.
+    // The template rule still holds for what it was measured on, a prompt rendered from the
+    // model's envelope: lfm2moe's template opens with {{- bos_token -}}, and without that BOS a
+    // qualification ran one input token short on all nine cases (2026-11-01). Models' chat
+    // templates do not emit BOS themselves, so templateOwnsBos adds it to template-rendered
+    // prompts (those with control segments), and never a second one when the rendered text
+    // already opens with it.
     String preTokenizer = metadata.getString("tokenizer.ggml.pre").orElse("");
-    boolean llama3Bos =
-        "llama3".equals(preTokenizer)
-            || "llama-v3".equals(preTokenizer)
-            || "llama-bpe".equals(preTokenizer);
+    boolean preTokenizerAddsBos =
+        LLAMA_CPP_BOS_PRE_TOKENIZERS.contains(preTokenizer) || useGemma4Bpe;
     String declaredChatTemplate = metadata.getString("tokenizer.chat_template").orElse(null);
     boolean templateEmitsBos =
         declaredChatTemplate != null && declaredChatTemplate.contains("bos_token");
+    var declaredAddBos = metadata.getBool("tokenizer.ggml.add_bos_token");
     boolean addBosToken =
-        metadata
-            .getBool("tokenizer.ggml.add_bos_token")
-            .orElse(useSentencePiece || useWordPiece || llama3Bos || templateEmitsBos);
+        declaredAddBos.orElse(useSentencePiece || useWordPiece || preTokenizerAddsBos);
+    boolean templateOwnsBos = declaredAddBos.isEmpty() && !addBosToken && templateEmitsBos;
     boolean addEosToken =
         metadata.getBool("tokenizer.ggml.add_eos_token").orElse(useWordPiece || useUnigram);
     boolean addSpacePrefix =
@@ -497,7 +511,8 @@ public final class GgufTokenizer implements Tokenizer {
         addSpacePrefix,
         bpePreTokenizer,
         unknownTokenId,
-        false);
+        false,
+        templateOwnsBos);
   }
 
   static GgufTokenizer fromByteLevelBpe(
@@ -648,7 +663,8 @@ public final class GgufTokenizer implements Tokenizer {
         false,
         BpePreTokenizer.forName(Objects.requireNonNull(preTokenizerName, "preTokenizerName")),
         unknownTokenId,
-        normalizeNfc);
+        normalizeNfc,
+        false);
   }
 
   private static Terminators buildEndOfGenerationTokens(
@@ -852,7 +868,20 @@ public final class GgufTokenizer implements Tokenizer {
       }
     }
     flushOrdinaryText(encoded, ordinaryText);
-    return addConfiguredBoundaryTokens(encoded.stream().mapToInt(Integer::intValue).toArray());
+    int[] tokens =
+        addConfiguredBoundaryTokens(encoded.stream().mapToInt(Integer::intValue).toArray());
+    boolean rendered =
+        prompt.segments().stream().anyMatch(s -> s.kind() == ModelPrompt.SegmentKind.CONTROL);
+    if (templateOwnsBos
+        && rendered
+        && bosTokenId >= 0
+        && (tokens.length == 0 || tokens[0] != bosTokenId)) {
+      int[] withBos = new int[tokens.length + 1];
+      withBos[0] = bosTokenId;
+      System.arraycopy(tokens, 0, withBos, 1, tokens.length);
+      return withBos;
+    }
+    return tokens;
   }
 
   /**

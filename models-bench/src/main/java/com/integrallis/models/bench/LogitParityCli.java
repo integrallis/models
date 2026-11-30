@@ -110,7 +110,14 @@ final class LogitParityCli {
 
   /** Whether this backend's tokenizer reproduces the reference's prompt tokens for one prompt. */
   record PromptTokenization(
-      int sequence, String promptFile, boolean equal, int referenceTokens, int candidateTokens) {}
+      int sequence,
+      String promptFile,
+      boolean equal,
+      int referenceTokens,
+      int candidateTokens,
+      int firstDifference,
+      List<Integer> referenceAround,
+      List<Integer> candidateAround) {}
 
   /** {@code logit-dump}: this backend's logits after every prefix the reference dump scored. */
   static void dump(String[] args) throws IOException {
@@ -258,18 +265,46 @@ final class LogitParityCli {
     }
     List<PromptTokenization> result = new ArrayList<>();
     for (int sequence = 0; sequence < prompts.size(); sequence++) {
-      int[] ours = backend.tokenizer().encode(Files.readString(prompts.get(sequence)));
+      // The oracle tokenizes the way llama-server tokenizes a /completion prompt: special-token
+      // text is parsed as control tokens. Models has two calls for that, as an application has:
+      // encode(String) for raw text, which treats special-token spellings as ordinary input, and
+      // encodeControl for template-rendered text. A prompt is template text exactly when it spells
+      // a control token, i.e. when the two calls split it differently past a leading BOS.
+      String text = Files.readString(prompts.get(sequence));
+      int[] raw = backend.tokenizer().encode(text);
+      int[] control = backend.tokenizer().encodeControl(text);
+      int bos = backend.tokenizer().bosToken();
+      int[] ours =
+          Arrays.equals(withoutLeading(raw, bos), withoutLeading(control, bos)) ? raw : control;
       int length = promptLengths.getOrDefault(sequence, 0);
       int[] theirs = Arrays.copyOf(reference.sequence(sequence), length);
+      int first = Arrays.mismatch(ours, theirs);
       result.add(
           new PromptTokenization(
               sequence,
               String.valueOf(prompts.get(sequence).getFileName()),
-              Arrays.equals(ours, theirs),
+              first < 0,
               theirs.length,
-              ours.length));
+              ours.length,
+              first,
+              around(theirs, first),
+              around(ours, first)));
     }
     return result;
+  }
+
+  private static int[] withoutLeading(int[] tokens, int bos) {
+    return tokens.length > 0 && tokens[0] == bos
+        ? Arrays.copyOfRange(tokens, 1, tokens.length)
+        : tokens;
+  }
+
+  /** Up to four tokens either side of {@code index}, or none when the sequences are equal. */
+  private static List<Integer> around(int[] tokens, int index) {
+    if (index < 0) return List.of();
+    int from = Math.max(0, index - 4);
+    int to = Math.min(tokens.length, index + 5);
+    return Arrays.stream(tokens, from, to).boxed().toList();
   }
 
   /** {@code logit-compare}: the comparison and its bounds; exit status 1 past a bound. */
