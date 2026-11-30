@@ -24,8 +24,8 @@ Models is an in-process inference library for Java applications. It loads an
 open-weight language model and generates text without Python, a separate model
 server, or a network request.
 
-Models reads GGUF files, Hugging Face Safetensors checkpoint bundles, and the
-architecture-specific CACT artifact used by Needle 2. GGUF commonly packages
+Models reads GGUF files, Hugging Face Safetensors checkpoint bundles, the
+architecture-specific CACT artifact used by Needle 2, and ONNX graphs. GGUF commonly packages
 configuration, tokenizer metadata, and quantized weights in one file. A
 Safetensors model is a checked bundle of configuration, tokenizer, and one or
 more weight shards. Efficient inference must map the weights, tokenize input,
@@ -41,6 +41,7 @@ CPU SIMD execution:
 - `backend-native` runs the same Java 25 and Vector API pipeline, substituting
   only selected, measured bottleneck kernels with a small Models-owned Rust
   library through Java's Foreign Function and Memory (FFM) API.
+- `models-backend-onnx` executes ONNX graphs in pure Java, with no ONNX Runtime.
 
 On supported Apple Silicon Macs, `backend-apple` also exposes Apple's
 OS-managed, on-device `SystemLanguageModel` to Java through FFM and a small
@@ -61,26 +62,22 @@ for the exact boundary and migration policy.
 
 ## Capabilities
 
-[Flint GGUF execution](docs/flint.md) supports pure Java and Rust FFM. The pinned Q4_K_M
-artifact passes the RAG qualification policy on the measured Linux CPU host at 11.93 tokens/second,
-with 27/27 complete visible answers across nine questions. Tool task qualification is separate
-and has not passed. See the [current evidence](benchmark-results/2026-10-30-flint-qualification/README.md)
-for the measured profile, latency limits, and remaining catalog-admission checks.
-
-Implemented functionality includes:
-
-- GGUF v2/v3 parsing with memory-mapped tensor access
-- strict, memory-mapped single-file and sharded Safetensors bundles
-- CACT parsing and the Needle 2 CQ2/CQ4 execution path
-- BERT/MiniLM and EmbeddingGemma 2 text encoders plus Llama, Qwen2, Qwen3, dense Qwen3.5, Gemma 4,
-  MobileMoE, GPT-OSS, and Needle 2 decoder architectures
-- F32, F16, BF16, MXFP4, PTQ1_0, CQ2/CQ4, Q4_0, Q5_0, Q8_0, Q4_K, Q5_K, and Q6_K tensor paths
-- BERT WordPiece, T5/SentencePiece unigram, byte-level BPE, and Llama SentencePiece tokenizers
+- GGUF v2/v3 with memory-mapped tensor access, strict single-file and sharded Safetensors bundles,
+  the CACT artifact used by Needle 2, and ONNX graphs through `models-backend-onnx`
+- the architectures listed under [Supported Architectures](#supported-architectures)
+- GGUF tensor types F32, F16, BF16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q4_K, Q5_K, Q6_K, MXFP4, TQ1_0,
+  TQ2_0, PQ2_0, and PTQ1_0, plus CACT CQ2/CQ4; Q2_K, Q3_K, Q8_1, and Q8_K are refused at load.
+  `backend-native` substitutes Rust kernels for BF16, Q4_0, Q5_0, Q5_1, Q8_0, Q4_K, Q5_K, Q6_K,
+  PTQ1_0, and TQ1_0 projections, and `backend-cuda` for Q4_K and Q6_K
+- SentencePiece, byte-level BPE with the model-declared pre-tokenizer, Gemma 4 BPE, WordPiece,
+  T5 unigram, and Hugging Face `tokenizer.json` tokenizers, plus the DeBERTa-v2, Needle 2, and
+  Soprano tokenizers
 - grouped-query attention, RoPE, SwiGLU, KV caching, and autoregressive decode
+- sessions with independent KV state over shared weights, shared prefixes forked across sessions,
+  and portable prefixes moved between independently loaded backends; LLaVA prefixes carry their
+  images and are refused unless the receiver expects the same content
 - Qwen3.5 hybrid full-attention/Gated DeltaNet execution with batched prefill and reusable
   recurrent state
-- Bonsai 2 PTQ1_0 text execution with the artifact-declared signed Hadamard transforms;
-  real-weight compatibility is tested, while production catalog qualification remains pending
 - greedy, temperature, top-k, top-p, and repetition-penalty sampling
 - tool calling across Qwen, Hermes, Llama 3, GPT-OSS Harmony, Needle 2, Gemma 4, and
   MiniCPM5 formats,
@@ -95,14 +92,17 @@ Implemented functionality includes:
   response instead of leaking model protocol. ModelJars callers can enforce artifact
   qualification by passing the descriptor capabilities to the adapter
 - in-JVM text embeddings from causal decoders and bidirectional encoders, with
-  model-declared or explicit pooling and vectors tested against llama.cpp
-- in-process text-to-speech with normalized PCM output, WAV encoding, and true
-  incremental audio streaming; Soprano 1.1 runs from one GGUF artifact with a
-  pure-Java graph and an optional Models-owned Q8 projection kernel through FFM
+  model-declared or explicit pooling and vectors tested against llama.cpp; the BERT,
+  EmbeddingGemma, and EmbeddingGemma 2 routes pack independent documents into one pass
+- image input for LLaVA 1.5 with a fixed-resolution CLIP MLP projector
+- typed, calibrated decisions read from one shared prompt prefix (`models-decisions`), including
+  a Spring AI `DecisionModel` with opt-in fitted artifacts per question
+- in-process text-to-speech with normalized PCM output, WAV encoding, and incremental audio
+  streaming, from a Soprano GGUF or a Paradee ONNX artifact
 - pure-Java BERT and DeBERTa-v2 cross-encoder reranking from GGUF and Safetensors, with a
   framework-neutral API plus
   LangChain4j `ScoringModel` and Spring AI `DocumentPostProcessor` adapters
-- plain Java, LangChain4j, Spring AI, and Spring Boot integrations
+- plain Java, LangChain4j, Spring AI, Spring Boot, and Tinystruct integrations
 - Apple Foundation Models on supported Apple Silicon Macs
 - framework-neutral guarded RAG
 - adaptive, explainable routing across local and hosted application clients,
@@ -110,79 +110,57 @@ Implemented functionality includes:
   model-specific cache awareness, and ordered failover
 - compact WordTour semantic-order models
 
-## Supported Models
+## Supported Architectures
 
-Committed same-host evidence covers 33 exact artifacts across 30 model
-identities below. Support is bound to an artifact SHA, workload, runtime
-selector, backend plan, correctness result, and latency measurements; consult
-the qualification ledger for those exact details.
+Models executes architectures rather than a fixed list of models: a checkpoint loads when its
+architecture is one of those below. Whether a particular artifact, at a particular
+quantization, is good enough for a workload is a separate question, answered per artifact by
+qualification. [ModelJars](https://modeljars.org) publishes the qualified artifacts, and the
+[qualification ledger](https://integrallis.github.io/models/docs/models/current/model-support.html)
+holds the exact SHA, workload, backend, and measurements behind each.
 
-| Model identity | Domain |
-|---|---|
-| SmolLM2 360M | General |
-| SmolLM2 1.7B | General |
-| SmolLM3 3B | General |
-| Qwen3 1.7B | General |
-| Qwen3.5 0.8B | General |
-| Qwen2.5 0.5B | General |
-| Qwen2.5 1.5B | General |
-| Qwen2.5 3B | General |
-| Llama 3.2 1B | General |
-| Llama 3.2 3B | General |
-| Gemma 3 1B | General |
-| Gemma 4 26B-A4B Instruct | General |
-| H2O Danube2 1.8B | General |
-| DeepSeek-R1-Distill-Qwen 1.5B | General |
-| TinyLlama 1.1B Chat | General |
-| Meta MobileMoE-S QAT | General |
-| Qwen3 0.6B | Coding |
-| Qwen2.5-Coder 0.5B | Coding |
-| Qwen2.5-Coder 1.5B | Coding |
-| DeepSeek-Coder 1.3B | Coding |
-| MiniCPM5 1B | Coding |
-| Yi-Coder 1.5B | Coding |
-| Qwen2.5-Math 1.5B | Math |
-| EuroLLM 1.7B | Multilingual |
-| UmarTransit 1B | Transportation |
-| Indian-Legal-Qwen2.5 3B | Legal |
-| Nexus Legal | Legal |
-| Nexus Finance | Finance |
-| Nexus Medical | Healthcare |
-| mxbai-rerank-xsmall-v1 | Reranking |
+Each architecture below has a test in this repository that runs published weights.
 
-Gemma 4 26B-A4B Instruct Q4_K_M is qualified at the usable tier through the
-Models Rust/FFM backend. See the
-[qualification analysis](GEMMA4_QUALIFICATION.md) and
-[retained evidence](benchmark-results/certified-20260825/rag/gemma4-26b-a4b-q4_k_m/README.md).
+| Architecture | Metadata key | Role | Format |
+|---|---|---|---|
+| Llama | `llama` | text generation | GGUF |
+| Gemma 3 | `gemma3` | text generation | GGUF |
+| Qwen2, Qwen2.5 | `qwen2`; `Qwen2ForCausalLM` | text generation | GGUF; Safetensors (BF16) |
+| Qwen3 | `qwen3` | text generation | GGUF |
+| Qwen3.5 (hybrid Gated DeltaNet) | `qwen35` | text generation | GGUF |
+| Bonsai 2 (Qwen3.5 with Prism Hadamard transforms) | `qwen35` with `prism.hadamard.version` | text generation | GGUF (PTQ1_0) |
+| EdgeRock | `edgerock` | text generation | GGUF |
+| SmolLM3 | `smollm3` | text generation | GGUF |
+| Granite | `granite` | text generation | GGUF |
+| Maple (sliding-window attention) | `maple` | text generation | GGUF |
+| Gemma 4, including routed experts | `gemma4` | text generation | GGUF |
+| Flint (mixture of experts) | `flint` | text generation | GGUF |
+| GPT-OSS | `gpt-oss` | text generation, Harmony tools | Safetensors (MXFP4) |
+| MobileMoE | `mobilemoe` | text generation | Safetensors (QAT INT4) |
+| Needle 2 | CACT | tool selection | CACT |
+| LLaVA 1.5 | Llama text model + `clip` projector | image and text input | GGUF |
+| BERT, MiniLM, Nomic BERT | `bert`, `nomic-bert` | embeddings, cross-encoder reranking | GGUF |
+| EmbeddingGemma 2 | `gemma-embedding2` | embeddings | GGUF |
+| DeBERTa-v2 | `DebertaV2ForSequenceClassification` | cross-encoder reranking | Safetensors |
+| ModernBERT | `modern-bert` | typed decisions | GGUF |
+| Soprano | `soprano_tts` | text-to-speech | GGUF |
+| Paradee | ONNX graph | text-to-speech | ONNX |
+| Apple Foundation Models | OS-managed | text generation | none (on-device system model) |
 
-Qwen2.5 0.5B Instruct BF16 is the first qualified Hugging Face Safetensors
-bundle. The pure-Java path is `USABLE` on the controlled EPYC host and is
-checked against the same pinned snapshot through Transformers. See the
-[retained Safetensors evidence](benchmark-results/certified-20260825/rag/qwen2.5-0.5b-instruct-bf16/README.md).
+`backend-native` runs the same graphs with Rust kernels substituted for the projections listed
+above. ModernBERT decisions run on `backend-java` only.
 
-Meta MobileMoE-S QAT INT4 G32 executes entirely in Java from its pinned
-Safetensors bundle and reaches `PRODUCTION_READY` on the controlled EPYC host:
-27/27 correct answers, 958.0 ms p95 TTFT, 21.83 tokens/second median decode,
-and 2,315.6 ms p95 end-to-end latency. The runtime keeps the source checkpoint
-mapped and prepares Q8 execution weights in backend-owned native memory; a
-direct packed-INT4 fallback is available for lower-memory environments. See the
-[retained MobileMoE evidence](benchmark-results/certified-20260902/rag/mobilemoe-s-qat-int4-g32/README.md).
+These load and pass synthetic tests, but nothing in this repository runs them on published
+weights: `gemma`, `gemma2`, `gemma-embedding` (EmbeddingGemma), `hunyuan-dense`, `phi3`,
+`mistral3`, `mellum`, `qwen3moe`, `qwen35moe`, `lfm2`, `lfm2moe`, GPT-OSS from GGUF, and GLiNER2
+from Safetensors.
 
-Qwen3.5 0.8B Q4_K_M and Qwen2.5 3B Instruct Q4_K_M now clear the unchanged
-production RAG policy at the `USABLE` tier on the controlled 16-core EPYC host.
-The Qwen3.5 profile combines Java Vector API convolution and gate kernels with
-the narrow Models-owned Gated DeltaNet FFM kernel; its surrounding graph and
-state remain Java-owned. Qwen3.5 4B remains integration-tested but not
-production-qualified. Qwen3.5 MoE, vision, and MTP execution are not supported
-by this release. See the [production RAG ledger](RAG_BENCHMARKS.md).
+These load but have open defects on published weights, found against an external oracle:
+`deepseek2` emits only newlines once prompted with its own chat template, `gemma3n` emits
+corrupted text, and `qwen3next` degenerates into repetition.
 
-The official GPT-OSS 20B Safetensors/MXFP4 checkpoint passes cross-host first-token
-equivalence, greedy generation, and the exact Spring AI Harmony weather-tool loop through the
-pure-Java backend. It is not yet a qualified ModelJar: the retained two-turn EPYC test took
-1,370.459 seconds with serial prompt rewind and prefill. Two layer-wise prefill candidates
-preserved the oracle result but regressed an isolated EPYC baseline by 31% and 42%, so neither was
-retained; optimization is now focused on the measured MXFP4 expert hot loop. See the
-[GPT-OSS evidence](benchmark-results/freetoken-compatibility-20260829/gpt-oss-20b-official-checkpoint-java.json).
+Qwen3.5 vision and multi-token prediction, and LLaVA projectors other than the fixed-resolution
+CLIP MLP (Qwen-VL, SigLIP, any-resolution), are not supported.
 
 - [Model support and qualification](https://integrallis.github.io/models/docs/models/current/model-support.html)
 - [Production RAG results](RAG_BENCHMARKS.md)
@@ -392,10 +370,14 @@ documented in [Execution planning](https://integrallis.github.io/models/docs/mod
 | Plain Java | `models-runtime` | `GenerationLoop` and `TokenStream` |
 | LangChain4j | `models-langchain4j` | blocking and streaming chat, embeddings, and cross-encoder scoring |
 | Spring AI | `models-spring-ai` | observed blocking and streaming chat, embeddings, document reranking, and qualified `ChatClient` tool execution |
-| Spring Boot | `models-spring-boot-starter` | local Spring AI `ChatModel`, observations, and token-usage meters |
+| Spring Boot | `models-spring-boot-starter` | local Spring AI `ChatModel`, opt-in `DecisionModel`, observations, and token-usage meters |
+| Tinystruct | `models-tinystruct` | TypeSafe semantic dispatch, chat, embedding, and reranking adapters |
+| Typed decisions | `models-decisions` | calibrated multiple-choice decisions read from one shared prompt prefix |
 | Guarded RAG | `models-rag` | retrieval abstention, citation validation, and fallback |
 | Model routing | `models-router` | adaptive selection and failover across in-process and hosted clients, with hard per-request capability and data-boundary requirements, without a provider SDK dependency |
 | Vector storage | `models-embedding` | optional bridge to `vectors` |
+| Speech | `models-audio` | Soprano and Paradee text-to-speech with incremental PCM streaming |
+| Semantic order | `models-semantic-order` | compact WordTour semantic-order models |
 | Apple on-device model | `backend-apple` | Apple Foundation Models through Java FFM |
 | NVIDIA GPU acceleration | `backend-cuda` | optional Rust-authored PTX K-quant projections and decode attention |
 | ONNX graphs | `models-backend-onnx` | in-process, pure-Java execution of ONNX models, never ONNX Runtime |
