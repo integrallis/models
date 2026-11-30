@@ -23,9 +23,9 @@ import java.util.concurrent.TimeUnit;
 /**
  * The source tree a report was produced from: commit and whether the tree had local changes.
  *
- * <p>Recorded, not enforced: the session-replay and decode-churn reports carry it so a number can
- * be traced to its code. The per-run meta record and the refusal to run on a dirty tree belong to
- * #477; when that lands these reports should carry its record instead of this one.
+ * <p>Recorded in the report body: the session-replay and decode-churn reports carry it so a number
+ * can be traced to its code from the report alone. Enforcement is not here: both commands refuse a
+ * dirty tree and write the full {@link RunProvenance} meta record beside the report (#477).
  *
  * @param gitCommit {@code git rev-parse HEAD} in the working directory, or null outside git
  * @param dirty whether {@code git status --porcelain} reported changes, or null outside git

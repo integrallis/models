@@ -96,6 +96,66 @@ public final class InferenceBenchmarkCli {
     System.out.println("meta: " + meta.toAbsolutePath());
   }
 
+  /**
+   * Subcommands that take a measurement: each refuses a dirty or unidentifiable source tree unless
+   * given {@code --allow-dirty}, and writes a {@link RunProvenance} meta record beside its result
+   * (#477). {@code task-index} measures only in {@code evaluate}, and {@code logit-fusion} only in
+   * {@code run} and the gates in {@link #MEASURING_FUSION_GATES}; their other actions build an
+   * artifact or read existing reports.
+   */
+  static final Set<String> MEASURING_COMMANDS =
+      Set.of(
+          "profile-prefill",
+          "profile-decode",
+          "profile-sessions",
+          "profile-runtime-sessions",
+          "profile-ragged-prefill",
+          "replay-session",
+          "decode-churn",
+          "triage-decisions",
+          "logit-dump",
+          "determinism",
+          "task-index",
+          "vision-qualification",
+          "embedding-equivalence",
+          "needle2-tool-qualification",
+          "tool-qualification",
+          "cuda-kernel-gate",
+          "logit-fusion",
+          "activated-prefix-sharing",
+          "activated-answerability-long-context",
+          "activated-answerability",
+          "activated-query-rewrite",
+          "activated-decision-profile",
+          "activated-hidden-decision-profile",
+          "activated-hidden-calibrate",
+          "activated-hidden-screen",
+          "activated-transfer-calibrate",
+          "activated-transfer-screen",
+          "semantic-applicability-diagnostic",
+          "activated-dual-decision-diagnostic",
+          "activated-hybrid-development",
+          "activated-hybrid-live-decision",
+          "activated-long-context",
+          "virtual-model-qualification",
+          "needle-smollm-hybrid-qualification");
+
+  /**
+   * Subcommands that measure nothing themselves: they compare or summarize reports already written
+   * (and record where those came from), analyze a recording, or generate an input. {@code
+   * compare-builds} and {@code logit-compare} still write a meta record, without the refusal.
+   */
+  static final Set<String> NON_MEASURING_COMMANDS =
+      Set.of(
+          "compare",
+          "compare-builds",
+          "logit-prompts",
+          "logit-compare",
+          "router-evaluate",
+          "synthesize-session",
+          "profile-hotspots",
+          "virtual-model-qualification-compare");
+
   private static boolean dispatchCommand(String command, String[] commandArgs) throws Exception {
     // Gate commands retain their process exit status; benchmark commands return normally.
     switch (command) {
@@ -123,8 +183,7 @@ public final class InferenceBenchmarkCli {
           System.exit(Needle2ToolQualificationCli.run(commandArgs));
       case "tool-qualification" -> System.exit(ToolCallingQualificationCli.run(commandArgs));
       case "cuda-kernel-gate" -> System.exit(CudaKernelGateCli.run(commandArgs));
-      case "logit-fusion" ->
-          System.exit(com.integrallis.models.bench.fusion.FusionCli.run(commandArgs));
+      case "logit-fusion" -> System.exit(logitFusion(commandArgs));
       case "activated-prefix-sharing" ->
           System.exit(ActivatedPrefixSharingBenchmarkCli.run(commandArgs));
       case "activated-answerability-long-context" ->
@@ -166,6 +225,47 @@ public final class InferenceBenchmarkCli {
       }
     }
     return true;
+  }
+
+  /** The logit-fusion actions that load members and decode; the others read existing reports. */
+  static final Set<String> MEASURING_FUSION_GATES = Set.of("g1", "g1-gated", "g2-dump", "g8");
+
+  /**
+   * Runs {@code logit-fusion}, applying run provenance to the actions that measure: {@code run} and
+   * the gates that decode. The meta record goes beside the action's {@code --report} file, or
+   * inside its {@code --out} directory.
+   */
+  static int logitFusion(String[] args) throws IOException {
+    boolean measuring =
+        args.length > 0
+            && (args[0].equals("run")
+                || (args[0].equals("gate")
+                    && args.length > 1
+                    && MEASURING_FUSION_GATES.contains(args[1])));
+    if (!measuring) {
+      return com.integrallis.models.bench.fusion.FusionCli.run(args);
+    }
+    String name = args[0].equals("gate") ? "logit-fusion gate " + args[1] : "logit-fusion run";
+    RunProvenance.Run provenance = RunProvenance.begin(name, args);
+    String[] remaining = provenance.arguments();
+    int status = com.integrallis.models.bench.fusion.FusionCli.run(remaining);
+    String result = optionValue(remaining, "--report");
+    if (result == null) {
+      result = optionValue(remaining, "--out");
+    }
+    if (result != null && Files.exists(Path.of(result))) {
+      provenance.record(Path.of(result), List.of());
+    }
+    return status;
+  }
+
+  private static String optionValue(String[] args, String option) {
+    for (int index = 0; index + 1 < args.length; index++) {
+      if (option.equals(args[index])) {
+        return args[index + 1];
+      }
+    }
+    return null;
   }
 
   static BenchmarkConfiguration parse(String[] args) throws IOException {

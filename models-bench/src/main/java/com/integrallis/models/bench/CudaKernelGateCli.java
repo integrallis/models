@@ -189,9 +189,10 @@ final class CudaKernelGateCli {
   }
 
   static int run(String[] args) {
+    RunProvenance.Run provenance = RunProvenance.begin("cuda-kernel-gate", args);
     Configuration configuration;
     try {
-      configuration = parse(args);
+      configuration = parse(provenance.arguments());
     } catch (RuntimeException | IOException failure) {
       System.err.println(USAGE);
       System.err.println(failure.getMessage());
@@ -213,7 +214,15 @@ final class CudaKernelGateCli {
         };
 
     try {
-      return run(configuration, accelerator, loader);
+      int exitStatus = run(configuration, accelerator, loader);
+      if (Files.exists(configuration.report())) {
+        try {
+          provenance.record(configuration.report(), model == null ? List.of() : List.of(model));
+        } catch (IOException failure) {
+          throw new java.io.UncheckedIOException(failure);
+        }
+      }
+      return exitStatus;
     } finally {
       status.kernel().ifPresent(CudaGgufBatchedMatrixKernel::close);
     }

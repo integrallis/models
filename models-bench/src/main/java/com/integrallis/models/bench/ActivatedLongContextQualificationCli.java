@@ -157,7 +157,8 @@ final class ActivatedLongContextQualificationCli {
   }
 
   static int run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-long-context", args);
+    Configuration configuration = parse(provenance.arguments());
     Suite suite = loadSuite();
     SuiteIdentity suiteIdentity = suiteIdentity();
     List<CaseResult> results = new ArrayList<>();
@@ -252,6 +253,7 @@ final class ActivatedLongContextQualificationCli {
           summary.correctToolCalls(),
           summary.attempts(),
           configuration.report().toAbsolutePath());
+      provenance.record(configuration.report(), List.of(configuration.model()));
       return summary.qualified() ? 0 : 1;
     }
   }

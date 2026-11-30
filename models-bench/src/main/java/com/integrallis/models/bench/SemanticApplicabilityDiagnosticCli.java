@@ -75,7 +75,8 @@ final class SemanticApplicabilityDiagnosticCli {
       List<Observation> observations) {}
 
   static int run(String[] args) throws IOException {
-    Map<String, String> values = BenchmarkCliArguments.parse(args, OPTIONS);
+    RunProvenance.Run provenance = RunProvenance.begin("semantic-applicability-diagnostic", args);
+    Map<String, String> values = BenchmarkCliArguments.parse(provenance.arguments(), OPTIONS);
     Path embeddingModel = requiredFile(values, "embedding-model");
     Path records = requiredFile(values, "records");
     Path decisionProfile = requiredFile(values, "decision-profile");
@@ -136,6 +137,7 @@ final class SemanticApplicabilityDiagnosticCli {
     }
     mapper.enable(SerializationFeature.INDENT_OUTPUT);
     Files.writeString(output, mapper.writeValueAsString(report) + System.lineSeparator());
+    provenance.record(output, List.of(embeddingModel));
     System.out.printf(
         Locale.ROOT,
         "semantic > %.6f AND adapter margin > %.6f%n",
