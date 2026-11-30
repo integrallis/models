@@ -159,6 +159,8 @@ public final class InferenceBenchmarkCli {
           System.exit(VirtualModelQualificationCli.run(commandArgs));
       case "virtual-model-qualification-compare" ->
           System.exit(VirtualModelQualificationComparisonCli.run(commandArgs));
+      case "kv-routing-qualification" -> System.exit(KvRoutingQualificationCli.run(commandArgs));
+      case "kv-routing-compare" -> System.exit(KvRoutingComparisonCli.run(commandArgs));
       case "needle-smollm-hybrid-qualification" ->
           System.exit(NeedleSmolHybridQualificationCli.run(commandArgs));
       default -> {

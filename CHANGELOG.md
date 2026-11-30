@@ -4,6 +4,23 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Frozen protocol and runner for qualifying KV-aware routing on real multi-turn traffic (part of
+  #398).** `models-bench kv-routing-qualification` replays an externally authored trace (MT-Bench
+  from FastChat, BFCL v3 multi-turn base and miss-func from gorilla, both Apache-2.0 and pinned by
+  commit and SHA-256) through a `VirtualChatModel` of model replicas selected by the shipped
+  `VirtualChatRouter`. An arm is a policy (`static`: previous-prompt-length hints; `kv-aware`:
+  current-prompt observation with `prefillTimeWeight`) plus three control switches (cache credit,
+  prefix reuse, inactive-member warming), and the run fails if a switch had no observable effect.
+  Per turn it records TTFT, inter-token and completion latency, predicted and realized reuse,
+  routing overhead and the output digest; per run, percentiles, total prefill work including
+  inactive members, resident bytes and errors, with `RunProvenance` metadata. `kv-routing-compare`
+  applies the frozen ABBA decision rule. The protocol is
+  `benchmark-results/2026-11-30-kv-routing-qualification/README.md`; no measurement is included.
+- **`VirtualChatRouter.CacheEvidence.NONE`.** Gives the router no cache evidence at all, the
+  cache-credit control of the qualification; not a production setting.
+
 ## [0.5.24] - 2026-11-30
 
 Fixes Qwen3.5 dropping standalone double quotes when decoding (#493), and pins Vectors 0.1.46 for

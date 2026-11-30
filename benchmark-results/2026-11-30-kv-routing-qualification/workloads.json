@@ -1,0 +1,118 @@
+{
+  "schema": "kv-routing-workloads/v1",
+  "protocol": "kv-routing-local-v1",
+  "sources": [
+    {
+      "id": "mt-bench",
+      "kind": "multi-turn chat",
+      "file": "mt_bench/question.jsonl",
+      "conversations": 80,
+      "turnsPerConversation": 2,
+      "used": "all 80"
+    },
+    {
+      "id": "bfcl-multi-turn-base",
+      "kind": "multi-turn tool use with long tool-document prefixes",
+      "file": "bfcl/BFCL_v3_multi_turn_base.json",
+      "conversations": 200,
+      "used": "first 40 in file order"
+    },
+    {
+      "id": "bfcl-multi-turn-miss-func",
+      "kind": "multi-turn tool use with a mid-conversation tool-set change",
+      "file": "bfcl/BFCL_v3_multi_turn_miss_func.json",
+      "conversations": 200,
+      "used": "first 40 in file order"
+    }
+  ],
+  "files": [
+    {
+      "path": "mt_bench/question.jsonl",
+      "url": "https://raw.githubusercontent.com/lm-sys/FastChat/b494d0c6b4e7935f1764f8439e75da3e66beccc7/fastchat/llm_judge/data/mt_bench/question.jsonl",
+      "sha256": "119565adbab82227089cefdb44c8d7e2cf04dc0a0ec233634c82e7d4e2a944f7",
+      "repository": "https://github.com/lm-sys/FastChat",
+      "revision": "b494d0c6b4e7935f1764f8439e75da3e66beccc7",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/BFCL_v3_multi_turn_base.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/BFCL_v3_multi_turn_base.json",
+      "sha256": "edaea7666e0089062c30f3ac511914d5c27414dbe9b8214488191980d873b145",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/BFCL_v3_multi_turn_miss_func.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/BFCL_v3_multi_turn_miss_func.json",
+      "sha256": "e6cfbd225ac1182c82bfcd0a83410babd410a8cf2050942894017829e9a57e23",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/multi_turn_func_doc/gorilla_file_system.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/multi_turn_func_doc/gorilla_file_system.json",
+      "sha256": "26c01bed25bf7affbc8d281cc8124ccdc220a64c374ac4a7a9181dea0a0468ee",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/multi_turn_func_doc/math_api.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/multi_turn_func_doc/math_api.json",
+      "sha256": "83fa31708c89442bdcf12ac4dfbe3be8663ec9183a1b1524a9fda98164bc7e0b",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/multi_turn_func_doc/message_api.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/multi_turn_func_doc/message_api.json",
+      "sha256": "2855068a0e77c4f1861fb2c1aa581590af85eb4b56994c6ebf79e30afb83be24",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/multi_turn_func_doc/posting_api.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/multi_turn_func_doc/posting_api.json",
+      "sha256": "87f9fc404a06e4107d7c366f1399c596440e84c16cb119faf374b2f532d86e8b",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/multi_turn_func_doc/ticket_api.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/multi_turn_func_doc/ticket_api.json",
+      "sha256": "1d78a0bbc15ca2dca3a2228be690b8b929783b2715175cd05b80ee2106581897",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/multi_turn_func_doc/trading_bot.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/multi_turn_func_doc/trading_bot.json",
+      "sha256": "c04b85e9ea0795a0fea1e1c3608795aa720edde52539b2e71897aa207976a25f",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/multi_turn_func_doc/travel_booking.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/multi_turn_func_doc/travel_booking.json",
+      "sha256": "5247c1f4db044d4c18c30cc8e3a4e2a0c818aa122f4aae62f9b95d94dec065a3",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "bfcl/multi_turn_func_doc/vehicle_control.json",
+      "url": "https://raw.githubusercontent.com/ShishirPatil/gorilla/c15b2a151662cac9839c96d7dfb1493b5329c975/berkeley-function-call-leaderboard/bfcl_eval/data/multi_turn_func_doc/vehicle_control.json",
+      "sha256": "a0366b59ad6eabb10410eadf95aa5991262ad0bbc3f560ebba45d7fc3e4f2808",
+      "repository": "https://github.com/ShishirPatil/gorilla",
+      "revision": "c15b2a151662cac9839c96d7dfb1493b5329c975",
+      "license": "Apache-2.0"
+    }
+  ]
+}
