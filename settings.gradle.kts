@@ -1,5 +1,12 @@
 pluginManagement {
     repositories {
+        // Google's mirror of Maven Central first (#517): hosted runners are rate-limited by Central
+        // (HTTP 429), and Gradle treats a repository that fails its retries as fatal rather than
+        // falling through. A mirror miss is a 404, which does fall through to the sources below.
+        maven {
+            name = "mavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         gradlePluginPortal()
         mavenCentral()
     }
