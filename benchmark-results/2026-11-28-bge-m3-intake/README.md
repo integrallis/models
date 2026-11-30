@@ -62,11 +62,77 @@ Q8_0 scored min 0.99990 and all-MiniLM-L6-v2 Q8_0 min 0.99944 on the 8-probe gat
   is `pooling_mode_cls_token: true` followed by `Normalize` (`hf-bge-m3/`). The Java default
   route (`GgufEmbeddingBackend.builder(backend).build()`) pools from metadata and normalizes.
 
-Not done: a full forward pass of the reference PyTorch/sentence-transformers model. Current
-PyTorch publishes no wheel for this Python 3.14/x86_64-macOS host and the checkpoint is 2.27 GB;
-the checks above read only the tensors they need by HTTP range. Agreement with llama.cpp plus
-the table and tokenizer checks against BAAI's files is what is established; agreement of the
-whole network with PyTorch is not measured.
+Whole-network PyTorch reference: added 2026-11-30, see the next section.
+
+## Whole-network reference against the original PyTorch model (2026-11-30)
+
+Measured here, 2026-11-30, same host (i7-9750H, macOS 26.6.2, OpenJDK 25.0.3), from
+`origin/main` at `61e3752f`. The laptop was shared with other jobs during the run; no timing
+in these reports means anything.
+
+**Protocol.** `pytorch_reference.py` loads `BAAI/bge-m3` at revision
+`5617a9f61b028005a4858fdac845db406aefb181` (`pytorch_model.bin`, 2,271,145,830 bytes, sha256
+`b5e0ce3470abf5ef3831aa1bd5553b486803e83251590ab7ff35a117cf6aad38`, equal to the HF
+`X-Linked-ETag`; `tokenizer.json` sha256 `21106b6d…dd08` as above) on CPU in float32 and embeds
+each probe alone (batch size 1, so no padding) two ways: `SentenceTransformer` as BAAI configures
+it (Transformer, CLS pooling, Normalize) and plain `transformers` `AutoModel`
+`last_hidden_state[:, 0]` plus L2. It refuses to write unless the two agree to 1e-5; they agreed
+to max |delta| 2.98e-08 (8 probes) and 4.47e-08 (44 probes). The sentence-transformers vectors
+are written in the embedding-equivalence gate format and this runtime is run through the existing
+gate (`models-bench embedding-equivalence --probes --reference`), the same route as the
+llama.cpp comparison above (`GgufEmbeddingBackend.builder(backend).build()`, pooling from metadata,
+normalized). `compare_pytorch.py` then tabulates per probe: cosine and max |component delta| of
+Models vs PyTorch, of llama.cpp (the committed `918fe468` vectors) vs PyTorch, and token-id
+equality with the PyTorch tokenizer. The reference's `artifactSha256` field carries the GGUF
+digest only because the gate refuses a reference naming other bytes; the vectors come from the
+float32 checkpoint.
+
+Two GGUF artifacts from `gpustack/bge-m3-GGUF@2d48f173`: the Q8_0 file above, and
+`bge-m3-FP16.gguf` (1,157,671,200 bytes, sha256
+`daec91ffb5dd0c27411bd71f29932917c49cf529a641d0168496c3a501e3062c`, equal to the HF
+`X-Linked-ETag`; `general.file_type = 1`, 145 F16 and 244 F32 tensors). The FP16 run separates the
+network from quantization: `f16_exactness.py` shows every one of the checkpoint's 567,754,752
+float values survives a float32 -> float16 -> float32 round trip (`f16-exactness.txt`), so the
+FP16 file carries BAAI's weights without loss and any difference left is arithmetic.
+
+**Environment** (isolated `uv venv`, recorded in each reference's `oracleEnvironment`): CPython
+3.12.13, torch 2.2.2 (the last x86_64-macOS wheel; this is why 3.12 and not the host's 3.14),
+transformers 4.46.3, sentence-transformers 3.3.1, tokenizers 0.20.3, numpy 1.26.4,
+huggingface_hub 0.26.5, safetensors 0.4.5; torch used 6 threads.
+
+#483 sets no pass bound for the PyTorch comparison, so none is applied here. The gate prints its
+own verdict against its 0.999 floor, which was set for same-bytes oracles (llama.cpp on the same
+GGUF); against a float32 reference a Q8_0 file carries quantization error as well, and the
+44-probe Q8_0 gate run reports `NOT REPRODUCED` (exit 1) for that reason. It is recorded as
+measured, not as a defect claim either way.
+
+| artifact | probes | Models vs PyTorch: min / mean cosine, max abs delta | llama.cpp vs PyTorch: min / mean cosine, max abs delta | token ids vs PyTorch tokenizer |
+| --- | --- | --- | --- | --- |
+| Q8_0 | 8 standard | 0.999367226 / 0.999510781, 4.215e-03 | 0.999353397 / 0.999496676, 4.304e-03 | 8/8 identical |
+| Q8_0 | 44 WMT24++ | 0.998698512 / 0.999343751, 5.854e-03 | 0.999017329 / 0.999352494, 5.386e-03 | 44/44 identical |
+| FP16 | 8 standard | 1.000000000 / 1.000000000, 2.780e-07 | not run | 8/8 identical |
+| FP16 | 44 WMT24++ | not completed (see below) | not run | 44/44 identical (PyTorch side, cmp with the Q8_0 run's dump) |
+
+Per-probe rows are in `pytorch-compare-*.txt`. What the numbers show:
+
+- **The network matches PyTorch.** With lossless weights (FP16) this runtime reproduces the
+  float32 PyTorch embeddings to at most 2.78e-07 per component on the 8 standard probes, the
+  size of float32 accumulation-order differences.
+- **Q8_0 distance from PyTorch is quantization, and llama.cpp sits at the same distance.** Mean
+  cosine to PyTorch is 0.99951 (Models) vs 0.99950 (llama.cpp) on 8 probes and 0.99934 vs 0.99935
+  on 44. Models and llama.cpp agree with each other (min 0.99953) more closely than either
+  agrees with PyTorch.
+- The lowest Q8_0 probe is again the Japanese social-domain sentence (#34): 0.998699 for Models,
+  0.999017 for llama.cpp. It is also the lowest Models-vs-llama.cpp probe above; tokens are
+  identical. Not decomposed further.
+- The FP16 44-probe gate run was started (reference `reference-pytorch-wmt24pp-fp16.json` is
+  committed) but had not finished after an hour on the shared laptop (the F16 matmul path,
+  `TensorOps.multiplyF16Batch`, under heavy load from other jobs), so the FP16 network check
+  covers the 8 standard probes only.
+- Not covered: BGE-M3's sparse (`sparse_linear.pt`) and multi-vector ColBERT
+  (`colbert_linear.pt`) heads. They are separate files in BAAI's repository, are not in either
+  GGUF, and #483 does not ask for them; only the dense CLS embedding is compared. Inputs longer
+  than the probes here (longest: 174 tokens) are not covered; the context is 8192.
 
 ## Probe sets
 
@@ -145,6 +211,46 @@ python3 -I hf_tensor_rows.py 5617a9f61b028005a4858fdac845db406aefb181 hf-rows.js
 python3 -I check_against_hf_weights.py $M hf-rows.json tokenizer.json > hf-weights-check.txt
 ```
 
+PyTorch reference (2026-11-30). `$HF` is a directory holding `BAAI/bge-m3` at `5617a9f6`
+(`config.json`, `config_sentence_transformers.json`, `modules.json`,
+`sentence_bert_config.json`, `special_tokens_map.json`, `tokenizer.json`,
+`tokenizer_config.json`, `sentencepiece.bpe.model`, `1_Pooling/config.json`,
+`pytorch_model.bin`, each fetched from `resolve/5617a9f61b028005a4858fdac845db406aefb181/`) plus
+an empty `2_Normalize/`; the scripts live here, outside it:
+
+```sh
+uv venv -p 3.12 venv
+uv pip install -p venv/bin/python torch==2.2.2 numpy==1.26.4 transformers==4.46.3 \
+  sentence-transformers==3.3.1 huggingface_hub==0.26.5 safetensors==0.4.5
+Q8=950f4a8e5e19477a6d3c26d2f162233c20002c601f75e4b002e3239997821167
+F16=daec91ffb5dd0c27411bd71f29932917c49cf529a641d0168496c3a501e3062c
+D=benchmark-results/2026-11-28-bge-m3-intake  # absolute paths below: :models-bench:run does not
+S8=models-bench/src/main/resources/embedding-equivalence/probes.txt  # run from the repo root
+venv/bin/python -I $D/pytorch_reference.py $HF $S8 $Q8 $D/reference-pytorch-standard8.json \
+  $D/pytorch-standard8-tokens.json
+venv/bin/python -I $D/pytorch_reference.py $HF $D/probes.txt $Q8 $D/reference-pytorch-wmt24pp.json \
+  $D/pytorch-wmt24pp-tokens.json
+venv/bin/python -I $D/pytorch_reference.py $HF $S8 $F16 $D/reference-pytorch-standard8-fp16.json \
+  /tmp/tok8.json "BGE-M3 GGUF FP16"   # cmp: byte-identical to pytorch-standard8-tokens.json
+venv/bin/python -I $D/pytorch_reference.py $HF $D/probes.txt $F16 \
+  $D/reference-pytorch-wmt24pp-fp16.json /tmp/tok44.json "BGE-M3 GGUF FP16"   # likewise
+venv/bin/python -I $D/f16_exactness.py $HF/pytorch_model.bin > $D/f16-exactness.txt
+./gradlew :models-bench:run --args="embedding-equivalence --model $M --probes $S8 \
+  --reference $D/reference-pytorch-standard8.json --report $D/java-vs-pytorch-standard8.json"
+./gradlew :models-bench:run --args="embedding-equivalence --model $M --probes $D/probes.txt \
+  --reference $D/reference-pytorch-wmt24pp.json --report $D/java-vs-pytorch-wmt24pp.json"
+# and the same two with --model .../bge-m3-FP16.gguf, the -fp16 references, java-fp16-vs-pytorch-*
+cd $D
+python3 -I compare_pytorch.py reference-pytorch-standard8.json pytorch-standard8-tokens.json \
+  java-vs-pytorch-standard8.json ../../$S8/../reference-bge-m3-q8_0.json > pytorch-compare-standard8.txt
+python3 -I compare_pytorch.py reference-pytorch-wmt24pp.json pytorch-wmt24pp-tokens.json \
+  java-vs-pytorch-wmt24pp.json reference-wmt24pp.json > pytorch-compare-wmt24pp.txt
+python3 -I compare_pytorch.py reference-pytorch-standard8-fp16.json pytorch-standard8-tokens.json \
+  java-fp16-vs-pytorch-standard8.json > pytorch-compare-standard8-fp16.txt
+python3 -I compare_pytorch.py reference-pytorch-wmt24pp-fp16.json pytorch-wmt24pp-tokens.json \
+  java-fp16-vs-pytorch-wmt24pp.json > pytorch-compare-wmt24pp-fp16.txt
+```
+
 ## Files
 
 `llama-*.stdout/.stderr` raw oracle output; `llama-*-tokens.json` ids llama.cpp fed the model;
@@ -153,3 +259,10 @@ gate reports (vectors, token ids, per-probe cosine); `hf-*-tokens.json` the refe
 tokenizer's ids; `tokens-*.txt` comparison summaries; `hf-rows.json` the BAAI tensor rows read;
 `hf-weights-check.txt` the table and vocabulary check; `hf-bge-m3/` BAAI's config, tokenizer
 config and sentence-transformers pooling/normalize modules at `5617a9f6`.
+PyTorch reference (2026-11-30): `pytorch_reference.py`, `compare_pytorch.py`,
+`f16_exactness.py`; `reference-pytorch-*.json` the float32 PyTorch vectors in gate format
+(`-fp16` variants differ only in the artifact digest and model name);
+`pytorch-*-tokens.json` the PyTorch tokenizer's ids; `pytorch-*.stdout` the two-route agreement
+and versions; `java-vs-pytorch-*` and `java-fp16-vs-pytorch-*` this runtime's gate reports
+against them; `pytorch-compare-*.txt` the per-probe tables; `f16-exactness.txt` the checkpoint
+round-trip count.
