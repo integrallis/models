@@ -266,9 +266,16 @@ final class LogitParityCli {
     List<PromptTokenization> result = new ArrayList<>();
     for (int sequence = 0; sequence < prompts.size(); sequence++) {
       // The oracle tokenizes the way llama-server tokenizes a /completion prompt: special-token
-      // text is parsed as control tokens. encodeControl is Models' call for trusted template
-      // text; encode(String) deliberately treats that text as ordinary input.
-      int[] ours = backend.tokenizer().encodeControl(Files.readString(prompts.get(sequence)));
+      // text is parsed as control tokens. Models has two calls for that, as an application has:
+      // encode(String) for raw text, which treats special-token spellings as ordinary input, and
+      // encodeControl for template-rendered text. A prompt is template text exactly when it spells
+      // a control token, i.e. when the two calls split it differently past a leading BOS.
+      String text = Files.readString(prompts.get(sequence));
+      int[] raw = backend.tokenizer().encode(text);
+      int[] control = backend.tokenizer().encodeControl(text);
+      int bos = backend.tokenizer().bosToken();
+      int[] ours =
+          Arrays.equals(withoutLeading(raw, bos), withoutLeading(control, bos)) ? raw : control;
       int length = promptLengths.getOrDefault(sequence, 0);
       int[] theirs = Arrays.copyOf(reference.sequence(sequence), length);
       int first = Arrays.mismatch(ours, theirs);
@@ -284,6 +291,12 @@ final class LogitParityCli {
               around(ours, first)));
     }
     return result;
+  }
+
+  private static int[] withoutLeading(int[] tokens, int bos) {
+    return tokens.length > 0 && tokens[0] == bos
+        ? Arrays.copyOfRange(tokens, 1, tokens.length)
+        : tokens;
   }
 
   /** Up to four tokens either side of {@code index}, or none when the sequences are equal. */

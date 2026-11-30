@@ -144,17 +144,22 @@ class GgufTokenizerTest {
     assertThat(GgufTokenizer.fromMetadata(new GgufMetadata(entries)).encode("hi"))
         .containsExactly(4);
 
-    // A template that emits it.
+    // A template that emits it: a template-rendered prompt carries it (the measured case), raw
+    // text does not, as in llama.cpp (BosPolicyTest, architecture parity 2026-11-30).
     entries.put(
         "tokenizer.chat_template",
         new GgufMetadataValue.StringValue(
             "{{- bos_token -}}{% for m in messages %}{{ m }}{% endfor %}"));
-    assertThat(GgufTokenizer.fromMetadata(new GgufMetadata(entries)).encode("hi"))
+    GgufTokenizer withTemplate = GgufTokenizer.fromMetadata(new GgufMetadata(entries));
+    assertThat(withTemplate.encode(com.integrallis.models.api.ModelPrompt.control("hi")))
         .containsExactly(8, 4);
+    assertThat(withTemplate.encode("hi")).containsExactly(4);
 
-    // An explicit flag still wins over the template, in both directions.
+    // An explicit flag still wins over the template.
     entries.put("tokenizer.ggml.add_bos_token", new GgufMetadataValue.BoolValue(false));
-    assertThat(GgufTokenizer.fromMetadata(new GgufMetadata(entries)).encode("hi"))
+    assertThat(
+            GgufTokenizer.fromMetadata(new GgufMetadata(entries))
+                .encode(com.integrallis.models.api.ModelPrompt.control("hi")))
         .containsExactly(4);
   }
 
@@ -177,15 +182,20 @@ class GgufTokenizerTest {
         new GgufMetadataValue.StringValue(
             "{% if add_bos_token %}{{ bos_token }}{% endif %}{{ m }}"));
 
-    // Known limit, pinned deliberately: the guard is not evaluated, so the BOS is added.
-    assertThat(GgufTokenizer.fromMetadata(new GgufMetadata(entries)).encode("hi"))
+    // Known limit, pinned deliberately: the guard is not evaluated, so a template-rendered prompt
+    // gets the BOS.
+    assertThat(
+            GgufTokenizer.fromMetadata(new GgufMetadata(entries))
+                .encode(com.integrallis.models.api.ModelPrompt.control("hi")))
         .containsExactly(8, 4);
 
     // A template with no mention of it at all is unaffected.
     entries.put(
         "tokenizer.chat_template",
         new GgufMetadataValue.StringValue("{% for m in messages %}{{ m }}{% endfor %}"));
-    assertThat(GgufTokenizer.fromMetadata(new GgufMetadata(entries)).encode("hi"))
+    assertThat(
+            GgufTokenizer.fromMetadata(new GgufMetadata(entries))
+                .encode(com.integrallis.models.api.ModelPrompt.control("hi")))
         .containsExactly(4);
   }
 
