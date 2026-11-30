@@ -18,6 +18,7 @@ package com.integrallis.models.backend.nativekernel;
 import com.integrallis.models.api.SchemaClassificationModel;
 import com.integrallis.models.backend.purejava.gliner.GlinerClassificationModel;
 import com.integrallis.models.backend.purejava.gliner.GlinerSchemaCompiler;
+import com.integrallis.models.backend.purejava.internal.ComputeThreads;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -50,9 +51,7 @@ public final class RustGlinerClassificationModel implements SchemaClassification
    */
   public static RustGlinerClassificationModel load(Path snapshot, Path nativeLibrary)
       throws IOException {
-    int processors = Math.max(1, Runtime.getRuntime().availableProcessors());
-    int threads =
-        Integer.getInteger("models.deberta.threads", processors > 4 ? processors - 2 : processors);
+    int threads = threadCount();
     var tokenizer =
         NativeHuggingFaceTokenizer.load(nativeLibrary, snapshot.resolve("tokenizer.json"));
     NativeDebertaKernels kernels = null;
@@ -77,6 +76,14 @@ public final class RustGlinerClassificationModel implements SchemaClassification
       }
       throw failure;
     }
+  }
+
+  /**
+   * The native DeBERTa pool size: {@code models.deberta.threads}, else the shared compute-thread
+   * count (#481) -- the same property and the same default as the pure-Java DeBERTa encoder.
+   */
+  static int threadCount() {
+    return ComputeThreads.fromProperty("models.deberta.threads");
   }
 
   /** Production preprocessing exposed for exact-token qualification checks. */

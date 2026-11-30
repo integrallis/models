@@ -15,6 +15,7 @@
  */
 package com.integrallis.models.backend.purejava.plan;
 
+import com.integrallis.models.backend.purejava.internal.ComputeThreads;
 import com.integrallis.vectors.core.VectorRuntimeCapabilities;
 import com.integrallis.vectors.core.VectorUtil;
 import java.io.IOException;
@@ -179,7 +180,7 @@ public record RuntimeFingerprint(
       properties.put(name, System.getProperty(name));
     }
     VectorRuntimeCapabilities vectors = VectorUtil.runtimeCapabilities();
-    return from(properties, vectors, Runtime.getRuntime().availableProcessors());
+    return from(properties, vectors, ComputeThreads.logicalProcessors());
   }
 
   static RuntimeFingerprint from(Map<String, String> properties, int vectorBits, int processors) {

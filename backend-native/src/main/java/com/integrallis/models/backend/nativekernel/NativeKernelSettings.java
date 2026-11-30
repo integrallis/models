@@ -15,7 +15,7 @@
  */
 package com.integrallis.models.backend.nativekernel;
 
-import com.integrallis.vectors.core.VectorUtil;
+import com.integrallis.models.backend.purejava.internal.ComputeThreads;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -144,13 +144,11 @@ record NativeKernelSettings(int threadCount, List<String> ignoredRemovedSettings
    * between 1 and 256, so it must not accept whatever an external provider hands back: a provider
    * that cannot answer, or one replaced wholesale -- a test that calls {@code
    * mockStatic(VectorUtil.class)} leaves every unstubbed static returning 0 -- would otherwise turn
-   * a missing answer into a settings failure far from its cause. Guarding here keeps the dependency
-   * one-directional: this class asks for a recommendation and remains responsible for the number it
-   * uses.
+   * a missing answer into a settings failure far from its cause. The guard lives in {@link
+   * ComputeThreads#defaultThreads()} so every pool in the inference modules shares it (#481).
    */
   private static int sharedComputeThreads() {
-    int shared = VectorUtil.computeThreads();
-    return shared > 0 ? shared : Math.max(1, Runtime.getRuntime().availableProcessors());
+    return ComputeThreads.defaultThreads();
   }
 
   private static String configured(

@@ -36,6 +36,16 @@ All notable changes to models are documented here.
   publishes the events. Default routing is unchanged; nothing creates these types by default.
 - **`PreparedPrompt.tokenIds()`** returns a copy of the prepared token IDs.
 
+### Changed
+
+- Size the embedding encoder (`models.encoder.threads`), DeBERTa reranker and GLiNER
+  (`models.deberta.threads`) pools, a bare `NativeKernelLibrary.open(Path)` and Soprano's native
+  pool from the 0.5.13 performance-core rule instead of `availableProcessors()` (#481). Explicit
+  properties still win and now parse the same way everywhere: `models.deberta.threads` set to a
+  non-integer is rejected for GLiNER instead of being silently ignored. A source sentinel test
+  fails on any new `availableProcessors()` read in `backend-java`, `backend-native` or
+  `models-audio`. Timing gate not yet run; see the PR.
+
 ## [0.5.24] - 2026-11-30
 
 Fixes Qwen3.5 dropping standalone double quotes when decoding (#493), and pins Vectors 0.1.46 for

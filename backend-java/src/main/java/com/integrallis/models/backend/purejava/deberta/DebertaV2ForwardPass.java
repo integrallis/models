@@ -15,6 +15,7 @@
  */
 package com.integrallis.models.backend.purejava.deberta;
 
+import com.integrallis.models.backend.purejava.internal.ComputeThreads;
 import com.integrallis.models.backend.purejava.ops.TensorOps;
 import com.integrallis.vectors.core.VectorUtil;
 import java.util.Arrays;
@@ -411,19 +412,12 @@ final class DebertaV2ForwardPass {
     capacity = sequenceLength;
   }
 
-  private static int resolveParallelism() {
-    String configured = System.getProperty(PARALLELISM_PROPERTY);
-    if (configured != null && !configured.isBlank()) {
-      int requested = Integer.parseInt(configured.trim());
-      if (requested < 1) {
-        throw new IllegalArgumentException(PARALLELISM_PROPERTY + " must be >= 1: " + requested);
-      }
-      return requested;
-    }
-    // Leave two processors for the host once enough are present. The controlled x86_64 sweep
-    // found that saturating every logical processor reduced both pair and batch throughput.
-    int processors = Math.max(1, Runtime.getRuntime().availableProcessors());
-    return processors > 4 ? processors - 2 : processors;
+  static int resolveParallelism() {
+    // Was "processors - 2 above four": the controlled x86_64 sweep found that saturating every
+    // logical processor reduced pair and batch throughput. The compute-thread rule never
+    // saturates logical processors (it stops at performance or physical cores), but whether it
+    // matches or beats the old count is the measured gate in #481, not a conclusion drawn here.
+    return ComputeThreads.fromProperty(PARALLELISM_PROPERTY);
   }
 
   private void forEachRow(int rows, RowWork body) {
