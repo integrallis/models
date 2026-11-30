@@ -1,4 +1,4 @@
-# Dedicated-box measurement campaign: #492, #482, #490, #481
+# Dedicated-box measurement campaign: #492, #482, #490, #481, #398
 
 **Status: protocol frozen before any data.** This directory holds no results yet. Everything below
 was written, and committed, before the first measured round. A change to a hypothesis, an arm, a
@@ -18,13 +18,14 @@ is the record, and the disagreement is a defect to report.
 - **Code per question.** Each question names the commit it measures:
   - q482 and q490 measure the clone's HEAD.
   - q492 measures two pinned commits.
+  - q398 measures the PR #533 head, pinned in `run.sh`. `Q398_REF=<sha>` overrides the pin.
   - q481 measures the PR #526 head, pinned in `run.sh`. `Q481_REF=<sha>` overrides the pin, and
     the override is recorded in `raw/q481/arms.txt`. Measuring any other commit is a protocol
     deviation.
   - Every commit is checked out as its own detached worktree, fetched from `origin` if the clone
     lacks it.
 - **Run:** `bash benchmark-results/2026-12-dedicated-box/run.sh <question>`, one question at a time,
-  or `run.sh all`, which runs q482, q481, q490, q492 and then the q398 placeholder. Each question runs
+  or `run.sh all`, which runs q482, q481, q490, q492 and q398. Each question runs
   `setup` first. `setup` is idempotent. Rerunning a question keeps every round whose raw output is
   complete and runs only the missing ones.
 - **Raw output:** `raw/<question>/`, plus `raw/host.txt`. Each question also writes its own
@@ -484,11 +485,53 @@ route check stops q481 with the error recorded.
 
 ---
 
-## q398: placeholder
+## q398: KV-aware routing, local phase (#398, PR #533)
 
-`run.sh q398` prints "to be filled from PR #<n>" and measures nothing. Another PR supplies its
-protocol and commands, and that PR must add the question to this README before any data is
-collected for it.
+**This campaign does not restate the protocol.** PR #533's own frozen protocol, `kv-routing-local-v1`,
+at `benchmark-results/2026-11-30-kv-routing-qualification/README.md` in the measured commit, is the
+record. It owns the hypothesis, traces, arms, controls, metrics, decision rule and kill criterion,
+as well as what the phase cannot test. In brief:
+
+- The runner runs 5 ABBA blocks (static, kv-aware, kv-aware, static) plus three control arms, per
+  trace, on two replicas of Qwen3-0.6B Q4_0.
+- `QUALIFIED` requires at least 10% lower p90 TTFT on turns ≥ 1, at ≤ 5% noise, on MT-Bench or BFCL
+  base. It also requires every guard to hold on every trace.
+- That README and `KvRoutingComparisonCli` are authoritative where they differ from this summary.
+
+**Code.** The PR #533 head `60ce94afffd54ff0f837bdcf55b8fb485405ef5f` (branch
+`feat/398-397-kv-routing`, parent chain to `61e3752f`). `Q398_REF=<sha>` overrides it, for example
+with the merge commit once #533 is on main. The override is recorded in `raw/q398/arms.txt`.
+
+**Commands.** These are run verbatim in the q398 worktree. The only addition is the q482 PTX
+exclusion, because models-bench depends on backend-cuda.
+
+```
+./gradlew --no-daemon :backend-java:downloadQwen306BQ40Model
+./gradlew --no-daemon -x :backend-cuda:compilePtx -x :backend-cuda:preparePtxResources \
+  -PmodelsBenchNative=true :models-bench:installDist
+benchmark-results/2026-11-30-kv-routing-qualification/run-local-phase.sh \
+  /opt/models-campaign/kv-routing-workloads /opt/models-campaign/kv-routing-local-v1-<UTC stamp>
+```
+
+**Output.** The runner fetches and verifies its own traces and applies its own stop rules: the
+first failed or invalid arm, or `MAX_HOURS=14`. It ends with `kv-routing-compare`, which writes
+`verdict.json`. `run.sh` then copies the whole output directory to `raw/q398/run/`, failures
+included. That covers the reports, `*.meta.json`, logs, `RUN.txt`, `STOPPED` and `verdict.json`.
+The runner's console goes to `raw/q398/runner.log` and its exit status to `runner-exit.txt`. A
+recorded run is never retried by `run.sh`: as the PR's README says, a rerun is a new commit and a
+new output directory.
+
+**Expected wall time: up to 14 h**, bounded by the runner's own `MAX_HOURS`. Builds add 15 to
+20 min. There is no rate estimate:
+
+- The runner covers 105 arms: 3 traces × 5 blocks × 7 arms.
+- PR #533's own laptop BFCL arm did not finish under load.
+- If the cap is reached, the runner writes `STOPPED`, and the verdict is `INVALID`. That is the
+  result.
+
+**Smoke.** The runner needs bash ≥ 4 and has frozen constants, so the smoke instead does three
+things: it builds the arm, fetches the traces through `fetch-workloads.sh`, and runs one debug arm
+(MT-Bench, 1 conversation, 4 tokens), as the PR's README allows.
 
 ---
 
@@ -501,8 +544,9 @@ collected for it.
 | q481 | 1 to 1.5 h |
 | q490 | 6 to 12 h; up to about 36 h if the laptop pilot's rate applies |
 | q492 | 5 to 11 h |
+| q398 | up to 14 h (its runner's own cap) plus 15 to 20 min of builds |
 | model downloads (about 7.6 GB from Hugging Face) | 5 to 20 min |
-| **total** | **about 13 to 26 h; worst case about 50 h** |
+| **total** | **about 20 to 40 h; worst case about 64 h** |
 
 The estimate rests on three things:
 
@@ -526,6 +570,7 @@ configuration and writes under `<dir>/smoke-raw`, never under `raw/`:
 - **q490:** `calibrationLimit=10` per corpus and 200 resamples.
 - **q492:** both arms built, and the cell run with the weights withheld, so that it skips.
 - **q481:** one fork, one 1 s warm-up and one 1 s measurement iteration per cell.
+- **q398:** the build, the trace fetch and one debug arm, without the frozen runner.
 
 The smoke skips the system install and the quiet-host wait. Its outputs prove that the commands and
 the file plumbing work end to end. They are not committed and are not results.

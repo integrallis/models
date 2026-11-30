@@ -7,8 +7,8 @@
 #   run.sh setup            install the toolchain (fresh Ubuntu 24.04, root) and nothing else
 #   run.sh q492|q482|q490   run one question (each runs setup first; setup is idempotent)
 #   run.sh q481             pool sizing (#481) at the PR #526 head (Q481_REF overrides the pin)
-#   run.sh q398             placeholder, to be filled from another PR
-#   run.sh all              q482, q481, q490, q492, then the placeholder
+#   run.sh q398             KV-aware routing (#398) at the PR #533 head (Q398_REF overrides the pin)
+#   run.sh all              q482, q481, q490, q492, q398
 #
 # SMOKE=1 runs every question at its tiniest configuration on a developer machine, skips the system
 # install, and writes under $CAMPAIGN_WORK/smoke-raw instead of raw/. Smoke output is never a result.
@@ -43,6 +43,11 @@ Q492_BATCHED=92e9296eedd62a95f5c71df35fb1ce59d196fde8
 # the override is recorded in raw/q481/arms.txt; a different commit is a protocol deviation.
 Q481_REF="${Q481_REF:-26c9ce9662a11c3756f7661cfbd052fc6dcaa638}"
 Q481_BENCHMARKS="EmbeddingEncoderPoolBenchmark DebertaRerankerPoolBenchmark GlinerPoolBenchmark"
+# q398: the head of PR #533 (feat/398-397-kv-routing) at freeze time; its own frozen protocol is
+# benchmark-results/2026-11-30-kv-routing-qualification/README.md at that commit. Q398_REF=<sha>
+# overrides it (for example the merge commit on main), and the override is recorded.
+Q398_REF="${Q398_REF:-60ce94afffd54ff0f837bdcf55b8fb485405ef5f}"
+Q398_DIR=benchmark-results/2026-11-30-kv-routing-qualification
 EMBEDDINGGEMMA_URL=https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/embeddinggemma-300M-Q8_0.gguf
 EMBEDDINGGEMMA_SHA256=b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63
 
@@ -901,7 +906,51 @@ PY
   done
   analyze q481 "$out" "$(echo $Q481_BENCHMARKS | tr ' ' ',')" "$SMOKE"
 }
-q398() { log "q398: to be filled from PR #<n> (placeholder; nothing measured)"; }
+# ---------------------------------------------------------------------------------------------
+# q398: KV-aware routing, local phase (#398, PR #533). The protocol, the runner and the decision
+# rule are PR #533's own (kv-routing-local-v1); this function only provisions, runs it verbatim
+# and copies its whole output directory, failures included, into raw/q398/.
+# ---------------------------------------------------------------------------------------------
+q398() {
+  setup; write_analyzer
+  local out="$RAW/q398" arm_dir stamp result status=0
+  mkdir -p "$out"; host_facts "$out/host.txt"; cp "$out/host.txt" "$RAW/host.txt"
+  if [ -f "$out/run/RUN.txt" ]; then
+    log "q398: a run is already recorded in $out/run; a rerun is a new protocol revision, not a retry"
+    return 0
+  fi
+  arm_dir="$(arm q398 "$Q398_REF")"
+  printf 'code=%s\n' "$Q398_REF" > "$out/arms.txt"
+  [ -x "$arm_dir/$Q398_DIR/run-local-phase.sh" ] || die "no runner at $Q398_REF"
+  log "q398: fixture and native distribution in $arm_dir"
+  # shellcheck disable=SC2086
+  (cd "$arm_dir" && ./gradlew $GRADLE_FLAGS :backend-java:downloadQwen306BQ40Model \
+    && ./gradlew $GRADLE_FLAGS $NO_PTX -PmodelsBenchNative=true :models-bench:installDist) \
+    > "$out/build.log" 2>&1 || die "q398 build failed; see $out/build.log"
+  [ -z "$(git -C "$arm_dir" status --porcelain --untracked-files=normal)" ] || die "build dirtied $arm_dir"
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  result="$WORK/kv-routing-local-v1-$stamp"
+  if [ "$SMOKE" = "1" ]; then
+    # The runner's constants are frozen (5 blocks, 14 h cap) and it needs bash >= 4, so the smoke
+    # fetches the traces through its own script and runs one debug arm, as its README allows.
+    bash "$arm_dir/$Q398_DIR/fetch-workloads.sh" "$WORK/kv-routing-workloads" > /dev/null
+    mkdir -p "$result"
+    (cd "$arm_dir" && models-bench/build/install/models-bench/bin/models-bench kv-routing-qualification \
+      --workload mt-bench --workload-dir "$WORK/kv-routing-workloads" --policy kv-aware \
+      --prefill-time-weight 1.0 --members "replica-a=$FIX/Qwen3-0.6B-Q4_0.gguf,replica-b=$FIX/Qwen3-0.6B-Q4_0.gguf" \
+      --conversations 1 --max-tokens 4 --run-id smoke --output "$result/smoke") \
+      > "$result/smoke.log" 2>&1 || status=$?
+  else
+    wait_quiet "$out/load.txt"
+    log "q398: run-local-phase.sh (its own stop rules: first failed arm, or MAX_HOURS=14)"
+    (cd "$arm_dir" && "$Q398_DIR/run-local-phase.sh" "$WORK/kv-routing-workloads" "$result") \
+      > "$out/runner.log" 2>&1 || status=$?
+  fi
+  echo "exit=$status" > "$out/runner-exit.txt"
+  rm -rf "$out/run" && cp -R "$result" "$out/run"
+  [ "$status" = "0" ] || die "q398 runner exited $status; its output is in $out/run (a stop is the result)"
+  [ "$SMOKE" = "1" ] || jq -r '.verdict // .' "$out/run/verdict.json" | tee "$out/verdict.txt"
+}
 
 main() {
   [ $# -eq 1 ] || die "usage: run.sh setup|q492|q482|q490|q481|q398|all"
