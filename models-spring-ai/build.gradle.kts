@@ -352,6 +352,8 @@ tasks.register<Test>("decisionModelIntegrationTest") {
 // require the result to equal the direct DecisionArtifact one. Minutes of CPU, so not part of
 // `check`. -Dmodels.fixtures.trecLabels=<TREC_10.label> (default corpus), or
 // -Dmodels.fixtures.calibrationCorpus=snips -Dmodels.fixtures.snipsDirectory=<dir>.
+// -Dmodels.fixtures.calibrationItemsOut=<file> also writes each sealed item's letter and fitted
+// answer as TSV, so a confidence interval on the ECE difference can be computed from the run.
 tasks.register<Test>("decisionCalibrationIntegrationTest") {
     description = "Run the fitted DecisionArtifact path through Spring AI against a sealed split"
     group = "verification"
@@ -376,6 +378,7 @@ tasks.register<Test>("decisionCalibrationIntegrationTest") {
         "models.fixtures.snipsDirectory",
         "models.fixtures.calibrationCorpus",
         "models.fixtures.calibrationLimit",
+        "models.fixtures.calibrationItemsOut",
     ).forEach { key -> providers.systemProperty(key).orNull?.let { systemProperty(key, it) } }
     dependsOn(project(":backend-java").tasks.named("downloadQwen317BQ80Model"))
     testLogging {

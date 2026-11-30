@@ -28,6 +28,11 @@ import com.integrallis.models.decisions.NoulEvaluation;
 import com.integrallis.models.decisions.TypedEvaluation;
 import com.integrallis.models.decisions.TypedRecord;
 import io.micrometer.observation.ObservationRegistry;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +60,12 @@ final class SealedSetCalibration {
 
   /** Bins used by {@code NoulEvaluation} and {@code TypedEvaluation}. */
   static final int BINS = 15;
+
+  /**
+   * When set, the sealed items' Spring answers are written to this file as TSV, one row per item,
+   * so that a confidence interval on the ECE difference can be computed from the run's own items.
+   */
+  static final String ITEMS_OUT_PROPERTY = "models.fixtures.calibrationItemsOut";
 
   /** One labelled item: its text, its split, and the index of its correct label. */
   record Item(String id, String split, String text, int outcome) {}
@@ -225,6 +236,12 @@ final class SealedSetCalibration {
       identical += same ? 1 : 0;
     }
 
+    String itemsOut = System.getProperty(ITEMS_OUT_PROPERTY);
+    if (itemsOut != null && !itemsOut.isBlank()) {
+      writeItems(
+          Path.of(itemsOut), corpus, sealedItems, letterProbabilities, fittedProbabilities, binary);
+    }
+
     int[] perOutcome = new int[space.size()];
     for (Item item : sealedItems) {
       perOutcome[item.outcome()]++;
@@ -248,6 +265,55 @@ final class SealedSetCalibration {
         maxDifference,
         fittedPaths[0],
         artifact);
+  }
+
+  /**
+   * One TSV row per sealed item, in sealed order: the outcome, then for the letter path and the
+   * fitted path the predicted label, the confidence {@link #ece} bins, whether it was correct, and
+   * the full probability vector. The confidences are the exact values the ECE is computed from.
+   */
+  private static void writeItems(
+      Path file,
+      String corpus,
+      List<Item> sealedItems,
+      double[][] letterProbabilities,
+      double[][] fittedProbabilities,
+      boolean binary) {
+    StringBuilder tsv =
+        new StringBuilder(
+            "corpus\tid\toutcome\tletter_predicted\tletter_confidence\tletter_correct"
+                + "\tfitted_predicted\tfitted_confidence\tfitted_correct\tletter_probabilities"
+                + "\tfitted_probabilities\n");
+    for (int index = 0; index < sealedItems.size(); index++) {
+      Item item = sealedItems.get(index);
+      tsv.append(corpus).append('\t').append(item.id()).append('\t').append(item.outcome());
+      for (double[] p : new double[][] {letterProbabilities[index], fittedProbabilities[index]}) {
+        int predicted = predicted(p, binary);
+        double confidence = binary ? Math.max(p[1], 1.0 - p[1]) : p[predicted];
+        tsv.append('\t')
+            .append(predicted)
+            .append('\t')
+            .append(Double.toString(confidence))
+            .append('\t')
+            .append(predicted == item.outcome());
+      }
+      for (double[] p : new double[][] {letterProbabilities[index], fittedProbabilities[index]}) {
+        tsv.append('\t');
+        for (int label = 0; label < p.length; label++) {
+          tsv.append(label == 0 ? "" : ",").append(Double.toString(p[label]));
+        }
+      }
+      tsv.append('\n');
+    }
+    try {
+      Path parent = file.toAbsolutePath().getParent();
+      if (parent != null) {
+        Files.createDirectories(parent);
+      }
+      Files.writeString(file, tsv, StandardCharsets.UTF_8);
+    } catch (IOException failure) {
+      throw new UncheckedIOException("could not write " + file, failure);
+    }
   }
 
   private static double[][] askAll(
