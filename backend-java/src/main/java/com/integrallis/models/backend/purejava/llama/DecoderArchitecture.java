@@ -107,6 +107,36 @@ public enum DecoderArchitecture {
     };
   }
 
+  /**
+   * Whether the Llama-only staged and pruned layer implementations preserve this architecture.
+   *
+   * <p>They do not for the Gemma family (scaled embeddings, GELU-gated feed-forward, extra norms)
+   * or for Granite (residual and logit scaling). This is the one list: {@link
+   * LlamaConfig#usesStandardLlamaLayerSemantics()} and the execution planner's topology both read
+   * it. When they kept separate lists the planner selected the staged quantized FFN for Gemma 1,
+   * which the decoder then refused at load.
+   */
+  public boolean usesStandardLlamaLayerSemantics() {
+    return switch (this) {
+      case GEMMA, GEMMA2, GEMMA3, GEMMA_EMBEDDING, GRANITE -> false;
+      default -> true;
+    };
+  }
+
+  /** The architecture with this {@code general.architecture} value, if the Java graph has one. */
+  public static java.util.Optional<DecoderArchitecture> find(String value) {
+    if (value == null) {
+      return java.util.Optional.empty();
+    }
+    String normalized = value.trim().toLowerCase(Locale.ROOT);
+    for (DecoderArchitecture architecture : values()) {
+      if (architecture.metadataId.equals(normalized)) {
+        return java.util.Optional.of(architecture);
+      }
+    }
+    return java.util.Optional.empty();
+  }
+
   /** Resolves only architectures whose complete semantics are implemented. */
   public static DecoderArchitecture parse(String value) {
     String normalized = value == null ? LLAMA.metadataId : value.trim().toLowerCase(Locale.ROOT);
