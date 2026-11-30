@@ -357,6 +357,65 @@ class GgufTokenizerTest {
     return new GgufMetadata(entries);
   }
 
+  /**
+   * A Phi-3-shaped SentencePiece vocabulary: the three SentencePiece specials, Phi-3's chat markers
+   * typed as the published file types them, a newline byte token and a few pieces.
+   */
+  private GgufMetadata createPhi3StyleMetadata(String generalName) {
+    List<String> tokens =
+        List.of(
+            "<unk>", // 0, unknown (2)
+            "<s>", // 1, control (3)
+            "</s>", // 2, control (3)
+            "<0x0A>", // 3, byte (6)
+            "\u2581", // 4
+            "W", // 5
+            "h", // 6
+            "y", // 7
+            "\u2581Why", // 8
+            "<|user|>", // 9, user-defined (4)
+            "<|end|>", // 10, user-defined (4)
+            "<|assistant|>", // 11, user-defined (4)
+            "<|endoftext|>", // 12, control (3)
+            "\u2581W", // 13
+            "\u2581Wh"); // 14
+    List<Integer> types = List.of(2, 3, 3, 6, 1, 1, 1, 1, 1, 4, 4, 4, 3, 1, 1);
+    List<Float> scores =
+        List.of(
+            0.0f, 0.0f, 0.0f, 0.0f, -1.0f, -2.0f, -2.0f, -2.0f, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f, 3.0f,
+            4.0f);
+    Map<String, GgufMetadataValue> entries = new LinkedHashMap<>();
+    entries.put("general.name", new GgufMetadataValue.StringValue(generalName));
+    entries.put(
+        "tokenizer.ggml.tokens",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.STRING,
+            tokens.stream()
+                .map(token -> (GgufMetadataValue) new GgufMetadataValue.StringValue(token))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.scores",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.FLOAT32,
+            scores.stream()
+                .map(score -> (GgufMetadataValue) new GgufMetadataValue.Float32Value(score))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.token_type",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.INT32,
+            types.stream()
+                .map(type -> (GgufMetadataValue) new GgufMetadataValue.Int32Value(type))
+                .toList()));
+    entries.put("tokenizer.ggml.model", new GgufMetadataValue.StringValue("llama"));
+    entries.put("tokenizer.ggml.pre", new GgufMetadataValue.StringValue("default"));
+    entries.put("tokenizer.ggml.bos_token_id", new GgufMetadataValue.Uint32Value(1));
+    entries.put("tokenizer.ggml.eos_token_id", new GgufMetadataValue.Uint32Value(10));
+    entries.put("tokenizer.ggml.unknown_token_id", new GgufMetadataValue.Uint32Value(0));
+    entries.put("tokenizer.ggml.add_bos_token", new GgufMetadataValue.BoolValue(true));
+    return new GgufMetadata(entries);
+  }
+
   private GgufMetadata createWordPieceMetadata() {
     List<String> tokens =
         List.of(
@@ -886,6 +945,52 @@ class GgufTokenizerTest {
       ModelPrompt prompt = ModelPrompt.builder().control("a").text("bc").build();
 
       assertThat(tokenizer.encode(prompt)).containsExactly(tokenizer.encode("abc"));
+    }
+  }
+
+  /**
+   * Phi-3's chat prompt as its own template renders it, tokenized as llama.cpp does with
+   * parse_special (src/llama-vocab.cpp at 7dfa2410). llama.cpp gives every special token of a model
+   * named "phi3" or "phi-3" the right-strip attribute except {@code <unk>}, {@code <s>} and {@code
+   * <|endoftext|>} (lines 3510-3519), so the newline after {@code <|user|>}, {@code <|end|>} and
+   * {@code <|assistant|>} is dropped before SentencePiece sees it, and the text after {@code
+   * <|user|>} takes the dummy prefix (line 3866). The parity run on Phi-3-mini-4k-instruct-q4.gguf
+   * encoded those newlines and failed tokenization on both chat prompts.
+   */
+  @Nested
+  class Phi3RightStrip {
+
+    private static final String PROMPT = "<s><|user|>\nWhy<|end|>\n<|assistant|>\n";
+
+    @Test
+    void templateTextDropsWhitespaceAfterPhi3SpecialTokens() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createPhi3StyleMetadata("Phi3"));
+
+      // BOS from add_bos, then the literal <s>, as llama.cpp emits it.
+      assertThat(tokenizer.encodeControl(PROMPT)).containsExactly(1, 1, 9, 8, 10, 11);
+    }
+
+    @Test
+    void stripRunsOnIntoTheFollowingTextSegment() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createPhi3StyleMetadata("Phi-3-mini"));
+      ModelPrompt prompt =
+          ModelPrompt.builder()
+              .control("<|user|>\n")
+              .text("\nWhy")
+              .control("<|end|>\n<|assistant|>\n")
+              .build();
+
+      assertThat(tokenizer.encode(prompt)).containsExactly(1, 9, 8, 10, 11);
+    }
+
+    @Test
+    void otherModelNamesKeepTheWhitespace() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createPhi3StyleMetadata("Llama"));
+
+      // No right-strip: "\nWhy" takes the dummy prefix and its newline byte, and the trailing
+      // newlines after <|end|> and <|assistant|> are each "\u2581" + newline.
+      assertThat(tokenizer.encodeControl(PROMPT))
+          .containsExactly(1, 1, 9, 4, 3, 5, 6, 7, 10, 4, 3, 11, 4, 3);
     }
   }
 

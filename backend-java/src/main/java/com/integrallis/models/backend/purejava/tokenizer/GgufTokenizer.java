@@ -773,14 +773,40 @@ public final class GgufTokenizer implements Tokenizer {
               }
             });
 
+    boolean phi3 = isPhi3ModelName(metadata.getString("general.name").orElse(""));
     List<SpecialToken> result = new ArrayList<>();
     for (int token = 0; token < special.length; token++) {
       if (special[token] && !vocab[token].isEmpty()) {
-        result.add(new SpecialToken(vocab[token], token));
+        result.add(new SpecialToken(vocab[token], token, phi3 && phi3StripsAfter(vocab[token])));
       }
     }
     result.sort(Comparator.comparingInt((SpecialToken token) -> token.text().length()).reversed());
     return List.copyOf(result);
+  }
+
+  /**
+   * Whether llama.cpp gives this file Phi-3's token attributes. It decides by the lowercased {@code
+   * general.name} containing "phi-3" or "phi3" (src/llama-vocab.cpp:3510 at 7dfa2410), not by the
+   * architecture, so this mirrors that test exactly.
+   */
+  private static boolean isPhi3ModelName(String name) {
+    String lower = name.toLowerCase(Locale.ROOT);
+    return lower.contains("phi-3") || lower.contains("phi3");
+  }
+
+  /**
+   * Phi-3's right-strip rule (src/llama-vocab.cpp:3510-3519 at 7dfa2410): every special token
+   * strips the whitespace after it, and so does {@code </s>}, except {@code <unk>}, {@code <s>} and
+   * {@code <|endoftext|>}. Without it the chat prompt {@code <|user|>\nWhy} encodes the newline and
+   * a dummy-prefix space that llama.cpp, and the model's training, never saw.
+   */
+  private static boolean phi3StripsAfter(String text) {
+    return !text.equals("<unk>") && !text.equals("<s>") && !text.equals("<|endoftext|>");
+  }
+
+  /** llama.cpp's {@code isspace} in the C locale, which is what its right-strip tests. */
+  private static boolean isCSpace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
   }
 
   /** The end-of-generation set under construction, with the rules that marked each id. */
@@ -842,11 +868,15 @@ public final class GgufTokenizer implements Tokenizer {
     Objects.requireNonNull(prompt, "prompt");
     List<Integer> encoded = new ArrayList<>();
     StringBuilder ordinaryText = new StringBuilder();
+    // Whether the last token emitted strips the whitespace that follows it. llama.cpp sees the
+    // prompt as one string, so the strip runs on into the next segment when a control segment ends
+    // on such a token.
+    boolean stripPending = false;
     for (ModelPrompt.Segment segment : prompt.segments()) {
       if (segment.kind() == ModelPrompt.SegmentKind.CONTROL) {
-        appendTrustedControl(encoded, ordinaryText, segment.text());
+        stripPending = appendTrustedControl(encoded, ordinaryText, segment.text(), stripPending);
       } else {
-        ordinaryText.append(segment.text());
+        stripPending = appendOrdinary(ordinaryText, segment.text(), 0, stripPending);
       }
     }
     flushOrdinaryText(encoded, ordinaryText);
@@ -923,8 +953,34 @@ public final class GgufTokenizer implements Tokenizer {
     return new TokenizedPair(tokens, tokenTypes, dropped);
   }
 
-  private void appendTrustedControl(
-      List<Integer> encoded, StringBuilder ordinaryText, String controlText) {
+  /**
+   * Appends {@code text} from {@code start} to the pending ordinary text, first dropping leading
+   * whitespace when the preceding token right-strips.
+   *
+   * @return whether a strip is still pending, which is when the text was all whitespace
+   */
+  private static boolean appendOrdinary(
+      StringBuilder ordinaryText, String text, int start, boolean stripPending) {
+    return appendOrdinary(ordinaryText, text, start, text.length(), stripPending);
+  }
+
+  private static boolean appendOrdinary(
+      StringBuilder ordinaryText, String text, int start, int end, boolean stripPending) {
+    int from = start;
+    if (stripPending) {
+      while (from < end && isCSpace(text.charAt(from))) {
+        from++;
+      }
+      if (from == end) {
+        return true;
+      }
+    }
+    ordinaryText.append(text, from, end);
+    return false;
+  }
+
+  private boolean appendTrustedControl(
+      List<Integer> encoded, StringBuilder ordinaryText, String controlText, boolean stripPending) {
     int position = 0;
     while (position < controlText.length()) {
       SpecialToken nextSpecial = null;
@@ -938,16 +994,19 @@ public final class GgufTokenizer implements Tokenizer {
       }
 
       if (nextSpecial == null) {
-        ordinaryText.append(controlText, position, controlText.length());
-        break;
+        return appendOrdinary(
+            ordinaryText, controlText, position, controlText.length(), stripPending);
       }
       if (nextSpecialIndex > position) {
-        ordinaryText.append(controlText, position, nextSpecialIndex);
+        stripPending =
+            appendOrdinary(ordinaryText, controlText, position, nextSpecialIndex, stripPending);
       }
       flushOrdinaryText(encoded, ordinaryText);
       encoded.add(nextSpecial.id());
+      stripPending = nextSpecial.rstrip();
       position = nextSpecialIndex + nextSpecial.text().length();
     }
+    return stripPending;
   }
 
   private void flushOrdinaryText(List<Integer> encoded, StringBuilder ordinaryText) {
@@ -1711,7 +1770,17 @@ public final class GgufTokenizer implements Tokenizer {
   private record BpeMerge(
       int left, int right, int rank, int mergedToken, int leftVersion, int rightVersion) {}
 
-  private record SpecialToken(String text, int id) {}
+  /**
+   * A token recognized in control text.
+   *
+   * @param rstrip whether whitespace after the token is dropped before the following text is
+   *     tokenized, as llama.cpp's {@code LLAMA_TOKEN_ATTR_RSTRIP} does
+   */
+  private record SpecialToken(String text, int id, boolean rstrip) {
+    SpecialToken(String text, int id) {
+      this(text, id, false);
+    }
+  }
 
   @Override
   public int tokenId(String text) {
