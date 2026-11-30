@@ -111,24 +111,21 @@ measured, not as a defect claim either way.
 | Q8_0 | 8 standard | 0.999367226 / 0.999510781, 4.215e-03 | 0.999353397 / 0.999496676, 4.304e-03 | 8/8 identical |
 | Q8_0 | 44 WMT24++ | 0.998698512 / 0.999343751, 5.854e-03 | 0.999017329 / 0.999352494, 5.386e-03 | 44/44 identical |
 | FP16 | 8 standard | 1.000000000 / 1.000000000, 2.780e-07 | not run | 8/8 identical |
-| FP16 | 44 WMT24++ | not completed (see below) | not run | 44/44 identical (PyTorch side, cmp with the Q8_0 run's dump) |
+| FP16 | 44 WMT24++ | 1.000000000 / 1.000000000, 6.428e-07 | not run | 44/44 identical |
 
 Per-probe rows are in `pytorch-compare-*.txt`. What the numbers show:
 
 - **The network matches PyTorch.** With lossless weights (FP16) this runtime reproduces the
-  float32 PyTorch embeddings to at most 2.78e-07 per component on the 8 standard probes, the
-  size of float32 accumulation-order differences.
+  float32 PyTorch embeddings to at most 2.78e-07 (8 standard probes) and 6.43e-07 (44 WMT24++
+  probes, ten languages) per component, the size of float32 accumulation-order differences.
 - **Q8_0 distance from PyTorch is quantization, and llama.cpp sits at the same distance.** Mean
   cosine to PyTorch is 0.99951 (Models) vs 0.99950 (llama.cpp) on 8 probes and 0.99934 vs 0.99935
   on 44. Models and llama.cpp agree with each other (min 0.99953) more closely than either
   agrees with PyTorch.
 - The lowest Q8_0 probe is again the Japanese social-domain sentence (#34): 0.998699 for Models,
   0.999017 for llama.cpp. It is also the lowest Models-vs-llama.cpp probe above; tokens are
-  identical. Not decomposed further.
-- The FP16 44-probe gate run was started (reference `reference-pytorch-wmt24pp-fp16.json` is
-  committed) but had not finished after an hour on the shared laptop (the F16 matmul path,
-  `TensorOps.multiplyF16Batch`, under heavy load from other jobs), so the FP16 network check
-  covers the 8 standard probes only.
+  identical, and the FP16 run reproduces PyTorch on that same sentence, so its Q8_0 residual is
+  quantization rather than the network. Not decomposed further.
 - Not covered: BGE-M3's sparse (`sparse_linear.pt`) and multi-vector ColBERT
   (`colbert_linear.pt`) heads. They are separate files in BAAI's repository, are not in either
   GGUF, and #483 does not ask for them; only the dense CLS embedding is compared. Inputs longer
