@@ -416,6 +416,56 @@ class GgufTokenizerTest {
     return new GgufMetadata(entries);
   }
 
+  /**
+   * A Gemma-1-shaped SentencePiece vocabulary. gemma-1.1-2b-it-Q4_0.gguf types {@code
+   * <start_of_turn>} (106) and {@code <end_of_turn>} (107) NORMAL (1), as read from its header on
+   * 2026-11-30.
+   */
+  private GgufMetadata createGemma1StyleMetadata() {
+    List<String> tokens =
+        List.of(
+            "<pad>", // 0, control
+            "<eos>", // 1, control
+            "<bos>", // 2, control
+            "<unk>", // 3, unknown
+            "\u2581", // 4
+            "a", // 5
+            "\u2581a", // 6
+            "<start_of_turn>", // 7, normal
+            "<end_of_turn>"); // 8, normal
+    List<Integer> types = List.of(3, 3, 3, 2, 1, 1, 1, 1, 1);
+    List<Float> scores = List.of(0.0f, 0.0f, 0.0f, 0.0f, -1.0f, -1.0f, 5.0f, 0.0f, 0.0f);
+    Map<String, GgufMetadataValue> entries = new LinkedHashMap<>();
+    entries.put("general.name", new GgufMetadataValue.StringValue("gemma-1.1-2b-it"));
+    entries.put(
+        "tokenizer.ggml.tokens",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.STRING,
+            tokens.stream()
+                .map(token -> (GgufMetadataValue) new GgufMetadataValue.StringValue(token))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.scores",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.FLOAT32,
+            scores.stream()
+                .map(score -> (GgufMetadataValue) new GgufMetadataValue.Float32Value(score))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.token_type",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.INT32,
+            types.stream()
+                .map(type -> (GgufMetadataValue) new GgufMetadataValue.Int32Value(type))
+                .toList()));
+    entries.put("tokenizer.ggml.model", new GgufMetadataValue.StringValue("llama"));
+    entries.put("tokenizer.ggml.bos_token_id", new GgufMetadataValue.Uint32Value(2));
+    entries.put("tokenizer.ggml.eos_token_id", new GgufMetadataValue.Uint32Value(1));
+    entries.put("tokenizer.ggml.unknown_token_id", new GgufMetadataValue.Uint32Value(3));
+    entries.put("tokenizer.ggml.add_bos_token", new GgufMetadataValue.BoolValue(true));
+    return new GgufMetadata(entries);
+  }
+
   private GgufMetadata createWordPieceMetadata() {
     List<String> tokens =
         List.of(
@@ -994,6 +1044,41 @@ class GgufTokenizerTest {
     }
   }
 
+  /**
+   * llama.cpp overrides a vocabulary's declared type for the token texts it recognizes as end of
+   * turn, end of generation or fill-in-the-middle markers: it ORs in the CONTROL attribute
+   * ("control-looking token ... its type will be overridden", src/llama-vocab.cpp:3066-3318 at
+   * 7dfa2410), and the special-token cache that parse_special splits on is built from those
+   * attributes (line 3430). Gemma 1.1 types {@code <end_of_turn>} NORMAL, so llama.cpp still emits
+   * it as id 107, while {@code <start_of_turn>}, on no such list, stays ordinary text and is
+   * spelled out by SentencePiece. Models only consulted the declared type and spelled both out, so
+   * both Gemma chat prompts tokenized differently from llama.cpp (parity run, 2026-11-30).
+   */
+  @Nested
+  class ControlLookingTokens {
+
+    @Test
+    void endOfTurnTypedNormalIsStillSplitOutOfTemplateText() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma1StyleMetadata());
+
+      assertThat(tokenizer.encodeControl("a<end_of_turn>a")).containsExactly(2, 6, 8, 6);
+    }
+
+    @Test
+    void startOfTurnTypedNormalStaysOrdinaryText() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma1StyleMetadata());
+
+      assertThat(tokenizer.encodeControl("<start_of_turn>a")).doesNotContain(7);
+    }
+
+    @Test
+    void rawTextNeverSplitsControlTokens() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma1StyleMetadata());
+
+      assertThat(tokenizer.encode("a<end_of_turn>a")).doesNotContain(8);
+    }
+  }
+
   @Nested
   class SpecialTokens {
 
@@ -1088,7 +1173,12 @@ class GgufTokenizerTest {
 
       assertThat(tokenizer.endOfGenerationTokenIds()).containsExactly(3, 4);
       assertThat(tokenizer.decode(new int[] {1, 2})).isEqualTo("answer</s>");
-      assertThat(tokenizer.encode(ModelPrompt.control("</s>"))).doesNotContain(2);
+      // Not a terminator, but llama.cpp at 7dfa2410 still ORs CONTROL into "</s>" by text
+      // (src/llama-vocab.cpp:3284-3301; its load log on Qwen3 reads "control-looking token: 128247
+      // '</s>' was not control-type ... its type will be overridden"), so parse_special splits it
+      // out of template text. Raw text never splits it.
+      assertThat(tokenizer.encode(ModelPrompt.control("</s>"))).containsExactly(2);
+      assertThat(tokenizer.encode("</s>")).doesNotContain(2);
     }
 
     @Test

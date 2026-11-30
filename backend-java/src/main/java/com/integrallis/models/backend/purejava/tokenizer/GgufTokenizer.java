@@ -115,6 +115,90 @@ public final class GgufTokenizer implements Tokenizer {
           "<|tool_response>",
           "<｜end▁of▁sentence｜>");
 
+  /**
+   * Token texts llama.cpp forces to CONTROL whatever type the file declares, so that parse_special
+   * splits them out of template text: its end-of-turn, end-of-message, fill-in-the-middle and
+   * end-of-generation text lists (src/llama-vocab.cpp:3066-3318 at 7dfa2410). Gemma 1.1 types
+   * {@code <end_of_turn>} NORMAL and llama.cpp still emits it as one token.
+   *
+   * <p>Approximation: for the end-of-turn, end-of-message and fill-in-the-middle categories
+   * llama.cpp forces only the first match it meets while iterating an unordered map, or none when
+   * the id is declared in metadata. A vocabulary carrying two spellings of one category is not
+   * reproduced exactly; no published artifact in the parity table does.
+   */
+  private static final Set<String> LLAMA_CPP_FORCED_CONTROL_TEXTS =
+      Set.of(
+          "</s>",
+          "<EOT>",
+          "<MID>",
+          "<PAD>",
+          "<PRE>",
+          "<REPO>",
+          "<SUF>",
+          "<end_of_turn>",
+          "<end_of_utterance>",
+          "<eos>",
+          "<fim-middle>",
+          "<fim-pad>",
+          "<fim-prefix>",
+          "<fim-repo>",
+          "<fim-suffix>",
+          "<fim_middle>",
+          "<fim_pad>",
+          "<fim_prefix>",
+          "<fim_suffix>",
+          "<reponame>",
+          "<turn|>",
+          "<|calls|>",
+          "<|call|>",
+          "<|code_middle|>",
+          "<|code_prefix|>",
+          "<|code_suffix|>",
+          "<|end_of_text|>",
+          "<|endoftext|>",
+          "<|end|>",
+          "<|eom_id|>",
+          "<|eot_id|>",
+          "<|eot|>",
+          "<|file_sep|>",
+          "<|fim_middle|>",
+          "<|fim_pad|>",
+          "<|fim_prefix|>",
+          "<|fim_repo|>",
+          "<|fim_suffix|>",
+          "<|flush|>",
+          "<|ifm|im_end|>",
+          "<|im_end|>",
+          "<|middle|>",
+          "<|plamo:file_separator|>",
+          "<|plamo:fim_middle|>",
+          "<|plamo:fim_prefix|>",
+          "<|plamo:fim_suffix|>",
+          "<|prefix|>",
+          "<|repo_name|>",
+          "<|return|>",
+          "<|suffix|>",
+          "<|tool_response>",
+          "<\uFF5Cend\u2581of\u2581sentence\uFF5C>",
+          "<\uFF5Cfim\u2581begin\uFF5C>",
+          "<\uFF5Cfim\u2581end\uFF5C>",
+          "<\uFF5Cfim\u2581hole\uFF5C>",
+          "[EOS]",
+          "[EOT]",
+          "[PAD]",
+          "[e~[",
+          "_<EOT>",
+          "\u2581<MID>",
+          "\u2581<PRE>",
+          "\u2581<SUF>");
+
+  /**
+   * Vocabulary entries whose presence makes llama.cpp demote {@code </s>} to NORMAL (gemma4, plamo,
+   * beam; src/llama-vocab.cpp:3394-3424 at 7dfa2410).
+   */
+  private static final List<String> NORMAL_CLOSING_S_MARKERS =
+      List.of("<rfl:parameter name=\"", "<|tool_response>", "<|plamo:eos|>");
+
   /** Provenance of a terminator matched by its vocabulary text. */
   public static final String SOURCE_VOCABULARY_TEXT = "vocabulary-text";
 
@@ -772,6 +856,29 @@ public final class GgufTokenizer implements Tokenizer {
                 }
               }
             });
+
+    // llama.cpp ORs CONTROL into these by text, whatever the declared type, and its parse_special
+    // split runs on CONTROL | USER_DEFINED | UNKNOWN (src/llama-vocab.cpp:3430).
+    boolean flint =
+        metadata.getString("tokenizer.ggml.pre").orElse("").equals("flint")
+            || metadata.getString("general.architecture").orElse("").equals("flint");
+    boolean normalClosingS = false;
+    for (String entry : vocab) {
+      if (NORMAL_CLOSING_S_MARKERS.contains(entry)) {
+        normalClosingS = true;
+        break;
+      }
+    }
+    for (int token = 0; token < vocab.length; token++) {
+      String text = vocab[token];
+      if (LLAMA_CPP_FORCED_CONTROL_TEXTS.contains(text)
+          || (flint && (text.equals("<|user|>") || text.equals("<|observation|>")))) {
+        special[token] = true;
+      }
+      if (normalClosingS && CLOSING_STRIKETHROUGH_TAG.equals(text)) {
+        special[token] = false;
+      }
+    }
 
     boolean phi3 = isPhi3ModelName(metadata.getString("general.name").orElse(""));
     List<SpecialToken> result = new ArrayList<>();
