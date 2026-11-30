@@ -63,6 +63,11 @@ final class Deepseek2ScalarReference {
         rotaryDim
             * Math.log(config.ropeOriginalContext() / (Deepseek2Config.BETA_SLOW * 2.0 * Math.PI))
             / denominator;
+    // ggml rounds the correction bounds outward unless a graph opts out with
+    // ggml_rope_set_truncate(false) (ggml.c:4494-4497, default no_trunc=0 at ggml.c:4354), and the
+    // DeepSeek-V2 graph does not opt out.
+    low = Math.floor(low);
+    high = Math.ceil(high);
     low = Math.max(low, 0.0);
     high = Math.min(high, rotaryDim - 1.0);
     if (low == high) {
@@ -264,7 +269,7 @@ final class Deepseek2ScalarReference {
    */
   private float[] rope(float[] values) {
     int half = values.length / 2;
-    float magnitude = config.ropeAttentionFactor();
+    float magnitude = ropeMagnitude();
     float[] result = values.clone();
     for (int pair = 0; pair < half; pair++) {
       double angle = position * (double) ropeFrequencies[pair];
@@ -276,6 +281,23 @@ final class Deepseek2ScalarReference {
       result[2 * pair + 1] = low * sin + high * cos;
     }
     return result;
+  }
+
+  /**
+   * The magnitude ggml's rope multiplies cosine and sine by, followed through llama.cpp rather than
+   * taken from the config: the DeepSeek-V2 attention factor (1 when {@code mscale_all_dim} is set,
+   * deepseek2.cpp:3-13), divided by {@code 1 + 0.1 ln(factor)} in llama-context.cpp:276, multiplied
+   * by the same term again inside {@code rope_yarn} (ggml-cpu/ops.cpp:6329).
+   */
+  private float ropeMagnitude() {
+    float factor = config.ropeScalingFactor();
+    if (factor <= 1.0f) {
+      return 1.0f;
+    }
+    float logMul = config.yarnLogMultiplier() / 0.1f;
+    float generic = 0.1f * (float) Math.log(factor) + 1.0f;
+    float base = logMul == 0.0f ? generic : 1.0f;
+    return base * (1.0f / generic) * generic;
   }
 
   private float[] rms(float[] values, float[] weight) {
