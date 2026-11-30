@@ -148,6 +148,12 @@ public final class GenerationLoop {
         tokenization);
   }
 
+  /** Returns how many prompt tokens the retained lineage holds; zero when none is retained. */
+  int retainedPromptTokenCount() {
+    int[] retained = cachedPromptTokens;
+    return retained == null ? 0 : retained.length;
+  }
+
   private void retainPromptTokens(int[] promptTokens) {
     cachedPromptTokens = promptTokens;
     promptLineageEpoch.incrementAndGet();
