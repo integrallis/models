@@ -73,6 +73,10 @@ final class Gemma3nScalarReference {
     // --- the second embedding table, one slice per layer
     float[] table =
         row(model.tensor("per_layer_token_embd.weight"), token, perLayer * config.numLayers());
+    // The table rows are scaled by sqrt(n_embd_altup) on lookup: build_inp_per_layer in
+    // llama.cpp/src/models/gemma3n.cpp (tok_embd_scale = sqrtf(n_embd_altup)), the upstream
+    // Gemma3nTextScaledWordEmbedding with embed_scale = hidden_size_per_layer_input ** 0.5.
+    scale(table, (float) Math.sqrt(perLayer));
     float[] projected =
         matmul(
             model.tensor("per_layer_model_proj.weight"),
@@ -254,7 +258,7 @@ final class Gemma3nScalarReference {
     for (int head = 0; head < heads; head++) {
       float[] slice = slice(query, head * headDim, headDim);
       slice = rms(slice, model.tensor(prefix + "attn_q_norm.weight"));
-      slice = rope(slice, position);
+      slice = rope(slice, position, layer);
       System.arraycopy(slice, 0, query, head * headDim, headDim);
     }
 
@@ -266,7 +270,7 @@ final class Gemma3nScalarReference {
       for (int head = 0; head < kvHeads; head++) {
         float[] keySlice =
             rms(slice(key, head * headDim, headDim), model.tensor(own + "attn_k_norm.weight"));
-        keySlice = rope(keySlice, position);
+        keySlice = rope(keySlice, position, layer);
         System.arraycopy(keySlice, 0, key, head * headDim, headDim);
         // No weight vector on the value normalisation.
         float[] valueSlice = rmsWithoutWeight(slice(value, head * headDim, headDim));
@@ -306,11 +310,19 @@ final class Gemma3nScalarReference {
 
   // --- plain arithmetic, written out rather than delegated
 
-  private float[] rope(float[] values, int at) {
+  /**
+   * NEOX rope with the layer's own base: llama_model::get_rope_freq_base returns
+   * rope_freq_base_train_swa for a sliding layer and rope.freq_base otherwise.
+   */
+  private float[] rope(float[] values, int at, int layer) {
     int half = values.length / 2;
     float[] result = values.clone();
+    double theta =
+        config.usesSlidingWindow(layer)
+            ? Gemma3nToyModel.SLIDING_ROPE_THETA
+            : Gemma3nToyModel.ROPE_THETA;
     for (int pair = 0; pair < half; pair++) {
-      double frequency = 1.0 / Math.pow(Gemma3nToyModel.ROPE_THETA, (2.0 * pair) / values.length);
+      double frequency = 1.0 / Math.pow(theta, (2.0 * pair) / values.length);
       double angle = at * frequency;
       float cos = (float) Math.cos(angle);
       float sin = (float) Math.sin(angle);
