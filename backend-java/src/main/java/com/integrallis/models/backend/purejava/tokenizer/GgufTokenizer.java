@@ -517,7 +517,7 @@ public final class GgufTokenizer implements Tokenizer {
     Terminators endOfGenerationTokens =
         buildEndOfGenerationTokens(
             metadata, vocab, tokenToId, eosTokenId, eosDeclared, declaredTokenTypes);
-    List<SpecialToken> specialTokens = buildSpecialTokens(vocab, declaredTokenTypes);
+    List<SpecialToken> specialTokens = buildSpecialTokens(metadata, vocab, declaredTokenTypes);
 
     // Detect GPT-2 style byte-level BPE: check if the model uses "gpt2" or "bpe" tokenizer type,
     // or if the vocabulary contains the characteristic Ġ (U+0120) characters that indicate
@@ -862,7 +862,8 @@ public final class GgufTokenizer implements Tokenizer {
         .orElse(new int[0]);
   }
 
-  private static List<SpecialToken> buildSpecialTokens(String[] vocab, int[] declaredTypes) {
+  private static List<SpecialToken> buildSpecialTokens(
+      GgufMetadata metadata, String[] vocab, int[] declaredTypes) {
     boolean[] special = new boolean[vocab.length];
     for (int token = 0; token < vocab.length; token++) {
       special[token] = isVocabularyTerminator(vocab[token], tokenType(declaredTypes, token));
