@@ -1124,8 +1124,8 @@ public final class GgufTokenizer implements Tokenizer {
             ordinaryText, controlText, position, controlText.length(), stripPending);
       }
       if (nextSpecialIndex > position) {
-        stripPending =
-            appendOrdinary(ordinaryText, controlText, position, nextSpecialIndex, stripPending);
+        // The special token below sets the strip state afresh, so only the text is kept here.
+        appendOrdinary(ordinaryText, controlText, position, nextSpecialIndex, stripPending);
       }
       flushOrdinaryText(encoded, ordinaryText);
       encoded.add(nextSpecial.id());
