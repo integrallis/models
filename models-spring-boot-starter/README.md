@@ -80,7 +80,7 @@ backend. `integrallis.models.decision.backend` names a different `InferenceBacke
 An application `DecisionModel` wins; a request the starter cannot meet fails startup with the
 reason. On Spring AI 1.1 and 2.0 the property has no effect.
 
-For local RAG, add `com.integrallis:vectors-spring-boot-starter:0.1.45` and provide a Spring AI
+For local RAG, add `com.integrallis:vectors-spring-boot-starter:0.1.46` and provide a Spring AI
 `EmbeddingModel`. Vectors contributes `JavaVectorsVectorStore` while this starter contributes the
 local chat model. Both starters are verified together on Spring AI 1.1 and 2.0.
 
