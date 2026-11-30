@@ -37,6 +37,12 @@ allprojects {
                 }
             }
         }
+        // See settings.gradle.kts (#517): the mirror answers most requests; artifacts it has not
+        // mirrored yet (a release from the last hours) 404 there and resolve from Central.
+        maven {
+            name = "mavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
     }
 }
