@@ -48,7 +48,27 @@ tasks.register<Test>("portableQwen35ModelTest") {
     }
 }
 
-tasks.named("check") { dependsOn(portableNativePrefixTest) }
+// The default test suite, run again with the host native library discoverable. The release build
+// compiles that library before `build`, so backends that discover kernels through ServiceLoader
+// (LlavaBackend.load) take the native route there and the Vector API route everywhere else. The
+// 0.5.24 dry run failed on four LLaVA portable-prefix tests that assumed the Vector API route and
+// had passed every PR check; this task makes CI run the release build's route.
+val testWithNativeKernels = tasks.register<Test>("testWithNativeKernels") {
+    group = "verification"
+    description = "Run the default test suite with the host native kernel library discoverable"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { excludeTags("slow", "benchmark", "integration", "model-fixture") }
+    dependsOn(":backend-native:cargoBuildRelease")
+    inputs.files(provider { project(":backend-native").tasks.named("cargoBuildRelease").get().outputs.files })
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    doFirst {
+        systemProperty("models.native.kernels.library",
+            project(":backend-native").tasks.named("cargoBuildRelease").get().outputs.files.singleFile.absolutePath)
+    }
+}
+
+tasks.named("check") { dependsOn(portableNativePrefixTest, testWithNativeKernels) }
 
 // #390: every row of a multi-document embedding batch equals the document embedded alone, on each
 // embedding route's pinned model, with the Java projections and with the host's Rust kernel.
