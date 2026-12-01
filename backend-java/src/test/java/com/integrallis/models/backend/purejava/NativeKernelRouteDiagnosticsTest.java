@@ -25,10 +25,12 @@ import com.integrallis.models.api.OptimizationDecision;
 import com.integrallis.models.api.OptimizationStatus;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
+import com.integrallis.models.backend.purejava.spi.GgufMatrixKernelProvider;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Random;
+import java.util.ServiceLoader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -70,10 +72,24 @@ class NativeKernelRouteDiagnosticsTest {
     return PureJavaBackendTest.buildNanoModelFile(dir, new Random(42), GgufTensorType.F32, 2, 2);
   }
 
-  /** Whether this JVM can see a native kernel library: {@code testWithNativeKernels} sets it. */
-  private static boolean nativeLibraryConfigured() {
-    String configured = System.getProperty("models.native.kernels.library");
-    return configured != null && Files.isRegularFile(Path.of(configured));
+  /**
+   * Whether {@link PureJavaBackend#load(Path)} can discover a native kernel library in this JVM:
+   * asks the providers it asks. {@code testWithNativeKernels} configures the host library by
+   * property, and the release build puts the platform artifact on the classpath, which the property
+   * alone does not show.
+   */
+  private static boolean nativeLibraryDiscoverable() throws Exception {
+    for (GgufMatrixKernelProvider provider :
+        ServiceLoader.load(
+            GgufMatrixKernelProvider.class, PureJavaBackend.class.getClassLoader())) {
+      GgufMatrixKernelProvider.DefaultKernel found =
+          provider.openDefault(BackendConfiguration.empty());
+      if (found.kernel().isPresent()) {
+        found.kernel().orElseThrow().close();
+        return true;
+      }
+    }
+    return false;
   }
 
   private static OptimizationDecision matrixDecision(PureJavaBackend backend) {
@@ -91,7 +107,7 @@ class NativeKernelRouteDiagnosticsTest {
   @Test
   void theFileOnlyLoadTakesTheNativeKernelWhenTheLibraryIsPresent(@TempDir Path dir)
       throws Exception {
-    assumeTrue(nativeLibraryConfigured(), "no native kernel library is discoverable in this JVM");
+    assumeTrue(nativeLibraryDiscoverable(), "no native kernel library is discoverable in this JVM");
     try (PureJavaBackend backend = PureJavaBackend.load(model(dir))) {
       OptimizationDecision matrix = matrixDecision(backend);
       assertThat(matrix.status()).isEqualTo(OptimizationStatus.ENABLED);
@@ -104,7 +120,7 @@ class NativeKernelRouteDiagnosticsTest {
   /** A library that is present but cannot open fails the load and names the opt-out. */
   @Test
   void aPresentLibraryThatFailsToOpenNamesTheOptOut(@TempDir Path dir) throws Exception {
-    assumeTrue(nativeLibraryConfigured(), "no native kernel library is discoverable in this JVM");
+    assumeTrue(nativeLibraryDiscoverable(), "no native kernel library is discoverable in this JVM");
     Path broken = Files.write(dir.resolve("broken-kernels.lib"), new byte[] {1, 2, 3, 4});
     String previous = System.getProperty("models.native.kernels.library");
     System.setProperty("models.native.kernels.library", broken.toString());
@@ -114,7 +130,11 @@ class NativeKernelRouteDiagnosticsTest {
           .hasMessageContaining(PureJavaBackend.NATIVE_KERNELS_PROPERTY + "=false")
           .hasCauseInstanceOf(Throwable.class);
     } finally {
-      System.setProperty("models.native.kernels.library", previous);
+      if (previous == null) {
+        System.clearProperty("models.native.kernels.library");
+      } else {
+        System.setProperty("models.native.kernels.library", previous);
+      }
     }
   }
 
@@ -122,7 +142,7 @@ class NativeKernelRouteDiagnosticsTest {
   @Test
   void theFileOnlyLoadFallsBackAndSaysWhyWhenNoLibraryIsPresent(@TempDir Path dir)
       throws Exception {
-    assumeFalse(nativeLibraryConfigured(), "a native kernel library is discoverable in this JVM");
+    assumeFalse(nativeLibraryDiscoverable(), "a native kernel library is discoverable in this JVM");
     try (PureJavaBackend backend = PureJavaBackend.load(model(dir))) {
       OptimizationDecision matrix = matrixDecision(backend);
       OptimizationDecision attention =

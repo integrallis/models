@@ -73,5 +73,23 @@ jobs:
             'models-*/.github/badges/mfcqi.json'
           if ! git diff --staged --quiet; then
             git commit -m "chore: update MFCQI badges [skip ci]"
-            git push
+            for _ in 1 2 3; do
+              if git push; then
+                exit 0
+              fi
+              git fetch origin "$GITHUB_REF_NAME"
+              # A source change reached the branch after this run's commit: its own run publishes
+              # newer badges, so these stale ones must not overwrite them.
+              if [ -n "$(git rev-list HEAD~1..FETCH_HEAD -- . ':(exclude,glob)**/.github/badges/**')" ]; then
+                echo "::notice::$GITHUB_REF_NAME moved past $GITHUB_SHA; a later run publishes its badges"
+                exit 0
+              fi
+              # Only another run's badge commit landed: replay this one on top of it.
+              if ! git rebase FETCH_HEAD; then
+                git rebase --abort
+                echo "::notice::badge commit conflicts with a newer badge update; leaving the newer one"
+                exit 0
+              fi
+            done
+            exit 1
           fi
