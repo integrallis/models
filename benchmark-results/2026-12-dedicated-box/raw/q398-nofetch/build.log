@@ -1,0 +1,179 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :models-api:compileJava
+> Task :backend-java:compileJava
+> Task :writeReleaseDependencyManifest
+> Task :backend-java:processResources
+> Task :backend-java:classes
+> Task :models-backend-onnx:compileJava
+> Task :backend-native:compileJava
+> Task :models-runtime:compileJava
+> Task :models-test:compileJava
+> Task :backend-java:compileTestJava
+> Task :backend-java:jar
+> Task :backend-java:processTestResources
+> Task :backend-java:testClasses
+> Task :backend-native:processResources
+> Task :backend-native:classes
+> Task :backend-native:jar
+> Task :models-api:processResources
+> Task :models-api:classes
+> Task :models-api:jar
+> Task :models-backend-onnx:processResources
+> Task :models-backend-onnx:classes
+> Task :models-backend-onnx:jar
+> Task :models-runtime:processResources
+> Task :models-runtime:classes
+> Task :models-runtime:jar
+> Task :models-test:processResources NO-SOURCE
+> Task :models-test:classes
+> Task :models-test:jar
+
+> Task :backend-java:downloadQwen306BQ40Model
+/root/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
+
+BUILD SUCCESSFUL in 20s
+21 actionable tasks: 21 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :models-api:compileJava UP-TO-DATE
+> Task :backend-java:compileJava UP-TO-DATE
+> Task :backend-cuda:compileJava
+> Task :writeReleaseDependencyManifest UP-TO-DATE
+> Task :backend-cuda:processResources
+> Task :backend-cuda:classes
+> Task :backend-cuda:jar
+> Task :backend-java:processResources UP-TO-DATE
+> Task :backend-java:classes UP-TO-DATE
+> Task :backend-java:jar UP-TO-DATE
+> Task :models-backend-onnx:compileJava UP-TO-DATE
+> Task :backend-native:compileJava UP-TO-DATE
+> Task :backend-native:processResources UP-TO-DATE
+> Task :backend-native:classes UP-TO-DATE
+> Task :backend-native:jar UP-TO-DATE
+
+> Task :backend-native:cargoBuildRelease
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.229
+   Compiling crossbeam-utils v0.8.23
+   Compiling libc v0.2.191
+   Compiling getrandom v0.3.4
+   Compiling memchr v2.8.3
+   Compiling cfg-if v1.0.5
+   Compiling fnv v1.0.7
+   Compiling strsim v0.11.1
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde v1.0.229
+   Compiling zerocopy v0.8.63
+   Compiling ident_case v1.0.1
+   Compiling shlex v2.0.1
+   Compiling crossbeam-deque v0.8.8
+   Compiling find-msvc-tools v0.1.15
+   Compiling rayon-core v1.13.0
+   Compiling cc v1.10.0
+   Compiling pkg-config v0.3.34
+   Compiling rustversion v1.0.23
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling zmij v1.0.23
+   Compiling version_check v0.9.5
+   Compiling either v1.19.0
+   Compiling ahash v0.8.12
+   Compiling rand_core v0.9.5
+   Compiling aho-corasick v1.1.5
+   Compiling thiserror v2.0.21
+   Compiling onig_sys v69.9.3
+   Compiling paste v1.0.15
+   Compiling serde_json v1.0.154
+   Compiling once_cell v1.21.4
+   Compiling autocfg v1.5.1
+   Compiling regex-syntax v0.8.11
+   Compiling minimal-lexical v0.2.1
+   Compiling esaxx-rs v0.1.10
+   Compiling itoa v1.0.18
+   Compiling matrixmultiply v0.3.11
+   Compiling nom v7.1.3
+   Compiling castaway v0.2.4
+   Compiling rayon v1.12.0
+   Compiling serde_derive v1.0.229
+   Compiling darling_core v0.20.11
+   Compiling ppv-lite86 v0.2.21
+   Compiling regex-automata v0.4.18
+   Compiling rand_chacha v0.9.0
+   Compiling monostate-impl v0.1.18
+   Compiling thiserror-impl v2.0.21
+   Compiling itertools v0.14.0
+   Compiling smallvec v1.16.4
+   Compiling ryu v1.0.23
+   Compiling macro_rules_attribute-proc_macro v0.2.3
+   Compiling pastey v0.2.3
+   Compiling base64 v0.13.1
+   Compiling unicode-segmentation v1.13.3
+   Compiling bitflags v2.13.2
+   Compiling static_assertions v1.1.0
+   Compiling compact_str v0.9.1
+   Compiling macro_rules_attribute v0.2.3
+   Compiling spm_precompiled v0.1.4
+   Compiling darling_macro v0.20.11
+   Compiling dary_heap v0.3.9
+   Compiling rayon-cond v0.4.0
+   Compiling darling v0.20.11
+   Compiling derive_builder_core v0.20.2
+   Compiling unicode-normalization-alignments v0.1.12
+   Compiling monostate v0.1.18
+   Compiling regex v1.13.1
+   Compiling rand v0.9.5
+   Compiling rawpointer v0.2.1
+   Compiling log v0.4.35
+   Compiling derive_builder_macro v0.20.2
+   Compiling unicode_categories v0.1.1
+   Compiling derive_builder v0.20.2
+   Compiling onig v6.5.3
+   Compiling tokenizers v0.22.2
+   Compiling jmodels-kernels v0.5.24 (/opt/models-campaign/arms/q398/backend-native/src/main/rust/model-kernels)
+    Finished `release` profile [optimized] target(s) in 55.73s
+
+> Task :backend-native:verifyNativeBuildPlatform
+> Task :backend-native:prepareNativePlatformResources
+> Task :backend-native:nativePlatformJar
+> Task :models-api:processResources UP-TO-DATE
+> Task :models-api:classes UP-TO-DATE
+> Task :models-api:jar UP-TO-DATE
+> Task :models-backend-onnx:processResources UP-TO-DATE
+> Task :models-backend-onnx:classes UP-TO-DATE
+> Task :models-backend-onnx:jar UP-TO-DATE
+> Task :models-decisions:compileJava
+> Task :models-runtime:compileJava UP-TO-DATE
+> Task :models-router:compileJava
+> Task :models-bench:compileJava
+> Task :models-bench:processResources
+> Task :models-bench:classes
+> Task :models-bench:jar
+> Task :models-decisions:processResources
+> Task :models-decisions:classes
+> Task :models-decisions:jar
+> Task :models-router:processResources
+> Task :models-router:classes
+> Task :models-router:jar
+> Task :models-runtime:processResources UP-TO-DATE
+> Task :models-runtime:classes UP-TO-DATE
+> Task :models-runtime:jar UP-TO-DATE
+> Task :models-bench:startScripts
+> Task :models-bench:installDist
+
+BUILD SUCCESSFUL in 1m 7s
+34 actionable tasks: 18 executed, 16 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html

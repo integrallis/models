@@ -1,0 +1,16 @@
+You are reviewing the design of a local inference service that runs a small instruction-tuned
+language model inside a Java virtual machine for several internal tools. Each request arrives with a prompt of a few hundred tokens and asks for a short answer. The operators
+care about three things. First, the time until the first token appears, because some tools are
+interactive and people abandon them when they feel slow. Second, the steady rate of
+token generation once the answer has started. Third, predictability: the same input on the same
+machine should give the same output, so that a regression in quality can be traced to a change
+in code or data rather than to chance. The team is considering whether to enable an optional
+native matrix kernel for prompt processing, written in Rust and called through the foreign
+function and memory interface, instead of the portable vector kernels that ship by default.
+Proponents say the native kernel processes long prompts faster. Skeptics point out that it adds a
+platform-specific library to every deployment, that it must be built and tested for each
+operating system and processor family, and that a faster benchmark on one machine does not
+guarantee a faster service on another. Write a short, balanced recommendation for the operators.
+Explain what they should measure before deciding, which numbers would justify enabling the native
+kernel by default, what could go wrong after enabling it, and how they would detect and roll back
+a problem in production without losing the ability to reproduce earlier results.

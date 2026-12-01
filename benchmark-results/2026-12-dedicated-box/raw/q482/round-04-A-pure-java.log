@@ -1,0 +1,18 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 01, 2026 12:39:50 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 12:39:50 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+trial 1/10: ok ttft=27608.7ms decode=7.05 tok/s
+trial 2/10: ok ttft=28262.9ms decode=7.01 tok/s
+trial 3/10: ok ttft=27764.4ms decode=6.92 tok/s
+trial 4/10: ok ttft=27768.7ms decode=6.93 tok/s
+trial 5/10: ok ttft=27595.1ms decode=6.85 tok/s
+trial 6/10: ok ttft=28137.6ms decode=6.82 tok/s
+trial 7/10: ok ttft=27605.0ms decode=6.93 tok/s
+trial 8/10: ok ttft=27662.3ms decode=6.94 tok/s
+trial 9/10: ok ttft=27592.4ms decode=6.95 tok/s
+trial 10/10: ok ttft=27593.4ms decode=6.95 tok/s
+qwen2_5_1_5b_instruct_q4_k_m_gguf pure-java: tier=OFFLINE load=493.2ms p95-ttft=28262.9ms p50-decode=6.93 tok/s p95-tpot=146.6ms peak-rss=2906759168 bytes
+report: /root/models/benchmark-results/2026-12-dedicated-box/raw/q482/round-04-A-pure-java.json
+meta: /root/models/benchmark-results/2026-12-dedicated-box/raw/q482/round-04-A-pure-java.meta.json
