@@ -4,5 +4,7 @@ Driver: tools/run_parity.sh, frozen thresholds (top-1 >= 0.95, mean KL <= 0.02, 
 top level Models at the fix commit (YaRN log multiplier honored): PASS
 before/ Models at baf46684 (generic 1 + 0.1 ln f rotary magnitude):        FAIL
 The oracle logits were byte-identical in both runs (logits.sha256).
-Still owed by the protocol's "what passes produces": the pinned fixture entry and the
-published-weights integration test.
+Published-weights replay (the protocol's "what passes produces"): fixture
+ministral3_3b_instruct_2512_q4_k_m (fixture.properties), replayed by
+models-bench ArchitectureParityReplayIntegrationTest (./gradlew :models-bench:architectureParityTest)
+from the committed prompts/, sequences.txt and records.txt.

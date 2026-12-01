@@ -1,0 +1,38 @@
+/*
+ * Copyright 2025-2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.models.bench;
+
+import java.io.IOException;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.TestFactory;
+
+/**
+ * Replays every passing {@code experiments/architecture-parity/results/<architecture>/} run whose
+ * pinned fixture a hosted runner can hold (below {@link
+ * ArchitectureParityResults#HOSTED_RUNNER_FIXTURE_BYTES}) on its published weights. Run with {@code
+ * ./gradlew :models-bench:architectureParityTest}; the fixtures are downloaded and verified on
+ * first use.
+ */
+@Tag("integration")
+class ArchitectureParityReplayIntegrationTest {
+
+  @TestFactory
+  Stream<DynamicTest> passingArchitecturesMatchTheCommittedOracleRun() throws IOException {
+    return ArchitectureParityReplay.tests(false);
+  }
+}

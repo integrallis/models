@@ -32,7 +32,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Downloads one pinned fixture and installs it only after size and SHA-256 verification. */
-final class ModelFixtureInstaller {
+public final class ModelFixtureInstaller {
   private static final int BUFFER_SIZE = 1024 * 1024;
   private static final int MAX_DOWNLOAD_ATTEMPTS = 4;
   private static final long INITIAL_RETRY_DELAY_MILLIS = 1_000;
@@ -40,7 +40,11 @@ final class ModelFixtureInstaller {
 
   private ModelFixtureInstaller() {}
 
-  static Path install(ModelFixtureDescriptor descriptor) throws IOException {
+  /**
+   * The verified local artifact: an installed file whose size and SHA-256 match is used as is,
+   * anything else is downloaded from the pinned revision and verified before it is installed.
+   */
+  public static Path install(ModelFixtureDescriptor descriptor) throws IOException {
     Path target = descriptor.localPath().orElseThrow();
     if (matches(target, descriptor)) {
       return target;

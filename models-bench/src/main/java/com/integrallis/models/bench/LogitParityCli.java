@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.integrallis.models.api.BackendDiagnostics;
 import com.integrallis.models.api.InferenceBackend;
+import com.integrallis.models.api.Tokenizer;
 import com.integrallis.models.backend.purejava.PureJavaBackend;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -209,35 +210,70 @@ final class LogitParityCli {
    * @return the number of records written
    */
   static int score(InferenceBackend backend, LogitDump reference, Path output) throws IOException {
-    Map<Integer, TreeSet<Integer>> prefixes = new TreeMap<>();
-    for (int record = 0; record < reference.records(); record++) {
-      prefixes
-          .computeIfAbsent(reference.recordSequence(record), ignored -> new TreeSet<>())
-          .add(reference.recordPrefixLength(record));
-    }
     List<int[]> sequences = new ArrayList<>();
     for (int sequence = 0; sequence < reference.sequenceCount(); sequence++) {
       sequences.add(reference.sequence(sequence));
     }
     try (LogitDump.Writer writer = LogitDump.create(output, sequences)) {
-      for (Map.Entry<Integer, TreeSet<Integer>> entry : prefixes.entrySet()) {
-        int sequence = entry.getKey();
-        int[] tokens = sequences.get(sequence);
-        TreeSet<Integer> wanted = entry.getValue();
-        int first = wanted.first();
-        int last = wanted.last();
-        backend.reset();
-        float[] logits = backend.prefill(Arrays.copyOf(tokens, first), 0);
-        writer.append(sequence, first, logits);
-        for (int position = first; position < last; position++) {
-          logits = backend.forwardTransient(tokens[position], position);
-          if (wanted.contains(position + 1)) {
-            writer.append(sequence, position + 1, logits);
-          }
-        }
-      }
+      teacherForce(backend, reference.prefixes(), writer::append);
       return writer.written();
     }
+  }
+
+  /**
+   * Receives this backend's logits after one scored prefix; the row is valid only during the call.
+   */
+  @FunctionalInterface
+  interface PrefixLogits {
+    void accept(int sequence, int prefix, float[] logits) throws IOException;
+  }
+
+  /**
+   * Teacher-forces {@code backend} along every sequence of {@code prefixes} and hands {@code sink}
+   * the logits after each scored prefix. Per sequence: reset, prefill the shortest scored prefix
+   * from position zero, then feed the reference's own next token one at a time, which is how a
+   * greedy generation reaches each later position. {@code logit-dump} and the architecture-parity
+   * replay test both score through this method, so they cannot take different paths.
+   */
+  static void teacherForce(InferenceBackend backend, LogitDump.Prefixes prefixes, PrefixLogits sink)
+      throws IOException {
+    Map<Integer, TreeSet<Integer>> scored = new TreeMap<>();
+    for (int record = 0; record < prefixes.records(); record++) {
+      scored
+          .computeIfAbsent(prefixes.recordSequence(record), ignored -> new TreeSet<>())
+          .add(prefixes.recordPrefixLength(record));
+    }
+    for (Map.Entry<Integer, TreeSet<Integer>> entry : scored.entrySet()) {
+      int sequence = entry.getKey();
+      int[] tokens = prefixes.sequence(sequence);
+      TreeSet<Integer> wanted = entry.getValue();
+      int first = wanted.first();
+      int last = wanted.last();
+      backend.reset();
+      float[] logits = backend.prefill(Arrays.copyOf(tokens, first), 0);
+      sink.accept(sequence, first, logits);
+      for (int position = first; position < last; position++) {
+        logits = backend.forwardTransient(tokens[position], position);
+        if (wanted.contains(position + 1)) {
+          sink.accept(sequence, position + 1, logits);
+        }
+      }
+    }
+  }
+
+  /**
+   * The prompt's token ids as {@code logit-dump} compares them with the oracle's. The oracle
+   * tokenizes the way llama-server tokenizes a /completion prompt: special-token text is parsed as
+   * control tokens. Models has two calls for that, as an application has: {@code encode(String)}
+   * for raw text, which treats special-token spellings as ordinary input, and {@code encodeControl}
+   * for template-rendered text. A prompt is template text exactly when it spells a control token,
+   * i.e. when the two calls split it differently past a leading BOS.
+   */
+  static int[] promptTokens(Tokenizer tokenizer, String text) {
+    int[] raw = tokenizer.encode(text);
+    int[] control = tokenizer.encodeControl(text);
+    int bos = tokenizer.bosToken();
+    return Arrays.equals(withoutLeading(raw, bos), withoutLeading(control, bos)) ? raw : control;
   }
 
   private static List<PromptTokenization> tokenization(
@@ -258,25 +294,11 @@ final class LogitParityCli {
               + reference.sequenceCount()
               + " sequences");
     }
-    Map<Integer, Integer> promptLengths = new HashMap<>();
-    for (int record = 0; record < reference.records(); record++) {
-      promptLengths.merge(
-          reference.recordSequence(record), reference.recordPrefixLength(record), Math::min);
-    }
     List<PromptTokenization> result = new ArrayList<>();
     for (int sequence = 0; sequence < prompts.size(); sequence++) {
-      // The oracle tokenizes the way llama-server tokenizes a /completion prompt: special-token
-      // text is parsed as control tokens. Models has two calls for that, as an application has:
-      // encode(String) for raw text, which treats special-token spellings as ordinary input, and
-      // encodeControl for template-rendered text. A prompt is template text exactly when it spells
-      // a control token, i.e. when the two calls split it differently past a leading BOS.
       String text = Files.readString(prompts.get(sequence));
-      int[] raw = backend.tokenizer().encode(text);
-      int[] control = backend.tokenizer().encodeControl(text);
-      int bos = backend.tokenizer().bosToken();
-      int[] ours =
-          Arrays.equals(withoutLeading(raw, bos), withoutLeading(control, bos)) ? raw : control;
-      int length = promptLengths.getOrDefault(sequence, 0);
+      int[] ours = promptTokens(backend.tokenizer(), text);
+      int length = reference.prefixes().promptLength(sequence);
       int[] theirs = Arrays.copyOf(reference.sequence(sequence), length);
       int first = Arrays.mismatch(ours, theirs);
       result.add(
