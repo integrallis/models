@@ -15,6 +15,7 @@
  */
 package com.integrallis.models.backend.nativekernel;
 
+import com.integrallis.models.api.EntityExtractionModel;
 import com.integrallis.models.api.SchemaClassificationModel;
 import com.integrallis.models.backend.purejava.gliner.GlinerClassificationModel;
 import com.integrallis.models.backend.purejava.gliner.GlinerSchemaCompiler;
@@ -24,10 +25,13 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Lifecycle-owning GLiNER runtime: shared Java orchestration, native matrices/attention and HF
- * tokenizer.
+ * Lifecycle-owning GLiNER2 runtime: shared Java orchestration, native matrices/attention and HF
+ * tokenizer. It classifies text against caller-declared labels ({@link SchemaClassificationModel})
+ * and, for checkpoints whose count embedding is {@code count_lstm_v2}, extracts caller-declared
+ * entity types ({@link EntityExtractionModel}); both tasks share one encoder execution path.
  */
-public final class RustGlinerClassificationModel implements SchemaClassificationModel {
+public final class RustGlinerClassificationModel
+    implements SchemaClassificationModel, EntityExtractionModel {
   private final NativeHuggingFaceTokenizer tokenizer;
   private final GlinerClassificationModel model;
   private final NativeDebertaKernels kernels;
@@ -87,13 +91,31 @@ public final class RustGlinerClassificationModel implements SchemaClassification
   }
 
   /** Production preprocessing exposed for exact-token qualification checks. */
-  public synchronized GlinerSchemaCompiler.Encoded compile(Request request) {
+  public synchronized GlinerSchemaCompiler.Encoded compile(
+      SchemaClassificationModel.Request request) {
     return model.compile(request);
   }
 
   /** Production head logits exposed for numerical qualification checks. */
-  public synchronized float[] logits(Request request) {
+  public synchronized float[] logits(SchemaClassificationModel.Request request) {
     return model.logits(request);
+  }
+
+  /** Production entity preprocessing exposed for exact-token qualification checks. */
+  public synchronized GlinerSchemaCompiler.EncodedEntities compileEntities(
+      EntityExtractionModel.Request request) {
+    return model.compileEntities(request);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @throws UnsupportedOperationException if the checkpoint's count embedding is not {@code
+   *     count_lstm_v2}
+   */
+  @Override
+  public synchronized List<Entity> extract(EntityExtractionModel.Request request) {
+    return model.extract(request);
   }
 
   /** Completed native projection calls; includes relative projections prepared at load time. */
@@ -107,7 +129,7 @@ public final class RustGlinerClassificationModel implements SchemaClassification
   }
 
   @Override
-  public synchronized List<Result> classify(Request request) {
+  public synchronized List<Result> classify(SchemaClassificationModel.Request request) {
     return model.classify(request);
   }
 

@@ -1326,6 +1326,53 @@ tasks.register<Test>("bgeM3EmbeddingIntegrationTest") {
     maxHeapSize = "3g"
 }
 
+// GLiNER2 base v1 entity extraction (#542's parity row): the snapshot is four pinned fixture
+// entries that install into one directory, the 0.83 GB weights among them, so only this task
+// fetches it. The expected predictions are the parity row's committed reference output.
+val gliner2BaseFixtureIds =
+    listOf(
+        "gliner2_base_v1_model",
+        "gliner2_base_v1_config",
+        "gliner2_base_v1_encoder_config",
+        "gliner2_base_v1_tokenizer",
+    )
+val gliner2BaseDownloads =
+    gliner2BaseFixtureIds.map { id ->
+        tasks.register<JavaExec>(
+            "download" + id.split('_').joinToString("") { part -> part.replaceFirstChar(Char::uppercase) },
+        ) {
+            description = "Download and verify the pinned $id test fixture"
+            group = "model acquisition"
+            dependsOn(tasks.named("testClasses"))
+            classpath = sourceSets["test"].runtimeClasspath
+            mainClass.set("com.integrallis.models.backend.purejava.fixture.ModelFixtureInstallerCli")
+            args(id)
+        }
+    }
+
+tasks.register<Test>("glinerEntityExtractionIntegrationTest") {
+    description = "Replay the GLiNER2 base v1 parity predictions through the public extraction API"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("model-fixture") }
+    filter { includeTestsMatching("*.GlinerEntityExtractionIntegrationTest") }
+    dependsOn(gliner2BaseDownloads)
+    dependsOn(":backend-native:cargoBuildRelease")
+    jvmArgs("--add-modules", "jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
+    val parity = rootProject.layout.projectDirectory.dir("experiments/architecture-parity/results/gliner2")
+    systemProperty("models.gliner2.parity.cases", parity.file("cases.jsonl").asFile.absolutePath)
+    systemProperty("models.gliner2.parity.reference", parity.file("reference.jsonl").asFile.absolutePath)
+    doFirst {
+        systemProperty("models.native.kernels.library",
+            project(":backend-native").tasks.named("cargoBuildRelease").get().outputs.files.singleFile.absolutePath)
+    }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    outputs.upToDateWhen { false }
+    maxParallelForks = 1
+    maxHeapSize = "4g"
+}
+
 tasks.register<Test>("bgeSmallEmbeddingIntegrationTest") {
     description = "Run the pinned BGE Small EN v1.5 F16 pure-Java embedding tests"
     group = "verification"

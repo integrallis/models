@@ -113,6 +113,21 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
 
 ### Added
 
+- **GLiNER2 entity extraction (`EntityExtractionModel`).** New `models-api` interface:
+  `extract(Request)` takes a text, caller-declared `EntityType`s (name, optional description) and
+  a threshold, and returns `Entity` spans (label, text, `char` offsets, score) grouped by type in
+  request order, each group by descending score, with no overlaps within a type.
+  `RustGlinerClassificationModel` implements it next to `SchemaClassificationModel`, on the same
+  encoder path. The loader now accepts the publisher's legacy `model_type: extractor` config with
+  no `architecture`, which gliner2 resolves to a span checkpoint, so `fastino/gliner2-base-v1`
+  loads. Extraction runs for checkpoints whose `counting_layer` is `count_lstm_v2`; others throw
+  `UnsupportedOperationException` from `extract`, and classification is unchanged. The heads and
+  decode are translated from gliner2 2.2.0 (Apache-2.0). On the architecture-parity GLiNER2 row
+  (ten WNUT-17 sentences, CPU float32, against gliner2 2.2.0) Models predicts identical spans and
+  labels on 10/10 sentences, with a maximum score delta of 1.37e-6 against the 1e-3 rule
+  (`experiments/architecture-parity/results/gliner2/comparison.json`).
+  `:backend-java:glinerEntityExtractionIntegrationTest` replays those predictions on the pinned
+  snapshot; it is a model-fixture test outside `check`.
 - **`models-bench` replays agent sessions beside cold prefill, and measures decode gaps under
   concurrent prefill (#475, #478 step 1).** `replay-session` plays a session file
   (`models-bench-session/v1`: per turn the exact `ModelPrompt` segments, optional recorded output

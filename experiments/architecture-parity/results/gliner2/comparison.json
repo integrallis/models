@@ -1,0 +1,101 @@
+{
+  "row": "GLiNER2",
+  "rule": "identical spans and labels on 10/10 sentences, every score within 1e-3",
+  "scoreTolerance": 0.001,
+  "sentences": 10,
+  "sentencesAgreeing": 10,
+  "maxScoreDelta": 1.3709068298339844e-06,
+  "candidateLoaded": true,
+  "candidateLoadError": null,
+  "referenceVersions": {
+    "gliner2": "2.2.0",
+    "torch": "2.2.2",
+    "transformers": "4.57.6",
+    "tokenizers": "0.22.2",
+    "safetensors": "0.8.0",
+    "numpy": "1.26.4"
+  },
+  "verdict": "PASS",
+  "cases": [
+    {
+      "id": "wnut17-test-00",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 6.556510925292969e-07,
+      "onlyCandidate": [],
+      "onlyReference": []
+    },
+    {
+      "id": "wnut17-test-01",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 7.748603820800781e-07,
+      "onlyCandidate": [],
+      "onlyReference": []
+    },
+    {
+      "id": "wnut17-test-02",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 1.3709068298339844e-06,
+      "onlyCandidate": [],
+      "onlyReference": []
+    },
+    {
+      "id": "wnut17-test-03",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 1.7881393432617188e-07,
+      "onlyCandidate": [],
+      "onlyReference": []
+    },
+    {
+      "id": "wnut17-test-04",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 5.364418029785156e-07,
+      "onlyCandidate": [],
+      "onlyReference": []
+    },
+    {
+      "id": "wnut17-test-05",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 6.556510925292969e-07,
+      "onlyCandidate": [],
+      "onlyReference": []
+    },
+    {
+      "id": "wnut17-test-06",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 5.960464477539063e-08,
+      "onlyCandidate": [],
+      "onlyReference": []
+    },
+    {
+      "id": "wnut17-test-07",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 8.940696716308594e-07,
+      "onlyCandidate": [],
+      "onlyReference": []
+    },
+    {
+      "id": "wnut17-test-08",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 2.384185791015625e-07,
+      "onlyCandidate": [],
+      "onlyReference": []
+    },
+    {
+      "id": "wnut17-test-09",
+      "agree": true,
+      "identicalSpansAndLabels": true,
+      "maxScoreDelta": 1.7881393432617188e-07,
+      "onlyCandidate": [],
+      "onlyReference": []
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+gliner2[local]==2.2.0
+# torch 2.2.2 is the last PyTorch release with macOS x86_64 wheels (this laptop is an i7-9750H).
+# It was built against NumPy 1.x, and transformers 5 disables PyTorch below 2.6, so both are capped.
+numpy<2
+transformers<5
