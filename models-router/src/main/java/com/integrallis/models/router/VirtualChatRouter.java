@@ -33,6 +33,7 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
   private final Function<VirtualChatModel.Turn, RoutingRequest> requestFactory;
   private final Function<VirtualChatModel.Turn, RoutingContinuity> continuityFactory;
   private final Map<String, WorkReservation> reservations = new ConcurrentHashMap<>();
+  private final boolean reportCacheReads;
 
   /** Which cache evidence the default continuity mapping gives the router. */
   public enum CacheEvidence {
@@ -47,7 +48,16 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
      * it with the default; it costs one render and tokenization per eligible member per turn, and
      * the selected member then executes the prompt it prepared.
      */
-    OBSERVED_CURRENT_PROMPT
+    OBSERVED_CURRENT_PROMPT,
+    /**
+     * No cache evidence at all: neither previous prompt lengths nor observations reach the router,
+     * so no destination earns cache credit and no cache-affinity or prefill-time term is scored.
+     * Turn feedback reports no cache reads either, because the router turns them into a session
+     * cache hint for the next turn. It is the cache-credit control of a routing qualification, not
+     * a production setting; the execution path still reuses whatever prefix the selected member
+     * holds.
+     */
+    NONE
   }
 
   /** Routes by the turn's explicit task and the members' previous prompt lengths. */
@@ -60,9 +70,17 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
     this(
         router,
         VirtualChatRouter::defaultRequest,
-        Objects.requireNonNull(evidence, "evidence") == CacheEvidence.PRIOR_PROMPT_LENGTH
-            ? VirtualChatRouter::defaultContinuity
-            : VirtualChatRouter::observedContinuity);
+        continuity(evidence),
+        evidence != CacheEvidence.NONE);
+  }
+
+  private static Function<VirtualChatModel.Turn, RoutingContinuity> continuity(
+      CacheEvidence evidence) {
+    return switch (Objects.requireNonNull(evidence, "evidence")) {
+      case PRIOR_PROMPT_LENGTH -> VirtualChatRouter::defaultContinuity;
+      case OBSERVED_CURRENT_PROMPT -> VirtualChatRouter::observedContinuity;
+      case NONE -> VirtualChatRouter::evidenceFreeContinuity;
+    };
   }
 
   /** Routes with application-supplied request and continuity mappings. */
@@ -70,9 +88,20 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
       ModelRouter router,
       Function<VirtualChatModel.Turn, RoutingRequest> requestFactory,
       Function<VirtualChatModel.Turn, RoutingContinuity> continuityFactory) {
+    this(router, requestFactory, continuityFactory, true);
+  }
+
+  private VirtualChatRouter(
+      ModelRouter router,
+      Function<VirtualChatModel.Turn, RoutingRequest> requestFactory,
+      Function<VirtualChatModel.Turn, RoutingContinuity> continuityFactory,
+      boolean reportCacheReads) {
     this.router = Objects.requireNonNull(router, "router");
     this.requestFactory = Objects.requireNonNull(requestFactory, "requestFactory");
     this.continuityFactory = Objects.requireNonNull(continuityFactory, "continuityFactory");
+    // The router turns reported cache reads into a session cache hint for the next turn, so the
+    // cache-credit control must not report them or it would grant the credit it exists to remove.
+    this.reportCacheReads = reportCacheReads;
   }
 
   @Override
@@ -101,7 +130,7 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
             .sessionId(turn.sessionId())
             .tokenUsage(
                 response.metrics().usage().promptTokens(),
-                response.metrics().promptCache().cacheReadInputTokens());
+                reportCacheReads ? response.metrics().promptCache().cacheReadInputTokens() : 0);
     if (!response.taskType().isBlank()) {
       feedback.taskType(response.taskType());
     }
@@ -170,6 +199,13 @@ public final class VirtualChatRouter implements VirtualChatModel.Selector {
     turn.members()
         .forEach((id, state) -> continuity.cachedPrefixTokens(id, state.cachedPromptTokens()));
     return continuity.build();
+  }
+
+  private static RoutingContinuity evidenceFreeContinuity(VirtualChatModel.Turn turn) {
+    return RoutingContinuity.builder()
+        .contextPortable(true)
+        .activeToolLoop(turn.input().role() == ChatRole.TOOL)
+        .build();
   }
 
   private static RoutingContinuity observedContinuity(VirtualChatModel.Turn turn) {

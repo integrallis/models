@@ -303,6 +303,43 @@ class PrefillCostRoutingTest {
     assertThat(probed).containsExactlyInAnyOrder("chat", "tools");
   }
 
+  @Test
+  void theCacheCreditControlNeverObservesAndScoresNoCacheTerm() {
+    Map<String, PromptReuseObservation> observations =
+        Map.of("chat", observation(510, 500), "tools", observation(450, 0));
+    List<String> probed = new ArrayList<>();
+    VirtualChatModel.Turn turn =
+        new VirtualChatModel.Turn(
+            "control",
+            "chat",
+            ChatMessage.user("again"),
+            List.of(ChatMessage.user("again")),
+            List.of(),
+            "chat",
+            Map.of("chat", state("chat", 500), "tools", state("tools", 0)),
+            id -> {
+              probed.add(id);
+              return observations.get(id);
+            });
+    for (double weight : List.of(0.0, 1.0)) {
+      ModelRouter router = router(new MutableClock(), weight, "chat", "tools");
+      calibrate(router, "chat", 1.0, 100);
+      calibrate(router, "tools", 1.0, 100);
+
+      VirtualChatModel.Selection selection =
+          new VirtualChatRouter(router, VirtualChatRouter.CacheEvidence.NONE).select(turn);
+
+      assertThat(selection.reason())
+          .as("weight=%s", weight)
+          .doesNotContain("cache-affinity")
+          .doesNotContain("prefill-time");
+    }
+    assertThat(probed).isEmpty();
+    VirtualChatModel.Selection hinted =
+        new VirtualChatRouter(router(new MutableClock(), 0.0, "chat", "tools")).select(turn);
+    assertThat(hinted.reason()).contains("cache-affinity");
+  }
+
   private static ModelRouter timeRouter(MutableClock clock, String... ids) {
     return router(clock, 1.0, ids);
   }

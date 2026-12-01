@@ -105,6 +105,7 @@ public final class InferenceBenchmarkCli {
    */
   static final Set<String> MEASURING_COMMANDS =
       Set.of(
+          "kv-routing-qualification",
           "profile-prefill",
           "profile-decode",
           "profile-sessions",
@@ -147,6 +148,7 @@ public final class InferenceBenchmarkCli {
    */
   static final Set<String> NON_MEASURING_COMMANDS =
       Set.of(
+          "kv-routing-compare",
           "compare",
           "compare-builds",
           "logit-prompts",
@@ -218,6 +220,8 @@ public final class InferenceBenchmarkCli {
           System.exit(VirtualModelQualificationCli.run(commandArgs));
       case "virtual-model-qualification-compare" ->
           System.exit(VirtualModelQualificationComparisonCli.run(commandArgs));
+      case "kv-routing-qualification" -> System.exit(KvRoutingQualificationCli.run(commandArgs));
+      case "kv-routing-compare" -> System.exit(KvRoutingComparisonCli.run(commandArgs));
       case "needle-smollm-hybrid-qualification" ->
           System.exit(NeedleSmolHybridQualificationCli.run(commandArgs));
       default -> {
