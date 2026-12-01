@@ -1,0 +1,9 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+128 prefixes over 4 sequences: top-1 agreement 0.8359, exact sequences 0/4, KL mean 1.850e-01 median 4.498e-02 p99 1.032e+00 max 1.632e+00, next-token NLL change +2.09e-01
+  sequence 0: 23/32 top-1 agree, first disagreement after 157 tokens, KL mean 2.268e-01 max 9.276e-01
+  sequence 1: 31/32 top-1 agree, first disagreement after 47 tokens, KL mean 1.246e-02 max 1.019e-01
+  sequence 2: 26/32 top-1 agree, first disagreement after 564 tokens, KL mean 3.170e-01 max 1.632e+00
+  sequence 3: 27/32 top-1 agree, first disagreement after 569 tokens, KL mean 1.837e-01 max 1.049e+00
+FAIL: top-1 agreement 0.8359 < 0.9500
+FAIL: mean KL 0.1850 > 0.02000
+FAIL: p99 KL 1.032 > 0.2500

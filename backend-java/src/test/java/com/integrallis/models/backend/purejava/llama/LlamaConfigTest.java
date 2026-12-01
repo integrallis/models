@@ -17,6 +17,7 @@ package com.integrallis.models.backend.purejava.llama;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import com.integrallis.models.backend.purejava.fixture.MapleTestHeaders;
 import com.integrallis.models.backend.purejava.fixture.MellumTestHeaders;
@@ -1085,6 +1086,133 @@ class LlamaConfigTest {
         entries.put(architecture + ".logit_scale", new GgufMetadataValue.Float32Value(1.0f));
       }
       return new GgufMetadata(entries);
+    }
+  }
+
+  /**
+   * The rotary magnitude of a YaRN checkpoint, against llama.cpp at 7dfa2410.
+   *
+   * <p>llama.cpp's effective magnitude on cos/sin is {@code get_yarn_attn_factor() *
+   * rope.scaling.attn_factor}: {@code llama_context} multiplies the factor by {@code 1 / (1 + 0.1
+   * ln f)} (llama-context.cpp:276) precisely to cancel ggml re-applying the same term inside {@code
+   * rope_yarn} (ggml-cpu/ops.cpp:6329). {@code get_yarn_attn_factor} (llama-model.cpp:2961) returns
+   * {@code mscale(f, 1) / mscale(f, yarn_log_multiplier)} when the file declares the multiplier,
+   * and {@code mscale(f, 1)} otherwise, with {@code mscale(f, m) = 0.1 m ln f + 1}. Ministral 3
+   * declares a multiplier of 1.0, so its rotation is not scaled at all; applying the generic {@code
+   * 1 + 0.1 ln 16} to both Q and K sharpened every attention logit by 1.63x.
+   */
+  @Nested
+  class YarnRotaryMagnitude {
+
+    /** The header keys of Ministral-3-3B-Instruct-2512-Q4_K_M.gguf that decide the rotation. */
+    private Map<String, GgufMetadataValue> ministral3Entries() {
+      Map<String, GgufMetadataValue> entries = new LinkedHashMap<>();
+      entries.put("general.architecture", new GgufMetadataValue.StringValue("mistral3"));
+      entries.put("mistral3.block_count", new GgufMetadataValue.Uint32Value(26));
+      entries.put("mistral3.context_length", new GgufMetadataValue.Uint32Value(262144));
+      entries.put("mistral3.embedding_length", new GgufMetadataValue.Uint32Value(3072));
+      entries.put("mistral3.feed_forward_length", new GgufMetadataValue.Uint32Value(9216));
+      entries.put("mistral3.attention.head_count", new GgufMetadataValue.Uint32Value(32));
+      entries.put("mistral3.attention.head_count_kv", new GgufMetadataValue.Uint32Value(8));
+      entries.put("mistral3.attention.key_length", new GgufMetadataValue.Uint32Value(128));
+      entries.put("mistral3.attention.value_length", new GgufMetadataValue.Uint32Value(128));
+      entries.put("mistral3.rope.dimension_count", new GgufMetadataValue.Uint32Value(128));
+      entries.put("mistral3.rope.freq_base", new GgufMetadataValue.Float32Value(1_000_000.0f));
+      entries.put("mistral3.rope.scaling.type", new GgufMetadataValue.StringValue("yarn"));
+      entries.put("mistral3.rope.scaling.factor", new GgufMetadataValue.Float32Value(16.0f));
+      entries.put(
+          "mistral3.rope.scaling.yarn_beta_fast", new GgufMetadataValue.Float32Value(32.0f));
+      entries.put("mistral3.rope.scaling.yarn_beta_slow", new GgufMetadataValue.Float32Value(1.0f));
+      entries.put(
+          "mistral3.rope.scaling.yarn_log_multiplier", new GgufMetadataValue.Float32Value(1.0f));
+      entries.put(
+          "mistral3.rope.scaling.original_context_length",
+          new GgufMetadataValue.Uint32Value(16384));
+      entries.put("mistral3.attention.temperature_scale", new GgufMetadataValue.Float32Value(0.1f));
+      return entries;
+    }
+
+    /** llama.cpp's {@code get_mscale} lambda, llama-model.cpp:2962. */
+    private double mscale(double factor, double multiplier) {
+      return factor <= 1.0 ? 1.0 : 0.1 * multiplier * Math.log(factor) + 1.0;
+    }
+
+    /** The factor by which the table scales a vector's length, which is the cos/sin magnitude. */
+    private double magnitude(RotaryTable table, int dims, int position) {
+      float[] vector = new float[dims];
+      for (int index = 0; index < dims; index++) {
+        vector[index] = (index % 3) + 1.0f;
+      }
+      double before = norm(vector);
+      table.prepare(position);
+      table.apply(vector, 0, false);
+      return norm(vector) / before;
+    }
+
+    private double norm(float[] vector) {
+      double sum = 0.0;
+      for (float value : vector) {
+        sum += (double) value * value;
+      }
+      return Math.sqrt(sum);
+    }
+
+    @Test
+    void ministral3RotatesWithUnitMagnitudeBecauseItsLogMultiplierCancels() {
+      LlamaConfig config = LlamaConfig.fromMetadata(new GgufMetadata(ministral3Entries()));
+      double expected = mscale(16.0, 1.0) / mscale(16.0, 1.0);
+
+      assertThat(config.ropeScaling().attentionFactor()).isCloseTo(1.0f, within(1e-6f));
+      for (int position : new int[] {0, 1, 7, 513}) {
+        assertThat(magnitude(config.globalRotaryTable(), 128, position))
+            .isCloseTo(expected, within(1e-5));
+      }
+    }
+
+    @Test
+    void aLogMultiplierBelowOneLeavesTheRatioOfTheTwoMscales() {
+      Map<String, GgufMetadataValue> entries = ministral3Entries();
+      entries.put(
+          "mistral3.rope.scaling.yarn_log_multiplier", new GgufMetadataValue.Float32Value(0.707f));
+      LlamaConfig config = LlamaConfig.fromMetadata(new GgufMetadata(entries));
+
+      double expected = mscale(16.0, 1.0) / mscale(16.0, 0.707f);
+      assertThat(magnitude(config.globalRotaryTable(), 128, 9)).isCloseTo(expected, within(1e-5));
+    }
+
+    @Test
+    void withoutALogMultiplierTheGenericMscaleStillApplies() {
+      Map<String, GgufMetadataValue> entries = ministral3Entries();
+      entries.remove("mistral3.rope.scaling.yarn_log_multiplier");
+      LlamaConfig config = LlamaConfig.fromMetadata(new GgufMetadata(entries));
+
+      assertThat(magnitude(config.globalRotaryTable(), 128, 9))
+          .isCloseTo(mscale(16.0, 1.0), within(1e-5));
+    }
+
+    @Test
+    void aDeclaredRopeAttentionFactorMultipliesTheYarnMagnitude() {
+      // llama-context.cpp:278 multiplies by hparams.rope_attn_factor after the YaRN term.
+      Map<String, GgufMetadataValue> entries = ministral3Entries();
+      entries.remove("mistral3.rope.scaling.yarn_log_multiplier");
+      entries.put("mistral3.rope.scaling.attn_factor", new GgufMetadataValue.Float32Value(0.5f));
+      LlamaConfig config = LlamaConfig.fromMetadata(new GgufMetadata(entries));
+
+      assertThat(magnitude(config.globalRotaryTable(), 128, 9))
+          .isCloseTo(0.5 * mscale(16.0, 1.0), within(1e-5));
+    }
+
+    @Test
+    void aYarnExtFactorOtherThanOneIsRefusedRatherThanIgnored() {
+      // The pure-Java ramp is ggml's with ext_factor fixed at 1; any other declared value would
+      // change the frequency blend and the magnitude, so it must not load silently.
+      Map<String, GgufMetadataValue> entries = ministral3Entries();
+      entries.put(
+          "mistral3.rope.scaling.yarn_ext_factor", new GgufMetadataValue.Float32Value(0.5f));
+
+      assertThatThrownBy(() -> LlamaConfig.fromMetadata(new GgufMetadata(entries)))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("yarn_ext_factor");
     }
   }
 }
