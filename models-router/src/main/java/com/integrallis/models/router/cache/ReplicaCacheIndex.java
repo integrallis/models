@@ -44,13 +44,23 @@ import java.util.function.Consumer;
  * <ul>
  *   <li>an event from an older epoch than the replica's current one is ignored; a newer epoch is a
  *       restart and discards everything known about the replica;
- *   <li>a duplicate sequence number is ignored, and a gap holds later events in a bounded reorder
- *       buffer until it fills; while a gap is open, or once the buffer overflows, the replica is
- *       {@link Status#STALE} until the missing events or a {@link CacheEvent.Snapshot} arrive;
+ *   <li>a restarted worker must announce a larger epoch than its previous incarnation. An
+ *       announcement ({@link CacheEvent.Snapshot} with sequence 0) at the current epoch after
+ *       sequenced events were applied reveals a reused epoch: everything known about the replica is
+ *       discarded and it stays {@link Status#STALE} until a snapshot at or past the previous
+ *       incarnation's sequence, or a larger epoch, arrives. Any other snapshot older than the
+ *       applied sequence is a duplicate;
+ *   <li>a duplicate sequence number is ignored, and a gap holds later events in a reorder buffer
+ *       bounded by {@code reorderWindow} events and by {@code maxEntries} keys; while a gap is
+ *       open, or once the buffer overflows, the replica is {@link Status#STALE} until the missing
+ *       events or a {@link CacheEvent.Snapshot} arrive;
  *   <li>a {@link CacheEvent.Heartbeat} ahead of the applied sequence reveals lost events and opens
- *       a gap; silence longer than the expiry makes the replica {@link Status#EXPIRED};
- *   <li>when more than {@code maxEntries} block locations are held, the oldest are forgotten, which
- *       can only under-credit a replica.
+ *       a gap; silence longer than the expiry makes the replica {@link Status#EXPIRED}. An expired
+ *       replica that holds no block locations is forgotten entirely; if it reports again it starts
+ *       as a replica never heard from;
+ *   <li>when more than {@code maxEntries} block locations are held, the least recently stored or
+ *       matched are forgotten. A stored chain and a matched prefix are refreshed head last, so a
+ *       chain loses its tail before its head. Forgetting can only under-credit a replica.
  * </ul>
  *
  * <p>A replica that is not {@link Status#LIVE} gets an empty match, never zero: unknown is not
@@ -91,7 +101,11 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
     }
   }
 
-  /** Counters for diagnostics and tests. */
+  /**
+   * Counters for diagnostics and tests.
+   *
+   * @param epochReuses announcements that reused the current epoch after events were applied
+   */
   public record Counters(
       long applied,
       long duplicates,
@@ -101,7 +115,8 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
       long gaps,
       long snapshots,
       long overflows,
-      long forgottenEntries) {}
+      long forgottenEntries,
+      long epochReuses) {}
 
   private record Location(String replicaId, String compatibility, BlockKey key) {}
 
@@ -134,12 +149,15 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
   private long snapshots;
   private long overflows;
   private long forgotten;
+  private long epochReuses;
+  private Instant nextSweep = Instant.MIN;
 
   /**
    * Creates an index.
    *
    * @param maxEntries block locations held at most, across all replicas
-   * @param reorderWindow out-of-order events held per replica while waiting for a gap to fill
+   * @param reorderWindow out-of-order events held per replica while waiting for a gap to fill; the
+   *     keys they carry are also bounded by {@code maxEntries}
    * @param expiry silence after which a replica's state earns no credit
    * @param clock time source for expiry
    */
@@ -161,6 +179,7 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
   @Override
   public synchronized void accept(CacheEvent event) {
     Objects.requireNonNull(event, "event");
+    sweepExpired();
     Replica replica = replicas.computeIfAbsent(event.replicaId(), ignored -> new Replica());
     if (event.epoch() < replica.epoch) {
       staleEpochs++;
@@ -194,7 +213,8 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
 
   /**
    * Returns, for each replica, how many leading blocks of {@code chain} it holds under {@code
-   * compatibility}; replicas that are not {@link Status#LIVE} get an empty match.
+   * compatibility}; replicas that are not {@link Status#LIVE} get an empty match. The matched
+   * blocks count as recently used for eviction.
    */
   public synchronized Map<String, PrefixMatch> match(
       CacheCompatibility compatibility,
@@ -213,6 +233,9 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
       int blocks = 0;
       while (blocks < chain.size() && held.contains(chain.get(blocks))) {
         blocks++;
+      }
+      for (int block = blocks - 1; block >= 0; block--) {
+        touch(new Location(id, scope, chain.get(block)));
       }
       matches.put(id, new PrefixMatch(id, status, blocks, OptionalInt.of(blocks * blockTokens)));
     }
@@ -259,7 +282,18 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
         gaps,
         snapshots,
         overflows,
-        forgotten);
+        forgotten,
+        epochReuses);
+  }
+
+  /** Returns the number of replicas the index keeps state for. */
+  synchronized int trackedReplicas() {
+    return replicas.size();
+  }
+
+  /** Returns the number of (replica, compatibility) scopes the index keeps a key set for. */
+  synchronized int trackedScopes() {
+    return replicas.values().stream().mapToInt(replica -> replica.resident.size()).sum();
   }
 
   private void sequenced(CacheEvent event, Replica replica) {
@@ -275,7 +309,7 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
       }
       reordered++;
       replica.pending.put(sequence, event);
-      if (replica.pending.size() > reorderWindow) {
+      if (replica.pending.size() > reorderWindow || bufferedKeys(replica) > maxEntries) {
         overflows++;
         replica.pending.clear();
         replica.overflowed = true;
@@ -295,7 +329,31 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
     }
   }
 
+  private static long bufferedKeys(Replica replica) {
+    long keys = 0;
+    for (CacheEvent event : replica.pending.values()) {
+      keys +=
+          switch (event) {
+            case CacheEvent.Stored stored -> stored.keys().size();
+            case CacheEvent.Removed removed -> removed.keys().size();
+            default -> 0;
+          };
+    }
+    return keys;
+  }
+
   private void restore(CacheEvent.Snapshot snapshot, Replica replica) {
+    if (snapshot.sequence() == 0 && replica.applied > 0) {
+      // Only a worker that has emitted nothing announces sequence 0: this is a new incarnation
+      // that reused the epoch. Its state is empty, but its sequence numbers collide with the old
+      // incarnation's, so nothing it reports can be trusted until it catches up or restarts with a
+      // larger epoch.
+      epochReuses++;
+      forgetAll(snapshot.replicaId(), replica);
+      replica.pending.clear();
+      replica.overflowed = true;
+      return;
+    }
     if (snapshot.sequence() < replica.applied) {
       duplicates++;
       return;
@@ -323,7 +381,8 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
     String id = event.replicaId();
     switch (event) {
       case CacheEvent.Stored stored -> {
-        for (BlockKey key : stored.keys()) {
+        // Tail first, so the chain's head is the most recently used and is forgotten last.
+        for (BlockKey key : stored.keys().reversed()) {
           store(id, replica, stored.compatibility(), key);
         }
       }
@@ -333,6 +392,9 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
           if (held != null && held.remove(key)) {
             entries.remove(new Location(id, removed.compatibility(), key));
           }
+        }
+        if (held != null && held.isEmpty()) {
+          replica.resident.remove(removed.compatibility());
         }
       }
       case CacheEvent.Cleared ignored -> forgetAll(id, replica);
@@ -344,9 +406,7 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
 
   private void store(String id, Replica replica, String scope, BlockKey key) {
     replica.resident.computeIfAbsent(scope, ignored -> new LinkedHashSet<>()).add(key);
-    Location location = new Location(id, scope, key);
-    entries.remove(location);
-    entries.put(location, Boolean.TRUE);
+    touch(new Location(id, scope, key));
     Iterator<Location> oldest = entries.keySet().iterator();
     while (entries.size() > maxEntries && oldest.hasNext()) {
       Location evicted = oldest.next();
@@ -355,9 +415,37 @@ public final class ReplicaCacheIndex implements Consumer<CacheEvent> {
       Set<BlockKey> held = owner == null ? null : owner.resident.get(evicted.compatibility());
       if (held != null) {
         held.remove(evicted.key());
+        if (held.isEmpty()) {
+          owner.resident.remove(evicted.compatibility());
+        }
       }
       forgotten++;
     }
+  }
+
+  /** Moves a location to the most recently used end. */
+  private void touch(Location location) {
+    entries.remove(location);
+    entries.put(location, Boolean.TRUE);
+  }
+
+  /**
+   * Forgets replicas that are expired and hold no block locations, at most once per expiry period.
+   * An expired replica's locations earn no credit and are never refreshed by a match, so the bound
+   * forgets them first; the replica's record goes with its last location.
+   */
+  private void sweepExpired() {
+    Instant now = clock.instant();
+    if (now.isBefore(nextSweep)) {
+      return;
+    }
+    nextSweep = now.plus(expiry);
+    replicas
+        .values()
+        .removeIf(
+            replica ->
+                replica.resident.isEmpty()
+                    && Duration.between(replica.lastHeard, now).compareTo(expiry) > 0);
   }
 
   private void forgetAll(String id, Replica replica) {

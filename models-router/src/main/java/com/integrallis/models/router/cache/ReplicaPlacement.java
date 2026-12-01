@@ -16,6 +16,9 @@
 package com.integrallis.models.router.cache;
 
 import com.integrallis.models.router.cache.PrefixBlockKeys.BlockKey;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,7 +37,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * tokens x its measured prefill milliseconds per token}, where {@code uncached} is the whole prompt
  * unless the index vouches for a match ({@link ReplicaCacheIndex.PrefixMatch#known()}). The chosen
  * replica is charged immediately, so concurrent arrivals spread instead of herding onto one warm
- * replica; {@link Placement#release()} returns the charge when the request finishes.
+ * replica; {@link Placement#release()} returns the charge when the request finishes. A charge
+ * nobody releases stops counting after the reservation timeout, as a router {@code WorkReservation}
+ * does after {@code AdaptiveRoutingOptions.reservationTimeout()}.
  *
  * <p>Opt-in and unused by the default router; whether it pays for itself is a measurement for the
  * fleet phase of #398.
@@ -67,14 +72,16 @@ public final class ReplicaPlacement {
       double pendingMillis,
       double estimatedMillis) {}
 
+  private record Charge(double millis, Instant created) {}
+
   /** The chosen replica and the charge to release when the request finishes. */
   public final class Placement {
     private final String replicaId;
-    private final double charge;
+    private final Charge charge;
     private final List<Estimate> estimates;
     private final AtomicBoolean released = new AtomicBoolean();
 
-    private Placement(String replicaId, double charge, List<Estimate> estimates) {
+    private Placement(String replicaId, Charge charge, List<Estimate> estimates) {
       this.replicaId = replicaId;
       this.charge = charge;
       this.estimates = List.copyOf(estimates);
@@ -89,21 +96,52 @@ public final class ReplicaPlacement {
       return estimates;
     }
 
-    /** Returns the charge's work to the replica's queue; idempotent. */
+    /**
+     * Returns the charge's work to the replica's queue; idempotent, and a no-op once the charge has
+     * timed out.
+     */
     public void release() {
       if (released.compareAndSet(false, true)) {
         synchronized (ReplicaPlacement.this) {
-          pending.merge(replicaId, -charge, Double::sum);
+          List<Charge> charges = pending.get(replicaId);
+          if (charges != null && charges.removeIf(live -> live == charge) && charges.isEmpty()) {
+            pending.remove(replicaId);
+          }
         }
       }
     }
   }
 
   private final ReplicaCacheIndex index;
-  private final Map<String, Double> pending = new HashMap<>();
+  private final Duration reservationTimeout;
+  private final Clock clock;
+  private final Map<String, List<Charge>> pending = new HashMap<>();
 
+  /** Creates a placement whose unreleased charges stop counting after five minutes. */
   public ReplicaPlacement(ReplicaCacheIndex index) {
+    this(index, Duration.ofMinutes(5), Clock.systemUTC());
+  }
+
+  /**
+   * Creates a placement.
+   *
+   * @param reservationTimeout how long an unreleased charge counts before it is dropped as stale
+   * @param clock time source for the timeout
+   */
+  public ReplicaPlacement(ReplicaCacheIndex index, Duration reservationTimeout, Clock clock) {
     this.index = Objects.requireNonNull(index, "index");
+    Objects.requireNonNull(reservationTimeout, "reservationTimeout");
+    if (reservationTimeout.isNegative() || reservationTimeout.isZero()) {
+      throw new IllegalArgumentException("reservationTimeout must be positive");
+    }
+    this.reservationTimeout = reservationTimeout;
+    this.clock = Objects.requireNonNull(clock, "clock");
+  }
+
+  /** Returns the number of replicas with a live charge. */
+  synchronized int trackedReplicas() {
+    prune(clock.instant());
+    return pending.size();
   }
 
   /**
@@ -124,11 +162,13 @@ public final class ReplicaPlacement {
     }
     Map<String, ReplicaCacheIndex.PrefixMatch> matches =
         index.match(compatibility, chain, blockTokens, eligible.stream().map(Replica::id).toList());
+    Instant now = clock.instant();
+    prune(now);
     List<Estimate> estimates = new ArrayList<>();
     for (Replica replica : eligible) {
       ReplicaCacheIndex.PrefixMatch match = matches.get(replica.id());
       int matched = Math.min(promptTokens, match.matchedTokens().orElse(0));
-      double queued = Math.max(0.0, pending.getOrDefault(replica.id(), 0.0));
+      double queued = queued(replica.id());
       double estimate = queued + (promptTokens - matched) * replica.prefillMillisPerToken();
       estimates.add(new Estimate(replica.id(), match.status(), matched, queued, estimate));
     }
@@ -141,13 +181,34 @@ public final class ReplicaPlacement {
             .orElseThrow();
     Replica chosen =
         eligible.stream().filter(r -> r.id().equals(best.replicaId())).findFirst().orElseThrow();
-    double charge = best.estimatedMillis() - best.pendingMillis() + chosen.decodeMillis();
-    pending.merge(chosen.id(), charge, Double::sum);
+    Charge charge =
+        new Charge(best.estimatedMillis() - best.pendingMillis() + chosen.decodeMillis(), now);
+    pending.computeIfAbsent(chosen.id(), ignored -> new ArrayList<>()).add(charge);
     return new Placement(chosen.id(), charge, estimates);
   }
 
   /** Returns the work currently charged to a replica, in milliseconds. */
   public synchronized double pendingMillis(String replicaId) {
-    return Math.max(0.0, pending.getOrDefault(replicaId, 0.0));
+    prune(clock.instant());
+    return queued(replicaId);
+  }
+
+  private double queued(String replicaId) {
+    double total = 0;
+    for (Charge charge : pending.getOrDefault(replicaId, List.of())) {
+      total += charge.millis();
+    }
+    return Math.max(0.0, total);
+  }
+
+  /** Drops charges older than the timeout, and replicas left without one. */
+  private void prune(Instant now) {
+    pending
+        .values()
+        .removeIf(
+            charges -> {
+              charges.removeIf(charge -> !charge.created().plus(reservationTimeout).isAfter(now));
+              return charges.isEmpty();
+            });
   }
 }
