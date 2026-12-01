@@ -1,0 +1,14 @@
+{
+  "engine": "llama.cpp",
+  "model": "/root/.jvllm/models/gpt-oss-20b-MXFP4.gguf",
+  "modelDescription": "gpt-oss 20B MXFP4 MoE",
+  "vocabularySize": 201088,
+  "prompts": 4,
+  "records": 128,
+  "maxTokens": 32,
+  "threads": 10,
+  "context": 4096,
+  "tokenization": "llama_tokenize(add_special=true, parse_special=true)",
+  "decode": "prompt in one llama_batch_get_one batch, then one token per decode, argmax",
+  "systemInfo": "CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | AVX512_BF16 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | "
+}
