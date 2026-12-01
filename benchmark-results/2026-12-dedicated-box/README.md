@@ -428,14 +428,17 @@ tasks excluded as in q482.
 `DebertaRerankerPoolBenchmark` and `GlinerPoolBenchmark`:
 
 ```
-./gradlew --no-daemon --offline :models-bench:jmh --rerun -Pjmh.includes="bench.pools.<B>" \
-  -Pjmh.jvmArgsAppend="--enable-native-access=ALL-UNNAMED -Dmodels.native.kernels.library=<lib> \
+java -jar models-bench/build/libs/models-bench-<version>-jmh.jar "bench.pools.<B>" \
+  -jvmArgs "--add-modules jdk.incubator.vector -Xms2g -Xmx8g -XX:+UseG1GC" \
+  -jvmArgsAppend "--enable-native-access=ALL-UNNAMED -Dmodels.native.kernels.library=<lib> \
    -Dmodels.bench.embeddingModel=<eg300> -Dmodels.bench.rerankerDirectory=<mxbai> \
-   -Dmodels.bench.glinerSnapshot=<gliner>"
+   -Dmodels.bench.glinerSnapshot=<gliner>" \
+  -rf json -rff raw/q481/<B>.json
 ```
 
-After each benchmark, `models-bench/build/results/jmh/results.json` is copied to
-`raw/q481/<B>.json`, next to the log.
+The `-jvmArgs` line is the `jvmArgs` of the `jmh` block in `models-bench/build.gradle.kts`, which
+the Gradle `jmh` task passed to each fork. The results are written to `raw/q481/<B>.json`, next to
+the log. See deviation 1 for why this is not the Gradle `jmh` task.
 
 **Repetition.** The benchmarks' own annotations apply: average time in ms/op, 3 forks × (3 × 5 s
 warm-up + 5 × 10 s measurement) per parameter combination. The cells are:
@@ -574,3 +577,14 @@ configuration and writes under `<dir>/smoke-raw`, never under `raw/`:
 
 The smoke skips the system install and the quiet-host wait. Its outputs prove that the commands and
 the file plumbing work end to end. They are not committed and are not results.
+
+## Deviations
+
+1. **q481 launcher, 2026-12-01.** The frozen command ran the Gradle `jmh` task. On the first full
+   run, `EmbeddingEncoderPoolBenchmark` completed: JMH wrote its results and Gradle printed
+   `BUILD SUCCESSFUL in 20m 38s`. The Gradle client then failed to exit until the 7200 s round
+   timeout killed it, so the runner recorded the round as failed. q481 now runs the JMH jar that
+   the same build produces, with the same fork JVM arguments, the same benchmark annotations
+   (forks, warm-up, measurement) and the same fixture arguments. Only the launcher changed. That
+   first run's log is kept as `raw/q481/EmbeddingEncoderPoolBenchmark.gradle-hang.log`. Its
+   numbers are not used; all three benchmarks are re-run with the jar.

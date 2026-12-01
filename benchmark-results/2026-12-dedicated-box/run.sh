@@ -95,7 +95,7 @@ if [ "$SMOKE" = "1" ]; then
   Q490_LIMIT=10; Q490_BOOTSTRAP=200
   Q492_SAMPLE_SECONDS=30
   # One fork, one short warm-up and measurement iteration: plumbing only.
-  Q481_JMH_OVERRIDES="-Pjmh.fork=1 -Pjmh.warmup=1 -Pjmh.iterations=1 -Pjmh.timeOnIteration=1s"
+  Q481_JMH_OVERRIDES="-f 1 -wi 1 -i 1 -r 1s"
   ROUND_TIMEOUT_Q482=3600; CORPUS_TIMEOUT_Q490=14400; ROUND_TIMEOUT_Q492=3600; ROUND_TIMEOUT_Q481=3600
 else
   Q482_BLOCKS=2; Q482_WARMUPS=2; Q482_ITERATIONS=10; Q482_MAX_TOKENS=32
@@ -106,6 +106,8 @@ else
   ROUND_TIMEOUT_Q482=3600; CORPUS_TIMEOUT_Q490=108000; ROUND_TIMEOUT_Q492=28800; ROUND_TIMEOUT_Q481=7200
 fi
 Q482_CONTEXT=2048
+# models-bench/build.gradle.kts jmh { jvmArgs }, which the Gradle jmh task passed to each fork.
+Q481_FORK_JVM_ARGS="--add-modules jdk.incubator.vector -Xms2g -Xmx8g -XX:+UseG1GC"
 Q482_HEAP="-Xms8g -Xmx8g"
 BOOTSTRAP_SEED=20261201
 QUIET_LOAD=1.0
@@ -887,16 +889,21 @@ PY
   args="$args -Dmodels.bench.embeddingModel=$FIX/embeddinggemma-300M-Q8_0.gguf"
   args="$args -Dmodels.bench.rerankerDirectory=$reranker -Dmodels.bench.glinerSnapshot=$gliner"
   echo "$args" > "$out/jvm-args.txt"
+  local jar
+  jar="$(ls "$arm_dir"/models-bench/build/libs/models-bench-*-jmh.jar)"
+  [ -f "$jar" ] || die "no JMH jar in $arm_dir/models-bench/build/libs"
   for b in $Q481_BENCHMARKS; do
     if [ -f "$out/$b.json" ]; then log "q481: $b done, keeping it"; continue; fi
-    rm -f "$arm_dir/models-bench/build/results/jmh/results.json"
     wait_quiet "$out/$b.load.txt"
     log "q481: $b"
+    # The JMH jar directly, not the Gradle jmh task: on 2026-12-01 the Gradle client hung after
+    # BUILD SUCCESSFUL until the round timeout killed it (deviation 1 in README.md). The fork
+    # JVM arguments are the models-bench jmh block's jvmArgs, then the fixture arguments.
     # shellcheck disable=SC2086
-    (cd "$arm_dir" && with_timeout "$ROUND_TIMEOUT_Q481" ./gradlew $GRADLE_FLAGS $NO_PTX --offline \
-      :models-bench:jmh --rerun -Pjmh.includes="bench.pools.$b" -Pjmh.jvmArgsAppend="$args" \
-      $Q481_JMH_OVERRIDES) > "$out/$b.log" 2>&1 || die "q481 $b failed; see $out/$b.log"
-    cp "$arm_dir/models-bench/build/results/jmh/results.json" "$out/$b.json"
+    with_timeout "$ROUND_TIMEOUT_Q481" "$JAVA_HOME/bin/java" -jar "$jar" "bench.pools.$b" \
+      -jvmArgs "$Q481_FORK_JVM_ARGS" -jvmArgsAppend "$args" -rf json -rff "$out/$b.json.partial" \
+      $Q481_JMH_OVERRIDES > "$out/$b.log" 2>&1 || die "q481 $b failed; see $out/$b.log"
+    mv "$out/$b.json.partial" "$out/$b.json"
     # JMH reports a benchmark that throws as a <failure> and still exits 0; that is a failed run.
     if grep -q '<failure>' "$out/$b.log"; then
       mv "$out/$b.json" "$out/$b.failed.json"; die "q481 $b threw; see $out/$b.log"
