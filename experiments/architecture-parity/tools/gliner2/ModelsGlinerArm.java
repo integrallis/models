@@ -2,6 +2,7 @@ import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import com.integrallis.models.api.EntityExtractionModel;
 import com.integrallis.models.backend.nativekernel.RustGlinerClassificationModel;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -11,21 +12,28 @@ import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 
 /**
- * Models arm of the GLiNER2 row. Adapted from experiments/gliner25-decide/GlinerWorker.java: the
- * same production loader, RustGlinerClassificationModel.load, here with default native discovery
- * (BundledNativeKernelLibrary), i.e. the route an application takes.
+ * Models arm of the GLiNER2 row: the production loader, RustGlinerClassificationModel.load(Path),
+ * with default native discovery (BundledNativeKernelLibrary), i.e. the route an application takes,
+ * and the public EntityExtractionModel.extract API at the reference's threshold, 0.5.
  *
- * <p>Models' only GLiNER2 surface is SchemaClassificationModel (classify); it has no entity/span
- * extraction API, so even a successful load could not answer the span cases. This worker records
- * the load outcome and, for every case, why no spans were produced. It never fabricates spans.
+ * <p>Offsets: Models returns Java String offsets (UTF-16 units); the reference returns Python
+ * string offsets (code points). Each offset is converted with String.codePointCount before
+ * writing, which is the identity on text without supplementary characters.
+ *
+ * <p>Spans are written sorted by (start, end, label), as reference_ner.py sorts them.
  *
  * <p>Arguments: snapshot directory, snapshot.json, cases.jsonl, output JSONL.
  */
 public class ModelsGlinerArm {
+  static final double THRESHOLD = 0.5;
+
+  record Case(String id, String text, List<String> labels) {}
+
   public static void main(String[] args) throws Exception {
     Path snapshot = Path.of(args[0]);
     var factory = new JsonFactory();
@@ -60,44 +68,53 @@ public class ModelsGlinerArm {
     if (verified < 1) {
       throw new IllegalStateException("snapshot manifest lists no files");
     }
-    List<String> ids = new ArrayList<>();
+    List<Case> cases = new ArrayList<>();
     for (String line : Files.readAllLines(Path.of(args[2]), StandardCharsets.UTF_8)) {
       if (line.isBlank()) {
         continue;
       }
       try (JsonParser p = factory.createParser(line)) {
         p.nextToken();
+        String id = null;
+        String text = null;
+        List<String> labels = new ArrayList<>();
         while (p.nextToken() == JsonToken.FIELD_NAME) {
           String key = p.currentName();
           p.nextToken();
-          if (key.equals("id")) {
-            ids.add(p.getText());
-            break;
+          switch (key) {
+            case "id" -> id = p.getText();
+            case "text" -> text = p.getText();
+            case "labels" -> {
+              while (p.nextToken() != JsonToken.END_ARRAY) {
+                labels.add(p.getText());
+              }
+            }
+            default -> p.skipChildren();
           }
-          p.skipChildren();
         }
+        cases.add(new Case(id, text, labels));
       }
     }
-    String loadError = null;
-    String loadStack = null;
-    try (var model = RustGlinerClassificationModel.load(snapshot)) {
-      loadError = null;
-    } catch (Exception | Error failure) {
-      loadError = failure.toString();
-      var trace = new StringWriter();
-      failure.printStackTrace(new PrintWriter(trace));
-      loadStack = trace.toString();
-    }
-    String noSpanApi =
-        "Models has no GLiNER2 entity/span extraction API; its only GLiNER2 surface is"
-            + " SchemaClassificationModel.classify";
     try (var out = Files.newBufferedWriter(Path.of(args[3]), StandardCharsets.UTF_8);
         JsonGenerator g = factory.createGenerator(out)) {
       g.setRootValueSeparator(new com.fasterxml.jackson.core.io.SerializedString("\n"));
+      String loadError = null;
+      String loadStack = null;
+      RustGlinerClassificationModel model = null;
+      try {
+        model = RustGlinerClassificationModel.load(snapshot);
+      } catch (Exception | Error failure) {
+        loadError = failure.toString();
+        var trace = new StringWriter();
+        failure.printStackTrace(new PrintWriter(trace));
+        loadStack = trace.toString();
+      }
       g.writeStartObject();
       g.writeStringField("type", "ready");
       g.writeStringField("backend", "models-rust-ffm-gliner");
       g.writeStringField("loader", "RustGlinerClassificationModel.load(Path)");
+      g.writeStringField("api", "EntityExtractionModel.extract(Request)");
+      g.writeNumberField("threshold", THRESHOLD);
       g.writeStringField("snapshotRevision", revision);
       g.writeNumberField("snapshotFilesVerified", verified);
       g.writeArrayFieldStart("device");
@@ -109,11 +126,46 @@ public class ModelsGlinerArm {
       g.writeStringField("javaVersion", System.getProperty("java.version"));
       g.writeStringField("osArch", System.getProperty("os.name") + " " + System.getProperty("os.arch"));
       g.writeEndObject();
-      for (String id : ids) {
-        g.writeStartObject();
-        g.writeStringField("id", id);
-        g.writeStringField("error", loadError != null ? "load failed: " + loadError : noSpanApi);
-        g.writeEndObject();
+      try {
+        for (Case c : cases) {
+          g.writeStartObject();
+          g.writeStringField("id", c.id());
+          if (model == null) {
+            g.writeStringField("error", "load failed: " + loadError);
+          } else {
+            try {
+              var request =
+                  new EntityExtractionModel.Request(
+                      c.text(),
+                      c.labels().stream().map(EntityExtractionModel.EntityType::new).toList(),
+                      THRESHOLD);
+              List<EntityExtractionModel.Entity> found =
+                  new ArrayList<>(model.extract(request));
+              found.sort(
+                  Comparator.comparingInt(EntityExtractionModel.Entity::start)
+                      .thenComparingInt(EntityExtractionModel.Entity::end)
+                      .thenComparing(EntityExtractionModel.Entity::label));
+              g.writeArrayFieldStart("spans");
+              for (var entity : found) {
+                g.writeStartObject();
+                g.writeStringField("label", entity.label());
+                g.writeNumberField("start", c.text().codePointCount(0, entity.start()));
+                g.writeNumberField("end", c.text().codePointCount(0, entity.end()));
+                g.writeStringField("text", entity.text());
+                g.writeNumberField("score", entity.score());
+                g.writeEndObject();
+              }
+              g.writeEndArray();
+            } catch (RuntimeException failure) {
+              g.writeStringField("error", failure.toString());
+            }
+          }
+          g.writeEndObject();
+        }
+      } finally {
+        if (model != null) {
+          model.close();
+        }
       }
       g.writeRaw("\n");
     }

@@ -15,8 +15,7 @@
  */
 package com.integrallis.models.backend.purejava.gliner;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonToken;
+import com.integrallis.models.api.EntityExtractionModel;
 import com.integrallis.models.api.SchemaClassificationModel;
 import com.integrallis.models.backend.purejava.deberta.DebertaV2Config;
 import com.integrallis.models.backend.purejava.deberta.DebertaV2Encoder;
@@ -37,10 +36,18 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
-/** GLiNER span-checkpoint classification head over the shared DeBERTa encoder. */
-public final class GlinerClassificationModel implements SchemaClassificationModel {
+/**
+ * GLiNER2 span-checkpoint classification and entity-extraction heads over the shared DeBERTa
+ * encoder. Both tasks run the same encoder pass; entity extraction is available when the
+ * checkpoint's count embedding is {@code count_lstm_v2}, the one this runtime implements.
+ */
+public final class GlinerClassificationModel
+    implements SchemaClassificationModel, EntityExtractionModel {
+  private static final String SUPPORTED_COUNTING_LAYER = "count_lstm_v2";
   private DebertaV2Encoder encoder;
   private final GlinerSchemaCompiler compiler;
+  private final String countingLayer;
+  private final GlinerSpanHead spanHead;
   private final int hiddenSize;
   private final float[] up;
   private final float[] bias;
@@ -50,6 +57,8 @@ public final class GlinerClassificationModel implements SchemaClassificationMode
   private GlinerClassificationModel(
       DebertaV2Encoder encoder,
       GlinerSchemaCompiler compiler,
+      String countingLayer,
+      GlinerSpanHead spanHead,
       int hiddenSize,
       float[] up,
       float[] bias,
@@ -57,6 +66,8 @@ public final class GlinerClassificationModel implements SchemaClassificationMode
       float outputBias) {
     this.encoder = encoder;
     this.compiler = compiler;
+    this.countingLayer = countingLayer;
+    this.spanHead = spanHead;
     this.hiddenSize = hiddenSize;
     this.up = up;
     this.bias = bias;
@@ -71,7 +82,7 @@ public final class GlinerClassificationModel implements SchemaClassificationMode
       Path snapshot, Function<String, int[]> tokenizer, DebertaV2Kernels kernels)
       throws IOException {
     Objects.requireNonNull(kernels, "kernels");
-    validateConfig(snapshot.resolve("config.json"));
+    GlinerConfig gliner = GlinerConfig.parse(snapshot.resolve("config.json"));
     DebertaV2Config config =
         DebertaV2Config.parseEncoder(snapshot.resolve("encoder_config/config.json"));
     try (Arena arena = Arena.ofConfined()) {
@@ -80,6 +91,10 @@ public final class GlinerClassificationModel implements SchemaClassificationMode
       return new GlinerClassificationModel(
           DebertaV2Encoder.loadWithKernels(source, config, "encoder.", kernels),
           new GlinerSchemaCompiler(tokenizer, config.maxPositions()),
+          gliner.countingLayer(),
+          SUPPORTED_COUNTING_LAYER.equals(gliner.countingLayer())
+              ? GlinerSpanHead.load(source, dim, gliner.maxWidth())
+              : null,
           dim,
           f32(source, "classifier.0.weight", dim * 2, dim),
           f32(source, "classifier.0.bias", dim * 2),
@@ -89,13 +104,14 @@ public final class GlinerClassificationModel implements SchemaClassificationMode
   }
 
   /** Exposes exactly the production preprocessing for parity evidence. */
-  public synchronized GlinerSchemaCompiler.Encoded compile(Request request) {
+  public synchronized GlinerSchemaCompiler.Encoded compile(
+      SchemaClassificationModel.Request request) {
     requireOpen();
     return compiler.compile(request);
   }
 
   /** Raw head logits in task/label order, using the production inference path. */
-  public synchronized float[] logits(Request request) {
+  public synchronized float[] logits(SchemaClassificationModel.Request request) {
     return logits(compile(request));
   }
 
@@ -119,12 +135,12 @@ public final class GlinerClassificationModel implements SchemaClassificationMode
   }
 
   @Override
-  public synchronized List<Result> classify(Request request) {
+  public synchronized List<Result> classify(SchemaClassificationModel.Request request) {
     return decode(request, logits(request));
   }
 
   /** Publisher's softmax/sigmoid decoding, including multi-label top-label fallback. */
-  public static List<Result> decode(Request request, float[] logits) {
+  public static List<Result> decode(SchemaClassificationModel.Request request, float[] logits) {
     int expected = request.tasks().stream().mapToInt(t -> t.labels().size()).sum();
     if (logits.length != expected) {
       throw new IllegalArgumentException("logit count differs from label count");
@@ -173,6 +189,52 @@ public final class GlinerClassificationModel implements SchemaClassificationMode
     return List.copyOf(results);
   }
 
+  /** Exposes exactly the production entity preprocessing for parity evidence. */
+  public synchronized GlinerSchemaCompiler.EncodedEntities compileEntities(
+      EntityExtractionModel.Request request) {
+    requireOpen();
+    return compiler.compileEntities(request);
+  }
+
+  /**
+   * One encoder pass over the entity schema and text, then the publisher's span route: the count
+   * predictor gates extraction (zero predicts no entities), count instance 0 gives one query per
+   * type, and every span of up to {@code max_width} words is scored and decoded.
+   */
+  @Override
+  public synchronized List<Entity> extract(EntityExtractionModel.Request request) {
+    requireOpen();
+    if (spanHead == null) {
+      throw new UnsupportedOperationException(
+          "GLiNER entity extraction is implemented for counting_layer "
+              + SUPPORTED_COUNTING_LAYER
+              + "; this checkpoint uses "
+              + countingLayer);
+    }
+    GlinerSchemaCompiler.EncodedEntities input = compiler.compileEntities(request);
+    int[] labels = input.labelPositions();
+    int[] words = input.wordPositions();
+    int[] positions = new int[1 + labels.length + words.length];
+    positions[0] = input.promptPosition();
+    System.arraycopy(labels, 0, positions, 1, labels.length);
+    System.arraycopy(words, 0, positions, 1 + labels.length, words.length);
+    float[][] states = encoder.encode(input.tokenIds(), positions);
+    if (spanHead.predictedCount(states[0]) <= 0) {
+      return List.of();
+    }
+    float[][] queries = spanHead.queries(Arrays.copyOfRange(states, 1, 1 + labels.length));
+    float[][][] logits =
+        spanHead.logits(queries, Arrays.copyOfRange(states, 1 + labels.length, states.length));
+    for (float[][] byStart : logits) {
+      for (float[] byWidth : byStart) {
+        for (int width = 0; width < byWidth.length; width++) {
+          byWidth[width] = GlinerSpanHead.sigmoid(byWidth[width]);
+        }
+      }
+    }
+    return GlinerEntityDecoder.decode(request, logits, input.wordStarts(), input.wordEnds());
+  }
+
   private void requireOpen() {
     if (encoder == null) {
       throw new IllegalStateException("GLiNER model is closed");
@@ -184,7 +246,7 @@ public final class GlinerClassificationModel implements SchemaClassificationMode
     encoder = null;
   }
 
-  private static float[] f32(TensorSource source, String name, long... shape) {
+  static float[] f32(TensorSource source, String name, long... shape) {
     var tensor = source.tensor(name);
     if (!Arrays.equals(tensor.shape(), shape)
         || !tensor.storage().equals(new TensorStorage("safetensors", "F32", 1, Float.BYTES))) {
@@ -193,40 +255,5 @@ public final class GlinerClassificationModel implements SchemaClassificationMode
     return tensor
         .data()
         .toArray(ValueLayout.JAVA_FLOAT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN));
-  }
-
-  private static void validateConfig(Path file) throws IOException {
-    String modelType = null;
-    String architecture = null;
-    String pooling = null;
-    boolean moe = true;
-    try (var parser = new JsonFactory().createParser(file.toFile())) {
-      if (parser.nextToken() != JsonToken.START_OBJECT) {
-        throw new IllegalArgumentException("invalid GLiNER config");
-      }
-      while (parser.nextToken() != JsonToken.END_OBJECT) {
-        if (parser.currentToken() != JsonToken.FIELD_NAME) {
-          throw new IllegalArgumentException("invalid GLiNER config field");
-        }
-        String key = parser.currentName();
-        parser.nextToken();
-        switch (key) {
-          case "model_type" -> modelType = parser.getValueAsString();
-          case "architecture" -> architecture = parser.getValueAsString();
-          case "token_pooling" -> pooling = parser.getValueAsString();
-          case "use_moe" -> moe = parser.getBooleanValue();
-          default -> parser.skipChildren();
-        }
-      }
-      if (parser.nextToken() != null) {
-        throw new IllegalArgumentException("trailing GLiNER config content");
-      }
-    }
-    if (!"gliner2".equals(modelType)
-        || !"span".equals(architecture)
-        || !"first".equals(pooling)
-        || moe) {
-      throw new IllegalArgumentException("unsupported GLiNER classification graph");
-    }
   }
 }

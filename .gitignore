@@ -47,6 +47,9 @@ docs/content/modules/ROOT/attachments/javadoc/
 # Model weights — never commit to git
 *.gguf
 *.safetensors
+# 39 KB of seeded random toy weights with the publisher's outputs, not model weights; written by
+# experiments/architecture-parity/tools/gliner2/make_span_head_fixture.py.
+!backend-java/src/test/resources/gliner/span-head-tiny.safetensors
 
 # Model cache directory
 **/.jvllm/
