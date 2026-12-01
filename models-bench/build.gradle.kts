@@ -33,9 +33,51 @@ tasks.withType<JavaCompile> {
     ))
 }
 
+// The architecture-parity replay resolves its weights through backend-java's pinned fixture
+// registry, which lives in that project's test sources.
+evaluationDependsOn(":backend-java")
+val backendJavaTestOutput =
+    project(":backend-java").extensions.getByType<SourceSetContainer>()["test"].output
+val architectureParityResults = rootProject.file("experiments/architecture-parity/results")
+
 tasks.withType<Test> {
     useJUnitPlatform()
     jvmArgs(benchmarkJvmArgs)
+    systemProperty("models.parity.results", architectureParityResults.absolutePath)
+    inputs.dir(architectureParityResults).withPropertyName("architectureParityResults")
+    System.getProperty("models.fixtures.directory")?.let {
+        systemProperty("models.fixtures.directory", it)
+    }
+}
+
+// Real-weight tests stay out of the ordinary unit run; they have their own tasks below.
+tasks.named<Test>("test") {
+    useJUnitPlatform { excludeTags("slow", "benchmark", "integration", "model-fixture") }
+}
+
+// Replays every passing results/<architecture>/ directory of experiments/architecture-parity on
+// its pinned published weights. Fixtures a hosted runner can hold are tagged integration; larger
+// ones model-fixture (ArchitectureParityResults.HOSTED_RUNNER_FIXTURE_BYTES decides which).
+listOf(
+    "architectureParityTest" to "integration",
+    "architectureParityModelFixtureTest" to "model-fixture",
+).forEach { (taskName, tag) ->
+    tasks.register<Test>(taskName) {
+        description = "Replay committed llama.cpp parity runs on published weights ($tag fixtures)"
+        group = "verification"
+        testClassesDirs = sourceSets["test"].output.classesDirs
+        classpath = sourceSets["test"].runtimeClasspath
+        useJUnitPlatform { includeTags(tag) }
+        filter { includeTestsMatching("*.ArchitectureParityReplay*Test") }
+        outputs.upToDateWhen { false }
+        maxParallelForks = 1
+        maxHeapSize = if (tag == "integration") "4g" else "8g"
+        testLogging {
+            showStandardStreams = true
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+    }
 }
 
 tasks.named("spotbugsTest") {
@@ -90,6 +132,7 @@ dependencies {
     // The deterministic nano GGUF, so the session-replay and decode-churn instruments are tested
     // on a real pure-Java backend rather than on a stand-in.
     testImplementation(project(":models-test"))
+    testImplementation(backendJavaTestOutput)
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testImplementation("org.assertj:assertj-core:3.27.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")

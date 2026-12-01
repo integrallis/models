@@ -54,29 +54,42 @@ final class LogitDump implements AutoCloseable {
   static final String LOGITS = "logits.f32";
 
   private final Path directory;
-  private final List<int[]> sequences;
-  private final int[] recordSequences;
-  private final int[] recordPrefixes;
+  private final Prefixes prefixes;
   private final int vocabularySize;
   private final FileChannel logits;
 
-  private LogitDump(
-      Path directory,
-      List<int[]> sequences,
-      int[] recordSequences,
-      int[] recordPrefixes,
-      int vocabularySize,
-      FileChannel logits) {
+  private LogitDump(Path directory, Prefixes prefixes, int vocabularySize, FileChannel logits) {
     this.directory = directory;
-    this.sequences = sequences;
-    this.recordSequences = recordSequences;
-    this.recordPrefixes = recordPrefixes;
+    this.prefixes = prefixes;
     this.vocabularySize = vocabularySize;
     this.logits = logits;
   }
 
   /** Opens and validates the dump in {@code directory}. */
   static LogitDump open(Path directory) throws IOException {
+    Prefixes prefixes = readPrefixes(directory);
+    Path logitsFile = directory.resolve(LOGITS);
+    long bytes = Files.size(logitsFile);
+    long rowBytes = bytes / prefixes.records();
+    if (bytes == 0 || bytes % prefixes.records() != 0 || rowBytes % Float.BYTES != 0) {
+      throw new IllegalArgumentException(
+          directory + ": " + LOGITS + " does not hold one row per record");
+    }
+    long vocabulary = rowBytes / Float.BYTES;
+    if (vocabulary < 2 || vocabulary > Integer.MAX_VALUE) {
+      throw new IllegalArgumentException(directory + ": implausible vocabulary size " + vocabulary);
+    }
+    FileChannel channel = FileChannel.open(logitsFile, StandardOpenOption.READ);
+    return new LogitDump(directory, prefixes, (int) vocabulary, channel);
+  }
+
+  /**
+   * Reads and validates the sequences and scored prefixes of the dump in {@code directory}, from
+   * {@code sequences.txt} and {@code records.txt} alone. An architecture-parity run commits these
+   * two files without the logits, which are too large to commit, so this is what a replay of a
+   * committed oracle run reads.
+   */
+  static Prefixes readPrefixes(Path directory) throws IOException {
     List<int[]> sequences = new ArrayList<>();
     for (String line : Files.readAllLines(directory.resolve(SEQUENCES), StandardCharsets.UTF_8)) {
       sequences.add(parseIds(line));
@@ -112,41 +125,76 @@ final class LogitDump implements AutoCloseable {
       recordSequences[index] = sequence;
       recordPrefixes[index] = prefix;
     }
-    Path logitsFile = directory.resolve(LOGITS);
-    long bytes = Files.size(logitsFile);
-    long rowBytes = bytes / records.size();
-    if (bytes == 0 || bytes % records.size() != 0 || rowBytes % Float.BYTES != 0) {
-      throw new IllegalArgumentException(
-          directory + ": " + LOGITS + " does not hold one row per record");
+    return new Prefixes(List.copyOf(sequences), recordSequences, recordPrefixes);
+  }
+
+  /** The token sequences of a dump and the prefixes of them it scores, without logits. */
+  static final class Prefixes {
+    private final List<int[]> sequences;
+    private final int[] recordSequences;
+    private final int[] recordPrefixes;
+
+    private Prefixes(List<int[]> sequences, int[] recordSequences, int[] recordPrefixes) {
+      this.sequences = sequences;
+      this.recordSequences = recordSequences;
+      this.recordPrefixes = recordPrefixes;
     }
-    long vocabulary = rowBytes / Float.BYTES;
-    if (vocabulary < 2 || vocabulary > Integer.MAX_VALUE) {
-      throw new IllegalArgumentException(directory + ": implausible vocabulary size " + vocabulary);
+
+    int records() {
+      return recordSequences.length;
     }
-    FileChannel channel = FileChannel.open(logitsFile, StandardOpenOption.READ);
-    return new LogitDump(
-        directory,
-        List.copyOf(sequences),
-        recordSequences,
-        recordPrefixes,
-        (int) vocabulary,
-        channel);
+
+    int sequenceCount() {
+      return sequences.size();
+    }
+
+    int[] sequence(int index) {
+      return sequences.get(index).clone();
+    }
+
+    int recordSequence(int record) {
+      return recordSequences[record];
+    }
+
+    int recordPrefixLength(int record) {
+      return recordPrefixes[record];
+    }
+
+    /**
+     * The length of the sequence's prompt: its shortest scored prefix, since an oracle scores the
+     * prompt and then every greedy token after it. Zero for a sequence no record scores.
+     */
+    int promptLength(int sequence) {
+      int shortest = 0;
+      for (int record = 0; record < recordSequences.length; record++) {
+        if (recordSequences[record] == sequence
+            && (shortest == 0 || recordPrefixes[record] < shortest)) {
+          shortest = recordPrefixes[record];
+        }
+      }
+      return shortest;
+    }
   }
 
   Path directory() {
     return directory;
   }
 
+  /** The dump's sequences and scored prefixes. */
+  Prefixes prefixes() {
+    return prefixes;
+  }
+
   int records() {
-    return recordSequences.length;
+    return prefixes.records();
   }
 
   int sequenceCount() {
-    return sequences.size();
+    return prefixes.sequenceCount();
   }
 
   int[] sequence(int index) {
-    return sequences.get(index).clone();
+    return prefixes.sequence(index);
   }
 
   int vocabularySize() {
@@ -154,18 +202,19 @@ final class LogitDump implements AutoCloseable {
   }
 
   int recordSequence(int record) {
-    return recordSequences[record];
+    return prefixes.recordSequence(record);
   }
 
   int recordPrefixLength(int record) {
-    return recordPrefixes[record];
+    return prefixes.recordPrefixLength(record);
   }
 
   /** The tokens of the record's prefix. */
   List<Integer> prefixKey(int record) {
-    int[] tokens = sequences.get(recordSequences[record]);
-    List<Integer> key = new ArrayList<>(recordPrefixes[record]);
-    for (int index = 0; index < recordPrefixes[record]; index++) {
+    int[] tokens = prefixes.sequences.get(prefixes.recordSequences[record]);
+    int length = prefixes.recordPrefixes[record];
+    List<Integer> key = new ArrayList<>(length);
+    for (int index = 0; index < length; index++) {
       key.add(tokens[index]);
     }
     return key;
@@ -173,7 +222,9 @@ final class LogitDump implements AutoCloseable {
 
   /** The token the record's sequence goes on with after its prefix. */
   int nextToken(int record) {
-    return sequences.get(recordSequences[record])[recordPrefixes[record]];
+    return prefixes
+        .sequences
+        .get(prefixes.recordSequences[record])[prefixes.recordPrefixes[record]];
   }
 
   /** The record's logits row. */

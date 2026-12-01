@@ -82,6 +82,41 @@ For every passing architecture, a test that runs the published weights:
 Artifacts above what a hosted runner can hold run under the `model-fixture` tag, as
 `Gemma4LargeModelFixtureSlowTest` does, and the README says which.
 
+### How the replay test is implemented
+
+One data-driven test replays every results directory; adding an architecture means adding data
+only, never a test class. It lives in `models-bench`, where it reuses `logit-dump`'s own code:
+`LogitParityCli.promptTokens` (the `encode(String)` versus `encodeControl` choice) for the
+tokenization check and `LogitParityCli.teacherForce` (one prefill, then one `forwardTransient` per
+committed token) for the agreement check, so the test and the CLI cannot take different paths.
+
+A `results/<architecture>/` directory is replayed when its own artifacts record a pass, by the two
+conditions `tools/run_parity.sh` prints PASS on: `tokenization.txt` reads `tokenization equal: N N`
+and `comparison.json` lists no failures. `README.txt` is the human record and is not parsed. A
+directory whose artifacts record a failure, or that is incomplete or names no fixture, appears in
+the run as a skipped test with the reason (`verdict FAIL: top-1 agreement ...`), never silently.
+Beyond the oracle files listed above, a replayable directory holds:
+
+- `prompts/`: the exact prompt files the oracle was given (`0-completion.txt`, `1-code.txt`,
+  `2-question.txt`, `3-question-de.txt`; the chat-template renderings are machine-made and must be
+  committed byte for byte), one per line of `sequences.txt`, in sequence order;
+- `fixture.properties`: one Java properties key, `fixture=<key>`, naming the pinned entry in
+  `backend-java/src/test/resources/model-fixtures.properties`. The unit test
+  `ArchitectureParityResultsTest` (plain `test` task, so CI) fails when the key is unknown, when the
+  fixture's `architecture` field differs from the directory name, or when the prompt count differs
+  from the sequence count.
+
+**Which tag.** Decided by the pinned fixture's byte size, not by a hand-written field: below
+3,000,000,000 bytes (`ArchitectureParityResults.HOSTED_RUNNER_FIXTURE_BYTES`) the architecture runs
+in `ArchitectureParityReplayIntegrationTest`, tagged `integration`
+(`./gradlew :models-bench:architectureParityTest`); at or above it, in
+`ArchitectureParityReplayModelFixtureTest`, tagged `model-fixture`
+(`./gradlew :models-bench:architectureParityModelFixtureTest`). Each class reports the other's
+architectures as skipped with the reason. Both download and verify (size, SHA-256) the fixture on
+first use. By the sizes in the table below: `mistral3`, `gemma`, `gemma2`,
+`hunyuan-dense`, `phi3` and `lfm2` are integration; the larger decoders are `model-fixture`. The
+non-decoder rows (`gemma-embedding`, GLiNER2) have their own oracles and are not replayed here.
+
 ## Artifacts
 
 Smallest published file in a quantization Models executes, from the publisher or an established

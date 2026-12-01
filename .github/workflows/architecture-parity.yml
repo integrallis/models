@@ -1,0 +1,79 @@
+name: Architecture Parity Replay
+
+# Replays every passing experiments/architecture-parity/results/<architecture>/ run on its pinned
+# published weights: the committed prompts must tokenize to llama.cpp's committed ids, and Models,
+# teacher-forced on llama.cpp's committed greedy continuation, must agree on top-1 at >= 0.95 of
+# positions. Only fixtures below 3 GB (the integration tag) run here; larger ones run under
+# :models-bench:architectureParityModelFixtureTest. The fixtures are not cached: their set grows
+# with the results directories, and the test downloads and verifies each one on first use.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/architecture-parity.yml"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - "gradlew"
+      - "models-api/**"
+      - "models-runtime/**"
+      - "backend-java/**"
+      - "models-bench/**"
+      - "experiments/architecture-parity/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/architecture-parity.yml"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - "gradlew"
+      - "models-api/**"
+      - "models-runtime/**"
+      - "backend-java/**"
+      - "models-bench/**"
+      - "experiments/architecture-parity/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    name: Replay committed llama.cpp parity runs (integration fixtures)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout models
+        uses: actions/checkout@v5
+        with:
+          path: models
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Install the PTX toolchain
+        uses: ./models/.github/actions/ptx-toolchain
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Warm the Gradle distribution
+        uses: ./models/.github/actions/warm-gradle
+        with:
+          working-directory: models
+
+      - name: Replay passing architectures on published weights
+        working-directory: models
+        run: ./gradlew :models-bench:architectureParityTest --no-daemon --stacktrace
+
+      - name: Upload replay reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: architecture-parity-replay-reports
+          path: models/models-bench/build/reports/tests/
+          retention-days: 30
