@@ -1,0 +1,91 @@
+{
+  "row": "GLiNER2",
+  "rule": "identical spans and labels on 10/10 sentences, every score within 1e-3",
+  "scoreTolerance": 0.001,
+  "sentences": 10,
+  "sentencesAgreeing": 0,
+  "maxScoreDelta": null,
+  "candidateLoaded": false,
+  "candidateLoadError": "java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+  "referenceVersions": {
+    "gliner2": "2.2.0",
+    "torch": "2.2.2",
+    "transformers": "4.57.6",
+    "tokenizers": "0.22.2",
+    "safetensors": "0.8.0",
+    "numpy": "1.26.4"
+  },
+  "verdict": "FAIL",
+  "cases": [
+    {
+      "id": "wnut17-test-00",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 4
+    },
+    {
+      "id": "wnut17-test-01",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 4
+    },
+    {
+      "id": "wnut17-test-02",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 3
+    },
+    {
+      "id": "wnut17-test-03",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 4
+    },
+    {
+      "id": "wnut17-test-04",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 4
+    },
+    {
+      "id": "wnut17-test-05",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 3
+    },
+    {
+      "id": "wnut17-test-06",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 3
+    },
+    {
+      "id": "wnut17-test-07",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 4
+    },
+    {
+      "id": "wnut17-test-08",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 1
+    },
+    {
+      "id": "wnut17-test-09",
+      "agree": false,
+      "reason": "candidate produced no output",
+      "candidateError": "load failed: java.lang.IllegalArgumentException: unsupported GLiNER classification graph",
+      "referenceSpans": 3
+    }
+  ]
+}
