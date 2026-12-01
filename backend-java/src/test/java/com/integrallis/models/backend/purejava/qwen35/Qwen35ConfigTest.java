@@ -160,6 +160,31 @@ class Qwen35ConfigTest {
         .hasMessageContaining("qwen3next");
   }
 
+  /**
+   * Qwen3.5-35B-A3B declares {@code block_count} 41 with {@code nextn_predict_layers} 1: block 40
+   * is the multi-token-prediction head, with {@code nextn.*} tensors and no attention projection.
+   * Counting it as a decoder layer made the load look for {@code blk.40.attn_qkv.weight} (parity
+   * run, 2026-12-01).
+   */
+  @Test
+  void multiTokenPredictionBlocksAreNotDecoderLayers() {
+    Map<String, GgufMetadataValue> entries = moeEntries();
+    entries.put("qwen35moe.block_count", uint(41));
+    entries.put("qwen35moe.nextn_predict_layers", uint(1));
+
+    assertThat(Qwen35Config.fromMetadata(new GgufMetadata(entries)).numLayers()).isEqualTo(40);
+  }
+
+  @Test
+  void nextnCoveringEveryBlockIsRefused() {
+    Map<String, GgufMetadataValue> entries = moeEntries();
+    entries.put("qwen35moe.nextn_predict_layers", uint(40));
+
+    assertThatThrownBy(() -> Qwen35Config.fromMetadata(new GgufMetadata(entries)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("nextn_predict_layers");
+  }
+
   /** The routed variant, keyed as the real Kwaipilot header is. */
   private static Map<String, GgufMetadataValue> moeEntries() {
     Map<String, GgufMetadataValue> entries = new LinkedHashMap<>();

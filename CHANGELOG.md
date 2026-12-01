@@ -396,6 +396,11 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   (`experiments/architecture-parity/results/gemma-embedding/`). Tags such as Gemma's `<b>` and
   gpt-oss's `<|channel|>` in raw text now map to their tokens too. Texts llama.cpp forces to
   CONTROL, such as `<end_of_turn>`, stay ordinary text.
+- **Qwen3.5 multi-token-prediction blocks are no longer loaded as decoder layers.**
+  Qwen3.5-35B-A3B declares `block_count` 41 with `nextn_predict_layers` 1, where block 40 is the
+  MTP head with `nextn.*` tensors and no attention projection. Models counted it as a 41st layer
+  and failed to load (`Tensor not found: blk.40.attn_qkv.weight`). It now runs `block_count`
+  minus `nextn_predict_layers` layers, as llama.cpp does, and does not run the MTP block.
 - **`logit-dump` compares prompt tokenization as an application tokenizes:** raw prompts through
   `encode(String)`, template text through `encodeControl`, with the first differing index reported.
 

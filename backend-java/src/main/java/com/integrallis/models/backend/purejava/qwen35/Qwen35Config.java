@@ -172,7 +172,7 @@ public record Qwen35Config(
     return new Qwen35Config(
         architecture,
         requiredInt(metadata, prefix + "embedding_length"),
-        requiredInt(metadata, prefix + "block_count"),
+        decoderBlockCount(metadata, prefix),
         requiredInt(metadata, prefix + "attention.head_count"),
         requiredInt(metadata, prefix + "attention.head_count_kv"),
         requiredInt(metadata, prefix + "attention.key_length"),
@@ -258,6 +258,23 @@ public record Qwen35Config(
         .or(() -> metadata.getInt32(key))
         .orElseThrow(
             () -> new IllegalArgumentException(key + " is present but is not an integer width"));
+  }
+
+  /**
+   * Blocks the main forward pass runs: {@code block_count} less the multi-token-prediction blocks
+   * appended after them. Qwen3.5-35B-A3B declares {@code block_count} 41 and {@code
+   * nextn_predict_layers} 1; block 40 holds {@code nextn.*} tensors and no attention projection.
+   * llama.cpp runs {@code n_layer() = n_layer_all - n_layer_nextn} layers (src/models/qwen35moe.cpp
+   * at 7dfa2410) and Models does not run the MTP block.
+   */
+  static int decoderBlockCount(GgufMetadata metadata, String prefix) {
+    int blocks = requiredInt(metadata, prefix + "block_count");
+    int nextn = metadata.getUint32(prefix + "nextn_predict_layers").orElse(0);
+    if (nextn < 0 || nextn >= blocks) {
+      throw new IllegalArgumentException(
+          prefix + "nextn_predict_layers " + nextn + " leaves no decoder block of " + blocks);
+    }
+    return blocks - nextn;
   }
 
   private static int requiredInt(GgufMetadata metadata, String key) {
