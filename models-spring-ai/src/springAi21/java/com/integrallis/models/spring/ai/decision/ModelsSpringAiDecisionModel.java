@@ -36,7 +36,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.part.MessagePart;
 import org.springframework.ai.chat.messages.part.TextPart;
@@ -114,8 +113,9 @@ import org.springframework.ai.decision.question.YesNoQuestion;
  * nothing more general than that.
  *
  * <p>{@link DecisionPrompt#getOptions()} is not consulted: the adapter answers with the one model
- * it was built over. Calls are serialised, because a backend is stateful; a backend shared with
- * another component must be serialised by the application as well.
+ * it was built over. Calls hold the backend's monitor, because a backend is stateful and reuses its
+ * scratch memory; the Models chat model and inference pipeline hold the same monitor, so decision
+ * and chat calls over one backend take turns.
  *
  * <p>Requires Spring AI 2.1 or later. On an earlier line this class is simply never loaded.
  */
@@ -153,7 +153,7 @@ public final class ModelsSpringAiDecisionModel implements DecisionModel {
   private final Map<String, DecisionArtifact> fittedArtifacts;
   private final String modelName;
   private final ObservationRegistry observationRegistry;
-  private final ReentrantLock backendLock = new ReentrantLock();
+  private final SharedPrefixInferenceBackend backend;
 
   /**
    * Creates an adapter named after the backend, with temperature 1 and no observation.
@@ -218,6 +218,7 @@ public final class ModelsSpringAiDecisionModel implements DecisionModel {
       double temperature,
       ObservationRegistry observationRegistry,
       Map<String, DecisionArtifact> fittedArtifacts) {
+    this.backend = Objects.requireNonNull(backend, "backend");
     this.evaluator = new LetterDecisionEvaluator(backend, temperature);
     this.modelName = requireText(modelName, "modelName");
     this.observationRegistry = Objects.requireNonNull(observationRegistry, "observationRegistry");
@@ -380,11 +381,8 @@ public final class ModelsSpringAiDecisionModel implements DecisionModel {
     }
 
     LetterDecisionBatch batch;
-    backendLock.lock();
-    try {
+    synchronized (backend) {
       batch = evaluator.evaluate(state, spaces, fitted);
-    } finally {
-      backendLock.unlock();
     }
 
     DecisionResponse.Builder response = DecisionResponse.builder(prompt);

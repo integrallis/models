@@ -55,9 +55,9 @@ import org.springframework.context.annotation.Bean;
  * <p>Requires Spring AI 2.1 or later. The class-level guard names the type as a string, so on an
  * older line Spring Boot skips this configuration from its class-file metadata and never loads it.
  *
- * <p>The decision model and the chat model serialise their own calls but not each other's: an
- * application that uses both concurrently over one backend must serialise them itself, as {@link
- * ModelsSpringAiDecisionModel} documents.
+ * <p>The decision model and the chat model hold the backend's monitor for each call, so concurrent
+ * decision and chat requests over one backend take turns, as {@link ModelsSpringAiDecisionModel}
+ * documents.
  */
 @AutoConfiguration(after = ModelsAutoConfiguration.class)
 @ConditionalOnClass(name = "org.springframework.ai.decision.DecisionModel")

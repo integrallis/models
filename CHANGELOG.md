@@ -423,6 +423,13 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
 
 ### Fixed
 
+- **Spring AI `DecisionModel` and `ChatModel` calls over one backend take turns.** The decision
+  adapter serialised its own calls on a private lock while the chat model, through
+  `RuntimeTextGenerationModel` and `InferencePipeline`, holds the backend's monitor, so with the
+  starter's `integrallis.models.decision.enabled=true`, which puts both on one backend, a
+  concurrent chat and decision request could run on the backend's shared scratch memory at once.
+  The adapter now holds the backend's monitor too.
+
 - **Tokenizer BOS follows llama.cpp on raw text (architecture parity).** A byte-level BPE model
   whose GGUF declares no `add_bos_token` gets a BOS on raw text only for llama.cpp's listed
   pre-tokenizers (`llama-bpe`, `llama3`, `lfm2`, `tekken`, `pixtral`, `chameleon` and the rest of
