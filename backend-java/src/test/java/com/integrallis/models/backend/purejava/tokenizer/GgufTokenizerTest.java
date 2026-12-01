@@ -357,6 +357,115 @@ class GgufTokenizerTest {
     return new GgufMetadata(entries);
   }
 
+  /**
+   * A Phi-3-shaped SentencePiece vocabulary: the three SentencePiece specials, Phi-3's chat markers
+   * typed as the published file types them, a newline byte token and a few pieces.
+   */
+  private GgufMetadata createPhi3StyleMetadata(String generalName) {
+    List<String> tokens =
+        List.of(
+            "<unk>", // 0, unknown (2)
+            "<s>", // 1, control (3)
+            "</s>", // 2, control (3)
+            "<0x0A>", // 3, byte (6)
+            "\u2581", // 4
+            "W", // 5
+            "h", // 6
+            "y", // 7
+            "\u2581Why", // 8
+            "<|user|>", // 9, user-defined (4)
+            "<|end|>", // 10, user-defined (4)
+            "<|assistant|>", // 11, user-defined (4)
+            "<|endoftext|>", // 12, control (3)
+            "\u2581W", // 13
+            "\u2581Wh"); // 14
+    List<Integer> types = List.of(2, 3, 3, 6, 1, 1, 1, 1, 1, 4, 4, 4, 3, 1, 1);
+    List<Float> scores =
+        List.of(
+            0.0f, 0.0f, 0.0f, 0.0f, -1.0f, -2.0f, -2.0f, -2.0f, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f, 3.0f,
+            4.0f);
+    Map<String, GgufMetadataValue> entries = new LinkedHashMap<>();
+    entries.put("general.name", new GgufMetadataValue.StringValue(generalName));
+    entries.put(
+        "tokenizer.ggml.tokens",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.STRING,
+            tokens.stream()
+                .map(token -> (GgufMetadataValue) new GgufMetadataValue.StringValue(token))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.scores",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.FLOAT32,
+            scores.stream()
+                .map(score -> (GgufMetadataValue) new GgufMetadataValue.Float32Value(score))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.token_type",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.INT32,
+            types.stream()
+                .map(type -> (GgufMetadataValue) new GgufMetadataValue.Int32Value(type))
+                .toList()));
+    entries.put("tokenizer.ggml.model", new GgufMetadataValue.StringValue("llama"));
+    entries.put("tokenizer.ggml.pre", new GgufMetadataValue.StringValue("default"));
+    entries.put("tokenizer.ggml.bos_token_id", new GgufMetadataValue.Uint32Value(1));
+    entries.put("tokenizer.ggml.eos_token_id", new GgufMetadataValue.Uint32Value(10));
+    entries.put("tokenizer.ggml.unknown_token_id", new GgufMetadataValue.Uint32Value(0));
+    entries.put("tokenizer.ggml.add_bos_token", new GgufMetadataValue.BoolValue(true));
+    return new GgufMetadata(entries);
+  }
+
+  /**
+   * A Gemma-1-shaped SentencePiece vocabulary. gemma-1.1-2b-it-Q4_0.gguf types {@code
+   * <start_of_turn>} (106) and {@code <end_of_turn>} (107) NORMAL (1), as read from its header on
+   * 2026-11-30.
+   */
+  private GgufMetadata createGemma1StyleMetadata() {
+    List<String> tokens =
+        List.of(
+            "<pad>", // 0, control
+            "<eos>", // 1, control
+            "<bos>", // 2, control
+            "<unk>", // 3, unknown
+            "\u2581", // 4
+            "a", // 5
+            "\u2581a", // 6
+            "<start_of_turn>", // 7, normal
+            "<end_of_turn>"); // 8, normal
+    List<Integer> types = List.of(3, 3, 3, 2, 1, 1, 1, 1, 1);
+    List<Float> scores = List.of(0.0f, 0.0f, 0.0f, 0.0f, -1.0f, -1.0f, 5.0f, 0.0f, 0.0f);
+    Map<String, GgufMetadataValue> entries = new LinkedHashMap<>();
+    entries.put("general.name", new GgufMetadataValue.StringValue("gemma-1.1-2b-it"));
+    entries.put(
+        "tokenizer.ggml.tokens",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.STRING,
+            tokens.stream()
+                .map(token -> (GgufMetadataValue) new GgufMetadataValue.StringValue(token))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.scores",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.FLOAT32,
+            scores.stream()
+                .map(score -> (GgufMetadataValue) new GgufMetadataValue.Float32Value(score))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.token_type",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.INT32,
+            types.stream()
+                .map(type -> (GgufMetadataValue) new GgufMetadataValue.Int32Value(type))
+                .toList()));
+    entries.put("tokenizer.ggml.model", new GgufMetadataValue.StringValue("llama"));
+    entries.put("tokenizer.ggml.bos_token_id", new GgufMetadataValue.Uint32Value(2));
+    entries.put("tokenizer.ggml.eos_token_id", new GgufMetadataValue.Uint32Value(1));
+    entries.put("tokenizer.ggml.unknown_token_id", new GgufMetadataValue.Uint32Value(3));
+    entries.put("tokenizer.ggml.add_bos_token", new GgufMetadataValue.BoolValue(true));
+    return new GgufMetadata(entries);
+  }
+
   private GgufMetadata createWordPieceMetadata() {
     List<String> tokens =
         List.of(
@@ -889,6 +998,87 @@ class GgufTokenizerTest {
     }
   }
 
+  /**
+   * Phi-3's chat prompt as its own template renders it, tokenized as llama.cpp does with
+   * parse_special (src/llama-vocab.cpp at 7dfa2410). llama.cpp gives every special token of a model
+   * named "phi3" or "phi-3" the right-strip attribute except {@code <unk>}, {@code <s>} and {@code
+   * <|endoftext|>} (lines 3510-3519), so the newline after {@code <|user|>}, {@code <|end|>} and
+   * {@code <|assistant|>} is dropped before SentencePiece sees it, and the text after {@code
+   * <|user|>} takes the dummy prefix (line 3866). The parity run on Phi-3-mini-4k-instruct-q4.gguf
+   * encoded those newlines and failed tokenization on both chat prompts.
+   */
+  @Nested
+  class Phi3RightStrip {
+
+    private static final String PROMPT = "<s><|user|>\nWhy<|end|>\n<|assistant|>\n";
+
+    @Test
+    void templateTextDropsWhitespaceAfterPhi3SpecialTokens() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createPhi3StyleMetadata("Phi3"));
+
+      // BOS from add_bos, then the literal <s>, as llama.cpp emits it.
+      assertThat(tokenizer.encodeControl(PROMPT)).containsExactly(1, 1, 9, 8, 10, 11);
+    }
+
+    @Test
+    void stripRunsOnIntoTheFollowingTextSegment() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createPhi3StyleMetadata("Phi-3-mini"));
+      ModelPrompt prompt =
+          ModelPrompt.builder()
+              .control("<|user|>\n")
+              .text("\nWhy")
+              .control("<|end|>\n<|assistant|>\n")
+              .build();
+
+      assertThat(tokenizer.encode(prompt)).containsExactly(1, 9, 8, 10, 11);
+    }
+
+    @Test
+    void otherModelNamesKeepTheWhitespace() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createPhi3StyleMetadata("Llama"));
+
+      // No right-strip: "\nWhy" takes the dummy prefix and its newline byte, and the trailing
+      // newlines after <|end|> and <|assistant|> are each "\u2581" + newline.
+      assertThat(tokenizer.encodeControl(PROMPT))
+          .containsExactly(1, 1, 9, 4, 3, 5, 6, 7, 10, 4, 3, 11, 4, 3);
+    }
+  }
+
+  /**
+   * llama.cpp overrides a vocabulary's declared type for the token texts it recognizes as end of
+   * turn, end of generation or fill-in-the-middle markers: it ORs in the CONTROL attribute
+   * ("control-looking token ... its type will be overridden", src/llama-vocab.cpp:3066-3318 at
+   * 7dfa2410), and the special-token cache that parse_special splits on is built from those
+   * attributes (line 3430). Gemma 1.1 types {@code <end_of_turn>} NORMAL, so llama.cpp still emits
+   * it as id 107, while {@code <start_of_turn>}, on no such list, stays ordinary text and is
+   * spelled out by SentencePiece. Models only consulted the declared type and spelled both out, so
+   * both Gemma chat prompts tokenized differently from llama.cpp (parity run, 2026-11-30).
+   */
+  @Nested
+  class ControlLookingTokens {
+
+    @Test
+    void endOfTurnTypedNormalIsStillSplitOutOfTemplateText() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma1StyleMetadata());
+
+      assertThat(tokenizer.encodeControl("a<end_of_turn>a")).containsExactly(2, 6, 8, 6);
+    }
+
+    @Test
+    void startOfTurnTypedNormalStaysOrdinaryText() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma1StyleMetadata());
+
+      assertThat(tokenizer.encodeControl("<start_of_turn>a")).doesNotContain(7);
+    }
+
+    @Test
+    void rawTextNeverSplitsControlTokens() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma1StyleMetadata());
+
+      assertThat(tokenizer.encode("a<end_of_turn>a")).doesNotContain(8);
+    }
+  }
+
   @Nested
   class SpecialTokens {
 
@@ -983,7 +1173,12 @@ class GgufTokenizerTest {
 
       assertThat(tokenizer.endOfGenerationTokenIds()).containsExactly(3, 4);
       assertThat(tokenizer.decode(new int[] {1, 2})).isEqualTo("answer</s>");
-      assertThat(tokenizer.encode(ModelPrompt.control("</s>"))).doesNotContain(2);
+      // Not a terminator, but llama.cpp at 7dfa2410 still ORs CONTROL into "</s>" by text
+      // (src/llama-vocab.cpp:3284-3301; its load log on Qwen3 reads "control-looking token: 128247
+      // '</s>' was not control-type ... its type will be overridden"), so parse_special splits it
+      // out of template text. Raw text never splits it.
+      assertThat(tokenizer.encode(ModelPrompt.control("</s>"))).containsExactly(2);
+      assertThat(tokenizer.encode("</s>")).doesNotContain(2);
     }
 
     @Test
