@@ -25,11 +25,12 @@ import java.util.Set;
 /**
  * A replica's cache lifecycle event.
  *
- * <p>Every event names its replica and the worker epoch that emitted it; a restarted worker uses a
- * larger epoch. Within an epoch, {@link Stored}, {@link Removed} and {@link Cleared} carry
- * consecutive sequence numbers starting at 1, so a receiver can tell a duplicate, a reordering and
- * a loss apart. {@link Heartbeat} and {@link Snapshot} carry the last sequence number they reflect
- * and do not consume one.
+ * <p>Every event names its replica and the worker epoch that emitted it; a restarted worker must
+ * use a larger epoch ({@link ReplicaCacheIndex} describes how it treats a reused one). Within an
+ * epoch, {@link Stored}, {@link Removed} and {@link Cleared} carry consecutive sequence numbers
+ * starting at 1, so a receiver can tell a duplicate, a reordering and a loss apart. {@link
+ * Heartbeat} and {@link Snapshot} carry the last sequence number they reflect and do not consume
+ * one.
  */
 public sealed interface CacheEvent {
   /** Returns the replica that emitted the event. */

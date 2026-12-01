@@ -209,8 +209,119 @@ class ReplicaCacheIndexTest {
 
     assertThat(index.size()).isEqualTo(3);
     assertThat(index.counters().forgottenEntries()).isOne();
-    // The first block was forgotten, so the prefix match stops before it rather than skipping it.
-    assertThat(match(index, keys).matchedBlocks()).isZero();
+    // The chain is forgotten from its tail, so its leading blocks still earn credit.
+    assertThat(match(index, keys).matchedBlocks()).isEqualTo(3);
+    // A missing block ends the match rather than being skipped.
+    index.accept(new CacheEvent.Removed("r", 1, 2, scope, keys.subList(1, 2)));
+    assertThat(match(index, keys).matchedBlocks()).isOne();
+  }
+
+  @Test
+  void evictionForgetsTheLeastRecentlyMatchedPrefixFirst() {
+    ReplicaCacheIndex index =
+        new ReplicaCacheIndex(4, 8, Duration.ofMinutes(1), new MutableClock());
+    String scope = QWEN.fingerprint();
+    List<BlockKey> shared =
+        PrefixBlockKeys.chain(QWEN, new int[] {1, 2, 3, 4, 5, 6, 7, 8}, List.of(), 4);
+    List<BlockKey> oneOff =
+        PrefixBlockKeys.chain(QWEN, new int[] {11, 12, 13, 14, 15, 16, 17, 18}, List.of(), 4);
+    List<BlockKey> next =
+        PrefixBlockKeys.chain(QWEN, new int[] {21, 22, 23, 24, 25, 26, 27, 28}, List.of(), 4);
+    index.accept(new CacheEvent.Stored("r", 1, 1, scope, shared));
+    index.accept(new CacheEvent.Stored("r", 1, 2, scope, oneOff));
+    // The shared prefix is stored once and afterwards only matched, as a resident system prompt is.
+    assertThat(match(index, shared).matchedBlocks()).isEqualTo(2);
+
+    index.accept(new CacheEvent.Stored("r", 1, 3, scope, next));
+
+    assertThat(index.size()).isEqualTo(4);
+    assertThat(match(index, shared).matchedBlocks()).isEqualTo(2);
+    assertThat(match(index, next).matchedBlocks()).isEqualTo(2);
+    assertThat(match(index, oneOff).matchedBlocks()).isZero();
+  }
+
+  @Test
+  void bookkeepingForEmptyScopesAndSilentReplicasIsDropped() {
+    MutableClock clock = new MutableClock();
+    ReplicaCacheIndex index = new ReplicaCacheIndex(2, 8, Duration.ofMinutes(1), clock);
+    List<BlockKey> keys = PrefixBlockKeys.chain(QWEN, PROMPT, List.of(), 4);
+    String tenantA = QWEN.fingerprint();
+    CacheCompatibility tenantB = QWEN.withTenant("tenant-b");
+    index.accept(new CacheEvent.Stored("gone", 1, 1, tenantA, keys));
+    index.accept(new CacheEvent.Removed("gone", 1, 2, tenantA, keys));
+    assertThat(index.trackedScopes()).isZero();
+
+    index.accept(new CacheEvent.Stored("r", 1, 1, tenantA, keys.subList(0, 1)));
+    List<BlockKey> other = PrefixBlockKeys.chain(tenantB, PROMPT, List.of(), 4);
+    index.accept(new CacheEvent.Stored("r", 1, 2, tenantB.fingerprint(), other));
+    // Tenant A's only block was pushed out by the bound, and its empty scope went with it.
+    assertThat(index.trackedScopes()).isOne();
+    assertThat(index.trackedReplicas()).isEqualTo(2);
+
+    clock.advance(Duration.ofMinutes(2));
+    index.accept(new CacheEvent.Heartbeat("r", 1, 2));
+    // "gone" holds nothing and has been silent past the expiry; "r" still holds blocks.
+    assertThat(index.trackedReplicas()).isOne();
+    assertThat(index.status("gone")).isEqualTo(ReplicaCacheIndex.Status.UNKNOWN);
+
+    // Buffered out-of-order events are bounded by the keys they carry as well as by their count.
+    index.accept(new CacheEvent.Stored("r", 1, 4, tenantB.fingerprint(), other));
+    assertThat(index.counters().overflows()).isZero();
+    index.accept(new CacheEvent.Stored("r", 1, 5, tenantB.fingerprint(), other.subList(0, 1)));
+    assertThat(index.counters().overflows()).isOne();
+    assertThat(index.status("r")).isEqualTo(ReplicaCacheIndex.Status.STALE);
+  }
+
+  @Test
+  void anAnnouncementThatRestartsTheSequenceWithinAnEpochWithdrawsCredit() {
+    ReplicaCacheIndex index = index(new MutableClock());
+    String scope = QWEN.fingerprint();
+    List<BlockKey> keys = PrefixBlockKeys.chain(QWEN, PROMPT, List.of(), 4);
+    index.accept(new CacheEvent.Snapshot("r", 1, 0, Map.of()));
+    index.accept(new CacheEvent.Stored("r", 1, 1, scope, keys));
+    index.accept(new CacheEvent.Stored("r", 1, 2, scope, List.of()));
+    // A delayed older snapshot from the same incarnation is a duplicate.
+    index.accept(new CacheEvent.Snapshot("r", 1, 1, Map.of(scope, Set.copyOf(keys))));
+    assertThat(match(index, keys).matchedBlocks()).isEqualTo(2);
+
+    // An announcement at the same epoch: a restarted worker reused it and holds nothing.
+    index.accept(new CacheEvent.Snapshot("r", 1, 0, Map.of()));
+    index.accept(new CacheEvent.Heartbeat("r", 1, 0));
+    assertThat(match(index, keys).known()).isFalse();
+    assertThat(index.size()).isZero();
+    assertThat(index.replicasNeedingSnapshot()).containsExactly("r");
+    assertThat(index.counters().epochReuses()).isOne();
+
+    // Announcing a larger epoch restores credit.
+    index.accept(new CacheEvent.Snapshot("r", 2, 0, Map.of()));
+    assertThat(match(index, keys).known()).isTrue();
+  }
+
+  @Test
+  void anUnreleasedPlacementStopsChargingAfterTheTimeout() {
+    MutableClock clock = new MutableClock();
+    ReplicaCacheIndex index = index(clock);
+    ReplicaPlacement placement = new ReplicaPlacement(index, Duration.ofMinutes(5), clock);
+    List<ReplicaPlacement.Replica> replicas =
+        List.of(
+            new ReplicaPlacement.Replica("a", 1.0, 10), new ReplicaPlacement.Replica("b", 1.0, 10));
+    List<BlockKey> chain = PrefixBlockKeys.chain(QWEN, PROMPT, List.of(), 4);
+
+    ReplicaPlacement.Placement leaked = placement.place(QWEN, chain, 10, 4, replicas);
+    clock.advance(Duration.ofMinutes(4));
+    ReplicaPlacement.Placement released = placement.place(QWEN, chain, 10, 4, replicas);
+    assertThat(released.replicaId()).isNotEqualTo(leaked.replicaId());
+    assertThat(placement.pendingMillis(leaked.replicaId())).isEqualTo(20.0);
+    released.release();
+    assertThat(placement.trackedReplicas()).isOne();
+
+    clock.advance(Duration.ofMinutes(1));
+    assertThat(placement.pendingMillis(leaked.replicaId())).isZero();
+    assertThat(placement.trackedReplicas()).isZero();
+    // Releasing after the timeout neither credits the replica nor brings its entry back.
+    leaked.release();
+    assertThat(placement.pendingMillis(leaked.replicaId())).isZero();
+    assertThat(placement.trackedReplicas()).isZero();
   }
 
   @Test

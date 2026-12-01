@@ -16,6 +16,7 @@
 package com.integrallis.models.router.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.models.api.ModelPrompt;
 import com.integrallis.models.api.SamplingOptions;
@@ -32,8 +33,17 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -291,6 +301,244 @@ class ReplicaCacheWorkerTest {
                 .matchedBlocks())
         .isZero();
     assertThat(index.size()).isEqualTo(4);
+  }
+
+  @Test
+  void aGenerationInProgressNeverStallsHeartbeatsOrSnapshots() throws Exception {
+    ReplicaCacheWorker a = worker("replica-a", 1, index());
+    CountDownLatch inStream = new CountDownLatch(1);
+    CountDownLatch proceed = new CountDownLatch(1);
+    TokenStream blocking =
+        onToken(
+            token -> {
+              inStream.countDown();
+              await(proceed);
+            });
+    ExecutorService pool = daemonPool();
+    try {
+      Future<ReplicaCacheWorker.Result> first =
+          pool.submit(() -> a.generate("tenant-a", prompt(10, 18), List.of(), GREEDY, blocking));
+      assertThat(inStream.await(60, TimeUnit.SECONDS)).isTrue();
+      // A second request needs a new session, which waits for the backend the first one holds.
+      AtomicReference<Thread> secondThread = new AtomicReference<>();
+      Future<ReplicaCacheWorker.Result> second =
+          pool.submit(
+              recording(secondThread, () -> a.generate("tenant-b", prompt(20, 28), GREEDY)));
+      awaitBlocked(secondThread);
+
+      Future<?> bookkeeping =
+          pool.submit(
+              () -> {
+                a.heartbeat();
+                a.snapshot();
+                return a.sessions();
+              });
+      try {
+        bookkeeping.get(10, TimeUnit.SECONDS);
+      } finally {
+        proceed.countDown();
+      }
+      assertThat(first.get(60, TimeUnit.SECONDS).output()).isNotNull();
+      assertThat(second.get(60, TimeUnit.SECONDS).output()).isNotNull();
+    } finally {
+      proceed.countDown();
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
+  void aStreamCallbackThatCallsTheWorkerDoesNotDeadlockWithAConcurrentRequest() throws Exception {
+    ReplicaCacheWorker a = worker("replica-a", 1, index());
+    AtomicReference<Thread> secondThread = new AtomicReference<>();
+    CountDownLatch inStream = new CountDownLatch(1);
+    AtomicBoolean called = new AtomicBoolean();
+    TokenStream reentrant =
+        onToken(
+            token -> {
+              inStream.countDown();
+              if (called.compareAndSet(false, true)) {
+                awaitBlocked(secondThread);
+                a.heartbeat();
+                a.snapshot();
+              }
+            });
+    ExecutorService pool = daemonPool();
+    try {
+      Future<ReplicaCacheWorker.Result> first =
+          pool.submit(() -> a.generate("tenant-a", prompt(10, 18), List.of(), GREEDY, reentrant));
+      assertThat(inStream.await(60, TimeUnit.SECONDS)).isTrue();
+      Future<ReplicaCacheWorker.Result> second =
+          pool.submit(
+              recording(secondThread, () -> a.generate("tenant-b", prompt(20, 28), GREEDY)));
+      try {
+        first.get(30, TimeUnit.SECONDS);
+        second.get(30, TimeUnit.SECONDS);
+      } catch (TimeoutException deadlocked) {
+        // The threads cannot be released; closing the worker or pipeline would block on them too.
+        resources.clear();
+        throw deadlocked;
+      }
+      assertThat(called).isTrue();
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
+  void closeWhileARequestIsInFlightLetsTheRequestFinishAndClosesItsSessionAfter() throws Exception {
+    List<CacheEvent> events = new CopyOnWriteArrayList<>();
+    ReplicaCacheIndex index = index();
+    ReplicaCacheWorker a =
+        worker(
+            "replica-a",
+            1,
+            event -> {
+              events.add(event);
+              index.accept(event);
+            });
+    String undisturbed =
+        worker("reference", 1, ignored -> {}).generate("tenant-a", prompt(10, 18), GREEDY).output();
+    CountDownLatch inStream = new CountDownLatch(1);
+    CountDownLatch proceed = new CountDownLatch(1);
+    TokenStream blocking =
+        onToken(
+            token -> {
+              inStream.countDown();
+              await(proceed);
+            });
+    ExecutorService pool = daemonPool();
+    try {
+      Future<ReplicaCacheWorker.Result> served =
+          pool.submit(() -> a.generate("tenant-a", prompt(10, 18), List.of(), GREEDY, blocking));
+      assertThat(inStream.await(60, TimeUnit.SECONDS)).isTrue();
+      AtomicReference<Thread> closerThread = new AtomicReference<>();
+      Future<Object> closer =
+          pool.submit(
+              recording(
+                  closerThread,
+                  () -> {
+                    a.close();
+                    return null;
+                  }));
+      awaitBlockedOrDone(closerThread, closer);
+      proceed.countDown();
+
+      ReplicaCacheWorker.Result result = served.get(60, TimeUnit.SECONDS);
+      closer.get(60, TimeUnit.SECONDS);
+      assertThat(result.output()).isEqualTo(undisturbed);
+      assertThat(a.sessions()).isZero();
+      assertThat(events.getLast()).isInstanceOf(CacheEvent.Cleared.class);
+      assertThat(index.size()).isZero();
+      assertThatThrownBy(() -> a.generate("tenant-a", prompt(10, 18), GREEDY))
+          .isInstanceOf(IllegalStateException.class);
+    } finally {
+      proceed.countDown();
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
+  void perTenantBookkeepingIsDroppedWhenTheTenantHasNothingResident() throws Exception {
+    ReplicaCacheWorker a = worker("replica-a", 1, index(), 1);
+    a.generate("tenant-a", prompt(10, 18), GREEDY);
+    a.generate("tenant-b", prompt(20, 28), GREEDY);
+    a.generate("tenant-c", prompt(30, 38), GREEDY);
+    assertThat(a.referencedScopes()).isOne();
+
+    assertThat(a.evictLeastRecentlyUsed()).isTrue();
+    assertThat(a.referencedScopes()).isZero();
+    assertThat(a.snapshot().resident()).isEmpty();
+  }
+
+  @Test
+  void aWorkerReusingTheEpochOfAPreviousIncarnationEarnsNoCreditForTheDeadOne() throws Exception {
+    ReplicaCacheIndex index = index();
+    CacheCompatibility tenant = identity.withTenant("tenant-a");
+    ReplicaCacheWorker first = worker("replica-a", 1, index);
+    ReplicaCacheWorker.Result served = first.generate("tenant-a", prompt(10, 18), GREEDY);
+    assertThat(
+            index
+                .match(tenant, served.chain(), BLOCK, List.of("replica-a"))
+                .get("replica-a")
+                .matchedBlocks())
+        .isEqualTo(served.chain().size());
+
+    // The process restarts with the same epoch: the new incarnation holds nothing.
+    ReplicaCacheWorker restarted = worker("replica-a", 1, index);
+    restarted.heartbeat();
+    assertThat(
+            index
+                .match(tenant, served.chain(), BLOCK, List.of("replica-a"))
+                .get("replica-a")
+                .matchedTokens()
+                .orElse(0))
+        .isZero();
+    assertThat(index.counters().epochReuses()).isOne();
+  }
+
+  private static TokenStream onToken(Consumer<String> action) {
+    return new TokenStream() {
+      @Override
+      public void onToken(String token) {
+        action.accept(token);
+      }
+
+      @Override
+      public void onComplete() {}
+
+      @Override
+      public void onError(Throwable failure) {}
+    };
+  }
+
+  private static <T> Callable<T> recording(AtomicReference<Thread> thread, Callable<T> task) {
+    return () -> {
+      thread.set(Thread.currentThread());
+      return task.call();
+    };
+  }
+
+  private static ExecutorService daemonPool() {
+    return Executors.newCachedThreadPool(
+        runnable -> {
+          Thread thread = new Thread(runnable, "replica-cache-test");
+          thread.setDaemon(true);
+          return thread;
+        });
+  }
+
+  private static void await(CountDownLatch latch) {
+    try {
+      if (!latch.await(60, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("latch not released");
+      }
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(interrupted);
+    }
+  }
+
+  /** Polls until the recorded thread is parked on a monitor or lock. */
+  private static void awaitBlocked(AtomicReference<Thread> thread) {
+    awaitBlockedOrDone(thread, null);
+  }
+
+  private static void awaitBlockedOrDone(AtomicReference<Thread> thread, Future<?> task) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+    while (System.nanoTime() < deadline) {
+      if (task != null && task.isDone()) {
+        return;
+      }
+      Thread recorded = thread.get();
+      if (recorded != null) {
+        Thread.State state = recorded.getState();
+        if (state == Thread.State.BLOCKED || state == Thread.State.WAITING) {
+          return;
+        }
+      }
+      Thread.onSpinWait();
+    }
+    throw new IllegalStateException("thread never blocked: " + thread.get());
   }
 
   private ReplicaCacheIndex index() {

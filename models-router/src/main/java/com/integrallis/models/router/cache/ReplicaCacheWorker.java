@@ -47,9 +47,15 @@ import java.util.function.Consumer;
  * limits the reusable length to what the chained block keys prove when media are involved: a
  * session's token-prefix check cannot tell two images with equal placeholder tokens apart, so a
  * session whose reuse would reach past the proven blocks into a media span is reset and the prompt
- * is recomputed. The chosen session is pinned for the whole generation; eviction and {@link
- * #reset()} never release a pinned session, they mark it to close when its request finishes. A race
- * therefore costs recomputation, never a wrong answer or a use after release.
+ * is recomputed. The chosen session is pinned for the whole generation; eviction, {@link #reset()}
+ * and {@link #close()} never release a pinned session, they mark it to close when its request
+ * finishes. A race therefore costs recomputation, never a wrong answer or a use after release.
+ *
+ * <p>The worker's lock guards only its bookkeeping. Tokenizing, opening, resetting and closing
+ * sessions all run outside it, because on a sequential pipeline they wait for the model that
+ * another request's generation holds. A long generation therefore never stalls {@link
+ * #heartbeat()}, {@link #snapshot()} or another request's bookkeeping, and a {@link TokenStream}
+ * may call back into the worker.
  *
  * <p>Events are emitted in sequence order to the sink under the worker's lock. The constructor
  * announces the epoch with an empty {@link CacheEvent.Snapshot}, so an index drops what a previous
@@ -97,6 +103,9 @@ public final class ReplicaCacheWorker implements AutoCloseable {
     }
   }
 
+  /** A pinned candidate's observation of the request, taken outside the worker's lock. */
+  private record Observation(Slot slot, PreparedPrompt prepared, int observed) {}
+
   private final String replicaId;
   private final long epoch;
   private final InferencePipeline pipeline;
@@ -109,11 +118,15 @@ public final class ReplicaCacheWorker implements AutoCloseable {
   private long sequence;
   private long tick;
   private long publishFailures;
+  private int opening;
   private boolean closed;
 
   /**
    * Creates a worker and announces its epoch.
    *
+   * @param epoch this incarnation's epoch; a restarted replica must use a larger one than its
+   *     previous incarnation. An index that sees a reused epoch gives the replica no credit until
+   *     its sequence passes the previous incarnation's or it restarts with a larger epoch
    * @param identity the replica's compatibility; its tenant is replaced by each request's
    * @param blockTokens tokens per indexed block
    * @param maxSessions sessions kept resident; a request beyond it evicts the least recently used
@@ -163,31 +176,61 @@ public final class ReplicaCacheWorker implements AutoCloseable {
     List<MediaSpan> spans = List.copyOf(Objects.requireNonNull(media, "media"));
     CacheCompatibility compatibility = identity.withTenant(tenant);
     String scope = compatibility.fingerprint();
-    Slot slot;
-    PreparedPrompt prepared;
-    List<BlockKey> chain;
-    int predicted;
-    int proven;
-    boolean recomputed = false;
+
+    // Pin every idle candidate so nothing closes it while it is observed outside the lock.
+    List<Slot> candidates = new ArrayList<>();
     synchronized (this) {
       requireOpen();
-      Slot best = null;
-      PreparedPrompt bestPrepared = null;
-      int bestSafe = -1;
-      int bestObserved = 0;
-      int bestProven = 0;
-      List<BlockKey> requestChain = null;
       for (Slot candidate : slots) {
-        if (!candidate.scope.equals(scope) || candidate.pins > 0 || candidate.doomed) {
+        if (candidate.scope.equals(scope) && candidate.pins == 0 && !candidate.doomed) {
+          candidate.pins++;
+          candidates.add(candidate);
+        }
+      }
+    }
+    List<Observation> observations = new ArrayList<>();
+    try {
+      for (Slot candidate : candidates) {
+        PreparedPrompt observed = candidate.session.preparePrompt(prompt);
+        observations.add(
+            new Observation(
+                candidate, observed, observed.observation().reusableTokens().orElse(0)));
+      }
+    } catch (RuntimeException | Error failure) {
+      List<TextGenerationSession> doomed = new ArrayList<>();
+      synchronized (this) {
+        for (Slot candidate : candidates) {
+          unpin(candidate, doomed);
+        }
+      }
+      closeAll(doomed, failure);
+      throw failure;
+    }
+    List<BlockKey> requestChain =
+        observations.isEmpty()
+            ? null
+            : PrefixBlockKeys.chain(
+                compatibility, observations.getFirst().prepared().tokenIds(), spans, blockTokens);
+
+    // Choose under the lock, re-validating what reset() or close() changed meanwhile.
+    Slot slot = null;
+    PreparedPrompt prepared = null;
+    int predicted = 0;
+    int proven = 0;
+    boolean recomputed = false;
+    boolean refused;
+    List<TextGenerationSession> toClose = new ArrayList<>();
+    synchronized (this) {
+      refused = closed;
+      Observation best = null;
+      int bestSafe = -1;
+      int bestProven = 0;
+      for (Observation observation : observations) {
+        Slot candidate = observation.slot();
+        if (candidate.doomed) {
           continue;
         }
-        PreparedPrompt candidatePrepared = candidate.session.preparePrompt(prompt);
-        if (requestChain == null) {
-          requestChain =
-              PrefixBlockKeys.chain(
-                  compatibility, candidatePrepared.tokenIds(), spans, blockTokens);
-        }
-        int observed = candidatePrepared.observation().reusableTokens().orElse(0);
+        int observed = observation.observed();
         int candidateProven =
             PrefixBlockKeys.commonPrefix(candidate.chain, requestChain) * blockTokens;
         int safe =
@@ -195,105 +238,131 @@ public final class ReplicaCacheWorker implements AutoCloseable {
                 ? Math.min(observed, candidateProven)
                 : observed;
         if (safe > bestSafe
-            || (safe == bestSafe && best != null && candidate.lastUsed > best.lastUsed)) {
-          best = candidate;
-          bestPrepared = candidatePrepared;
+            || (safe == bestSafe && best != null && candidate.lastUsed > best.slot().lastUsed)) {
+          best = observation;
           bestSafe = safe;
-          bestObserved = observed;
           bestProven = candidateProven;
         }
       }
-      if (best == null || (bestSafe == 0 && hasRoom())) {
-        best = openSlot(scope);
-        bestPrepared = best.session.preparePrompt(prompt);
-        bestObserved = 0;
-        bestProven = 0;
-        bestSafe = 0;
+      boolean useBest = !refused && best != null && !(bestSafe == 0 && hasRoom());
+      for (Observation observation : observations) {
+        if (!(useBest && observation == best)) {
+          unpin(observation.slot(), toClose);
+        }
       }
-      if (requestChain == null) {
-        requestChain =
-            PrefixBlockKeys.chain(compatibility, bestPrepared.tokenIds(), spans, blockTokens);
+      if (useBest) {
+        slot = best.slot();
+        prepared = best.prepared();
+        predicted = best.observed();
+        proven = bestProven;
+        if (best.observed() > bestSafe) {
+          // The session would restore tokens no block key vouches for: recompute instead.
+          retire(slot);
+          recomputed = true;
+        }
+        slot.lastUsed = ++tick;
+      } else if (!refused) {
+        if (!hasRoom()) {
+          Slot victim = leastRecentlyUsedIdle();
+          if (victim != null) {
+            retire(victim);
+            toClose.add(detach(victim));
+          }
+        }
+        opening++;
       }
-      slot = best;
-      predicted = bestObserved;
-      proven = bestProven;
-      if (bestObserved > bestSafe) {
-        // The session would restore tokens no block key vouches for: recompute instead.
-        slot.session.resetContext();
-        bestPrepared = slot.session.preparePrompt(prompt);
-        recomputed = true;
-        retire(slot);
-      }
-      prepared = bestPrepared;
-      chain = requestChain;
-      slot.pins++;
-      slot.lastUsed = ++tick;
+    }
+    boolean open = !refused && slot == null;
+    try {
+      closeAll(toClose, null);
+    } catch (RuntimeException | Error failure) {
+      abandon(slot, open);
+      throw failure;
+    }
+    if (refused) {
+      throw closedException();
+    }
+    if (open) {
+      slot = openPinnedSlot(scope);
     }
 
     String output;
+    GenerationMetrics metrics;
     try {
+      if (open || recomputed) {
+        if (recomputed) {
+          slot.session.resetContext();
+        }
+        prepared = slot.session.preparePrompt(prompt);
+      }
+      if (requestChain == null) {
+        requestChain =
+            PrefixBlockKeys.chain(compatibility, prepared.tokenIds(), spans, blockTokens);
+      }
       output = execute(slot.session, prepared, options, stream);
+      // Read while the session is still pinned: close() and reset() defer closing it until below.
+      metrics = slot.session.lastGenerationMetrics();
     } catch (RuntimeException | Error failure) {
+      TextGenerationSession failed;
       synchronized (this) {
         slot.pins--;
         // What the failed execution left resident is unknown: retire it and recompute next time.
         retire(slot);
-        discard(slot);
+        failed = detach(slot);
       }
+      closeAll(List.of(failed), failure);
       throw failure;
     }
+    TextGenerationSession finished = null;
     synchronized (this) {
       slot.pins--;
-      GenerationMetrics metrics = slot.session.lastGenerationMetrics();
       if (slot.doomed) {
-        discard(slot);
+        finished = detach(slot);
       } else {
-        replaceChain(slot, chain, spans);
+        replaceChain(slot, requestChain, spans);
       }
-      return new Result(
-          output,
-          metrics,
-          prepared.tokenCount(),
-          predicted,
-          proven,
-          recomputed,
-          metrics.available() ? metrics.promptCache().cacheReadInputTokens() : 0,
-          chain);
     }
+    if (finished != null) {
+      closeAll(List.of(finished), null);
+    }
+    return new Result(
+        output,
+        metrics,
+        prepared.tokenCount(),
+        predicted,
+        proven,
+        recomputed,
+        metrics.available() ? metrics.promptCache().cacheReadInputTokens() : 0,
+        requestChain);
   }
 
   /**
    * Drops every resident session and publishes {@link CacheEvent.Cleared}; a session serving a
    * request closes when that request finishes.
    */
-  public synchronized void reset() {
-    requireOpen();
-    publish(new CacheEvent.Cleared(replicaId, epoch, ++sequence));
-    references.clear();
-    for (Slot slot : List.copyOf(slots)) {
-      slot.chain = List.of();
-      if (slot.pins > 0) {
-        slot.doomed = true;
-      } else {
-        discard(slot);
-      }
+  public void reset() {
+    List<TextGenerationSession> toClose = new ArrayList<>();
+    synchronized (this) {
+      requireOpen();
+      publish(new CacheEvent.Cleared(replicaId, epoch, ++sequence));
+      clearAll(toClose);
     }
+    closeAll(toClose, null);
   }
 
   /** Evicts the least recently used unpinned session, if any; returns whether one was evicted. */
-  public synchronized boolean evictLeastRecentlyUsed() {
-    requireOpen();
-    Slot victim = null;
-    for (Slot slot : slots) {
-      if (slot.pins == 0 && !slot.doomed && (victim == null || slot.lastUsed < victim.lastUsed)) {
-        victim = slot;
+  public boolean evictLeastRecentlyUsed() {
+    TextGenerationSession evicted;
+    synchronized (this) {
+      requireOpen();
+      Slot victim = leastRecentlyUsedIdle();
+      if (victim == null) {
+        return false;
       }
+      retire(victim);
+      evicted = detach(victim);
     }
-    if (victim == null) {
-      return false;
-    }
-    retire(victim);
-    discard(victim);
+    closeAll(List.of(evicted), null);
     return true;
   }
 
@@ -324,6 +393,11 @@ public final class ReplicaCacheWorker implements AutoCloseable {
     return publishFailures;
   }
 
+  /** Returns the number of compatibility scopes holding referenced blocks. */
+  synchronized int referencedScopes() {
+    return references.size();
+  }
+
   public String replicaId() {
     return replicaId;
   }
@@ -332,18 +406,23 @@ public final class ReplicaCacheWorker implements AutoCloseable {
     return epoch;
   }
 
-  /** Closes every session and publishes {@link CacheEvent.Cleared}; not while serving. */
+  /**
+   * Publishes {@link CacheEvent.Cleared} and closes every idle session. A session serving a request
+   * closes when that request finishes, and the request still returns its output. Every later call
+   * except this one throws {@link IllegalStateException}.
+   */
   @Override
-  public synchronized void close() {
-    if (closed) {
-      return;
+  public void close() {
+    List<TextGenerationSession> toClose = new ArrayList<>();
+    synchronized (this) {
+      if (closed) {
+        return;
+      }
+      publish(new CacheEvent.Cleared(replicaId, epoch, ++sequence));
+      closed = true;
+      clearAll(toClose);
     }
-    publish(new CacheEvent.Cleared(replicaId, epoch, ++sequence));
-    references.clear();
-    closed = true;
-    for (Slot slot : List.copyOf(slots)) {
-      discard(slot);
-    }
+    closeAll(toClose, null);
   }
 
   private static String execute(
@@ -403,17 +482,81 @@ public final class ReplicaCacheWorker implements AutoCloseable {
     return false;
   }
 
+  /** Whether another session fits; sessions being opened outside the lock count. */
   private boolean hasRoom() {
-    return slots.size() < maxSessions;
+    return slots.size() + opening < maxSessions;
   }
 
-  private Slot openSlot(String scope) {
-    if (!hasRoom()) {
-      evictLeastRecentlyUsed();
+  private Slot leastRecentlyUsedIdle() {
+    Slot victim = null;
+    for (Slot slot : slots) {
+      if (slot.pins == 0 && !slot.doomed && (victim == null || slot.lastUsed < victim.lastUsed)) {
+        victim = slot;
+      }
     }
-    Slot slot = new Slot(pipeline.openGenerationSession(), scope);
-    slots.add(slot);
-    return slot;
+    return victim;
+  }
+
+  /** Opens a session outside the lock and adds it to the pool already pinned. */
+  private Slot openPinnedSlot(String scope) {
+    TextGenerationSession session;
+    try {
+      session = pipeline.openGenerationSession();
+    } catch (RuntimeException | Error failure) {
+      synchronized (this) {
+        opening--;
+      }
+      throw failure;
+    }
+    synchronized (this) {
+      opening--;
+      if (!closed) {
+        Slot slot = new Slot(session, scope);
+        slot.pins = 1;
+        slot.lastUsed = ++tick;
+        slots.add(slot);
+        return slot;
+      }
+    }
+    IllegalStateException refused = closedException();
+    closeAll(List.of(session), refused);
+    throw refused;
+  }
+
+  /** Undoes a selection that failed before execution: unpins the slot or the pending open. */
+  private void abandon(Slot slot, boolean open) {
+    List<TextGenerationSession> doomed = new ArrayList<>();
+    synchronized (this) {
+      if (open) {
+        opening--;
+      }
+      if (slot != null) {
+        unpin(slot, doomed);
+      }
+    }
+    closeAll(doomed, null);
+  }
+
+  /** Unpins a slot; a doomed slot left without pins is detached for the caller to close. */
+  private void unpin(Slot slot, List<TextGenerationSession> toClose) {
+    slot.pins--;
+    if (slot.pins == 0 && slot.doomed) {
+      toClose.add(detach(slot));
+    }
+  }
+
+  /** Forgets every published block; idle sessions are detached, pinned ones doomed. */
+  private void clearAll(List<TextGenerationSession> toClose) {
+    references.clear();
+    for (Slot slot : List.copyOf(slots)) {
+      slot.chain = List.of();
+      slot.media = List.of();
+      if (slot.pins > 0) {
+        slot.doomed = true;
+      } else {
+        toClose.add(detach(slot));
+      }
+    }
   }
 
   private void replaceChain(Slot slot, List<BlockKey> chain, List<MediaSpan> media) {
@@ -433,6 +576,9 @@ public final class ReplicaCacheWorker implements AutoCloseable {
         stored.add(key);
       }
     }
+    if (counts.isEmpty()) {
+      references.remove(slot.scope);
+    }
     slot.chain = List.copyOf(chain);
     slot.media = List.copyOf(media);
     if (!removed.isEmpty()) {
@@ -448,11 +594,16 @@ public final class ReplicaCacheWorker implements AutoCloseable {
     if (slot.chain.isEmpty()) {
       return;
     }
-    Map<BlockKey, Integer> counts = references.getOrDefault(slot.scope, new HashMap<>());
+    Map<BlockKey, Integer> counts = references.get(slot.scope);
     List<BlockKey> removed = new ArrayList<>();
-    for (BlockKey key : new LinkedHashSet<>(slot.chain)) {
-      if (release(counts, key)) {
-        removed.add(key);
+    if (counts != null) {
+      for (BlockKey key : new LinkedHashSet<>(slot.chain)) {
+        if (release(counts, key)) {
+          removed.add(key);
+        }
+      }
+      if (counts.isEmpty()) {
+        references.remove(slot.scope);
       }
     }
     slot.chain = List.of();
@@ -475,10 +626,39 @@ public final class ReplicaCacheWorker implements AutoCloseable {
     return false;
   }
 
-  private void discard(Slot slot) {
+  /** Removes a slot from the pool; the caller closes the returned session outside the lock. */
+  private TextGenerationSession detach(Slot slot) {
     slots.remove(slot);
-    if (!slot.session.isClosed()) {
-      slot.session.close();
+    return slot.session;
+  }
+
+  /**
+   * Closes sessions, which on a sequential pipeline waits for the model, so never under the lock.
+   * Every session is attempted; failures are attached to {@code primary} when there is one, and
+   * otherwise the first is thrown with the rest suppressed.
+   */
+  private static void closeAll(List<TextGenerationSession> sessions, Throwable primary) {
+    Throwable first = null;
+    for (TextGenerationSession session : sessions) {
+      try {
+        if (!session.isClosed()) {
+          session.close();
+        }
+      } catch (RuntimeException | Error failure) {
+        if (primary != null) {
+          primary.addSuppressed(failure);
+        } else if (first == null) {
+          first = failure;
+        } else {
+          first.addSuppressed(failure);
+        }
+      }
+    }
+    if (first instanceof RuntimeException runtime) {
+      throw runtime;
+    }
+    if (first instanceof Error fatal) {
+      throw fatal;
     }
   }
 
@@ -490,9 +670,13 @@ public final class ReplicaCacheWorker implements AutoCloseable {
     }
   }
 
+  private IllegalStateException closedException() {
+    return new IllegalStateException("replica worker " + replicaId + " is closed");
+  }
+
   private void requireOpen() {
     if (closed) {
-      throw new IllegalStateException("replica worker " + replicaId + " is closed");
+      throw closedException();
     }
   }
 }
