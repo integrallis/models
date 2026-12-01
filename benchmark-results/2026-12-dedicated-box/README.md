@@ -602,3 +602,14 @@ the file plumbing work end to end. They are not committed and are not results.
    main's later `.github/workflows/model-integration.yml` change (#537). The quiet-host wait
    records the load at start in `raw/q490/`; the metric does not depend on it.
 
+4. **q398 revision 2, 2026-12-01 (owner decision).** Revision 1 (`raw/q398-rev1/`) stopped after
+   4.3 h with `java.lang.OutOfMemoryError: Java heap space` in `KvCache.ensureCapacity`, in arm
+   `bfcl-multi-turn-base/block-1/c1-no-cache-credit`. MT-Bench block 1 and the three BFCL block-1
+   arms before it had completed (130/130 turns each). The runner passed no `-Xmx` to the
+   `models-bench` launcher, which sets none, so the JVM took its default of a quarter of the
+   32 GB host, 8 GB. Two Qwen3-0.6B replicas each retain up to the 16384-token context, at about
+   229 KB of F32 KV per token (28 layers x 8 KV heads x 128 x K and V x 4 bytes), so about
+   7.5 GB before growth. Revision 2 changes only the heap: `JAVA_OPTS=-Xmx24g`, recorded in
+   `raw/q398/jvm.txt`. Code (`Q398_REF`), runner, constants, traces and decision rule are
+   unchanged. Revision 1 is kept and reported; it is not discarded as a retry.
+
