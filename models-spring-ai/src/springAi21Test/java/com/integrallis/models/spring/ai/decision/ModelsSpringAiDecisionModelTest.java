@@ -252,6 +252,44 @@ class ModelsSpringAiDecisionModelTest {
   }
 
   @Test
+  void aCallWaitsForAnotherComponentHoldingTheBackendMonitor() throws Exception {
+    // The chat path (RuntimeTextGenerationModel, InferencePipeline) serialises on the backend
+    // object itself; a decision call over the same backend must wait for it, not run alongside.
+    CountDownLatch held = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    ExecutorService threads = Executors.newFixedThreadPool(2);
+    try {
+      Future<?> chat =
+          threads.submit(
+              () -> {
+                synchronized (backend) {
+                  held.countDown();
+                  release.await();
+                }
+                return null;
+              });
+      assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+      Future<DecisionResponse> decision =
+          threads.submit(
+              () ->
+                  model.call(
+                      STATE, Map.of("dup", YesNoQuestion.of("Was the customer charged twice?"))));
+
+      Thread.sleep(300);
+      assertThat(backend.maxConcurrent.get())
+          .as("decision read the backend while another component held its monitor")
+          .isZero();
+      assertThat(decision.isDone()).isFalse();
+      release.countDown();
+      chat.get(10, TimeUnit.SECONDS);
+      assertThat(decision.get(10, TimeUnit.SECONDS).getYesNo("dup")).isNotNull();
+    } finally {
+      release.countDown();
+      threads.shutdownNow();
+    }
+  }
+
+  @Test
   void anInputThatIsNotTextIsRefusedRatherThanSilentlyDropped() {
     Media image =
         Media.builder()
