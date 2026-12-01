@@ -19,7 +19,13 @@ routing. Read the compatibility notes before upgrading.
 - `PureJavaBackend.load(Path)` and every route through it, including `loadAutomatic`,
   `CatalogBackends` and the Spring Boot starter, use the native kernel when `backend-native` and
   its platform jar are on the classpath. A library that is present but fails to open now fails the
-  load. `-Dmodels.purejava.nativeKernels=false` restores the Vector API route.
+  load. `-Dmodels.purejava.nativeKernels=false` restores the Vector API route. Decoder output on
+  that route is numerically that of `RustFfmBackend`, not of 0.5.23's `load(Path)`: the native
+  kernel quantizes activations for Q8_0 projections, so logits and greedy text can differ on the
+  same weights. Embedding backends do not take this route and are unchanged by it.
+- On gpt-oss, `<|start|>`, `<|channel|>`, `<|message|>`, `<|constrain|>` and `<|end|>` in ordinary
+  text now encode as those tokens, as llama.cpp does, where 0.5.23 encoded them as plain text.
+  User text containing them can open a Harmony turn; filter them from untrusted input.
 - Portable prefixes exported from a native kernel by earlier releases are refused on import.
 - The encoder (`models.encoder.threads`) and GLiNER (`models.deberta.threads`) pool defaults follow
   the performance-core rule, and `models.deberta.threads` set to a non-integer is rejected.
@@ -76,7 +82,14 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   and `ReplicaCacheWorker`, which serves requests from a bounded session pool, reuses only state
   of the request's exact compatibility, recomputes when block keys cannot prove reuse across
   media, pins the session for the whole request so eviction or reset never release it, and
-  publishes the events. Default routing is unchanged; nothing creates these types by default.
+  publishes the events. The worker's lock guards only its bookkeeping: tokenizing, opening,
+  resetting and closing sessions run outside it, so a long generation never stalls `heartbeat()` or
+  `snapshot()`, and `close()` during a request lets that request finish first. The index evicts the
+  least recently stored or matched block, tail before head; drops empty per-tenant scopes and
+  expired replicas holding no blocks; and withdraws a replica's credit when an announcement reuses
+  its epoch (`Counters.epochReuses`). `ReplicaPlacement` charges that are never released stop
+  counting after a reservation timeout, five minutes by default. Default routing is unchanged;
+  nothing creates these types by default.
 - **`PreparedPrompt.tokenIds()`** returns a copy of the prepared token IDs.
 - **GLiNER2 entity extraction (`EntityExtractionModel`).** New `models-api` interface:
   `extract(Request)` takes a text, caller-declared `EntityType`s (name, optional description) and
@@ -125,9 +138,13 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   `PureJavaBackend.diagnostics()` now carries `native-batched-matrix-kernel` and
   `native-batched-attention-kernel` decisions: ENABLED with the kernel's implementation when one
   was supplied at load, DISABLED when it was not. `load(Path)` and `load(Path,
-  BackendConfiguration)` supply neither, so prefill there runs on the Vector API kernels, while the
-  ModelJars route supplies the native projection kernel. A published comparison can now say which
-  route it measured. `NativeKernelRouteDiagnosticsTest` covers both cases.
+  BackendConfiguration)` take the native projection kernel when its library is present (see the
+  #482 entry under Changed), reported as `source=discovered`, and the Vector API kernels otherwise,
+  reported with the reason; they never supply the native attention kernel, so
+  `native-batched-attention-kernel` reads DISABLED on that route. A published comparison can now
+  say which route it measured. `NativeKernelRouteDiagnosticsTest` covers supplied kernels, the
+  discovered kernel, the fallback without a library and the opt-out switch; the discovered-kernel
+  case runs only in `testWithNativeKernels`.
 
 - **Virtual-chat routing can observe the current prompt's reusable prefix (#394, #395, #396).**
   `TextGenerationSession.preparePrompt` tokenizes a prompt with the session's own tokenizer and
@@ -180,6 +197,19 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
     `RuntimeException`/`Error` on both session kinds, and unconstrained sequential generation still
     wraps it in `RuntimeException("Generation error")`.
 
+- **Prompt-state lifecycle telemetry and per-member resident bytes for virtual chat (#395), opt-in.**
+  `TextGenerationSession.promptStateLifecycle()` returns a `PromptStateLifecycle` that counts
+  resets (`resetContext`) and discards (a failed or cancelled generation, prefill or scoring call
+  that drops the retained lineage) with the prompt tokens each dropped, on the sequential and
+  continuous-batching paths; prefix edits and rewinds are not counted, since the reuse counters
+  report them. `VirtualChatModel.Builder.lifecycleTelemetry(true)` adds to each response's
+  `RouteTelemetry` the `LifecycleEvent`s (`RESET`, `DISCARD`) of every member since the previous
+  response, so a stale or missed prediction carries its cause; without it the field is empty, not
+  an empty list, and routing is unchanged either way. `VirtualChatModel.Session.residentBytes()`
+  reports each member's allocated state and its shared-prefix part, and a total that counts a
+  shared immutable prefix once; the total is unknown, never zero, when any member cannot measure.
+  Tests: `PromptStateLifecycleTest`, `VirtualChatLifecycleTelemetryTest`.
+
 
 - **Validation instruments against llama.cpp and the released build (#477).** Four harness
   changes; no kernel and no catalog policy changed.
@@ -227,6 +257,20 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
     and arguments, JDK and JVM arguments, host, CPU model, physical and logical cores, CPU
     feature flags, memory, OS build, load average at the start, and the model digests: what the
     hand-written `machine.txt` files held. `RunProvenanceTest` uses a real git repository.
+    Every other `models-bench` subcommand that takes a measurement now does the same (#532): the
+    profilers, `replay-session`, `decode-churn`, `determinism`, `triage-decisions`, the
+    qualification and `activated-*` commands, `embedding-equivalence`, `cuda-kernel-gate`,
+    `vision-qualification`, `task-index evaluate` and the `logit-fusion` run and gate actions. The
+    dispatcher classifies every subcommand as measuring or not, and a test reads it so a new
+    subcommand cannot skip the decision.
+- **Architecture-parity replay against published weights (#541, #549).** Every
+  `experiments/architecture-parity/results/<architecture>/` directory whose committed artifacts
+  record a pass and that names a pinned fixture is replayed: the committed prompts must tokenize to
+  llama.cpp's committed ids, and Models, teacher-forced on llama.cpp's committed greedy
+  continuation, must agree on top-1 at 0.95 of positions or more. Fixtures below 3 GB run under
+  `:models-bench:architectureParityTest` and the Architecture Parity Replay workflow; larger ones
+  under `:models-bench:architectureParityModelFixtureTest`, outside CI. The committed directories
+  and their pinned fixtures cover the passing architectures.
 - **Spring AI `DecisionModel`: fitted `DecisionArtifact`s per question name, opt-in (#490).**
   `ModelsSpringAiDecisionModel` takes a map from Spring AI question name to `DecisionArtifact`. A
   question asked under a registered name is answered by the artifact: the prompt is the one the
@@ -489,6 +533,69 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   KL 2.571e-03 and p99 KL 6.942e-02 against byte-identical oracle logits
   (`experiments/architecture-parity/results/qwen3next/`, no-repack oracle). Qwen3.5,
   Qwen3.5-MoE and EdgeRock are unchanged. Grouped decisions refuse a grouped-order file.
+- **DeepSeek-V2 applies the rotary magnitude llama.cpp's graph applies, and rounds the YaRN
+  correction bounds (architecture parity, #536).** `Deepseek2Config.ropeAttentionFactor()` returned
+  `1 / (1 + 0.1 ln(factor))`, the factor llama.cpp passes to ggml, without the `1 + 0.1 ln(factor)`
+  that ggml's `rope_yarn` multiplies back in. For DeepSeek-V2-Lite (factor 40) that scaled the
+  rotary cosine and sine by 0.7305 and every rope-part query-key product by 0.53. The magnitude is
+  now 1.0 whenever the file publishes a YaRN log multiplier, as the V2-Lite files do, and
+  `1 + 0.1 ln(factor)` when it does not. `attentionScale()` now includes that magnitude; for
+  V2-Lite it stays 0.114721, because the magnitude there is 1.0. `Deepseek2ForwardPass` now rounds
+  the YaRN correction bounds outward, as ggml does unless a graph turns it off. Every
+  `deepseek2` output with rope scaling changes; before, the model emitted only newlines once
+  prompted with its own chat template. DeepSeek-V2-Lite-Chat Q4_0 now passes the parity protocol
+  with top-1 0.9844 and mean KL 1.275e-02 (`experiments/architecture-parity/results/deepseek2/`).
+- **Gemma 3n rotates its sliding layers at the right rope base and scales the per-layer embedding
+  (architecture parity, #525).** Every layer rotated with `gemma3n.rope.freq_base` (1000000 on
+  E2B). The published files carry no `gemma3n.rope.freq_base_swa`, and llama.cpp then rotates the
+  sliding-window layers at its default of 10000; Models now does the same
+  (`Gemma3nConfig.DEFAULT_SLIDING_ROPE_THETA`), and reads `rope.freq_base_swa` when a file declares
+  it. The per-layer token embedding row is now multiplied by the square root of the per-layer
+  width (16 on E2B), as llama.cpp's `build_inp_per_layer` does. Before, Gemma 3n produced
+  corrupted text on published weights. Gemma 3n E2B-it Q8_0 now passes the parity protocol with
+  top-1 0.9922 and mean KL 1.660e-03 (`experiments/architecture-parity/results/gemma3n/`). The
+  public record `Gemma3nConfig` gains a `slidingRopeTheta` component, with no constructor of the
+  previous shape.
+- **YaRN models on the Llama graph honour `rope.scaling.yarn_log_multiplier` and
+  `rope.scaling.attn_factor` (architecture parity, #535).** The rotary magnitude was always
+  `1 + 0.1 ln(factor)`, and both keys were ignored. It is now llama.cpp's
+  `get_yarn_attn_factor`: `mscale(factor, 1) / mscale(factor, multiplier)` when the file declares a
+  multiplier, `mscale(factor, 1)` otherwise, times `attn_factor`
+  (`LlamaConfig.yarnMagnitude`). Ministral 3 declares a multiplier of 1.0, so its rotation is now
+  unscaled. A YaRN file that declares no multiplier and no `attn_factor` other than 1.0 is
+  unchanged. Ministral 3 3B Instruct 2512 Q4_K_M read top-1 0.8359 and mean KL 0.1850 before
+  and passes after with top-1 0.9844 and mean KL 1.918e-03 against byte-identical oracle logits
+  (`experiments/architecture-parity/results/mistral3/` and its `before/`). A YaRN file that declares
+  `rope.scaling.yarn_ext_factor` other than 1.0 now fails to load with `Unsupported
+  rope.scaling.yarn_ext_factor`; before, the key was ignored.
+- **Gemma 1 Q4_0 loads again: the planner and the decoder read one architecture list (#527).**
+  `ModelTopology` kept the Llama-only staged FFN and final-layer pruning off only for `gemma3`,
+  while `LlamaForwardPass` refuses them for every Gemma architecture and Granite. Gemma 1.1 2B
+  Q4_0 got the staged plan and failed at load with "execution plan selected Llama-only layer
+  shortcuts for GEMMA". `DecoderArchitecture.usesStandardLlamaLayerSemantics()` now holds the list
+  (`gemma`, `gemma2`, `gemma3`, `gemma-embedding`, `granite`) and both sides read it, so no file of
+  these architectures is given that plan. Gemma 1.1 2B-it Q4_0 passes the parity protocol
+  (`experiments/architecture-parity/results/gemma/`).
+- **Phi-3 drops whitespace after its special tokens, as llama.cpp does (#527).** llama.cpp gives
+  every special token of a file whose `general.name` contains `phi3` or `phi-3` the right-strip
+  attribute, except `<unk>`, `<s>` and `<|endoftext|>`. Models encoded the newline after
+  `<|user|>`, `<|end|>` and `<|assistant|>`, and the text after `<|user|>` took a dummy-prefix
+  space, so Phi-3's rendered chat prompts tokenized differently from llama.cpp. Whitespace after
+  such a token in template text is now dropped, and the strip carries into the next prompt
+  segment, so leading whitespace of an ordinary segment that follows one is dropped too. Phi-3
+  prompt tokens change; Phi-3 mini 4k instruct Q4 now tokenizes all four parity prompts as
+  llama.cpp does (`experiments/architecture-parity/results/phi3/`).
+- **Template text splits the token texts llama.cpp forces to CONTROL (#527).** llama.cpp marks
+  end-of-turn, end-of-message, fill-in-the-middle and end-of-generation texts as CONTROL whatever
+  type the file declares, and splits them out of template text. Models now does the same for the
+  63 texts in `GgufTokenizer.LLAMA_CPP_FORCED_CONTROL_TEXTS` (among them `</s>`, `<eos>`,
+  `<end_of_turn>`, `<|im_end|>`, `<|endoftext|>`, `[PAD]` and the FIM markers), plus Flint's
+  `<|user|>` and `<|observation|>`, and leaves `</s>` ordinary in vocabularies llama.cpp exempts
+  (those containing `<rfl:parameter name="`, `<|tool_response>` or `<|plamo:eos|>`). Gemma 1.1
+  types `<end_of_turn>` NORMAL, so Models spelled it out where llama.cpp emits token 107; Qwen's
+  NORMAL-typed `</s>` in a control segment is now one token, and is still not a terminator. Raw
+  text is unchanged. Where a vocabulary carries two spellings of one category, llama.cpp
+  forces only the first it meets; that case is not reproduced.
 - **`logit-dump` compares prompt tokenization as an application tokenizes:** raw prompts through
   `encode(String)`, template text through `encodeControl`, with the first differing index reported.
 
@@ -514,7 +621,11 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   `918fe468` at min cosine 0.99976 on the committed 8 probes and 0.99953 on 44 WMT24++ sentences in
   ten languages, with token ids identical to llama.cpp and to BAAI's `tokenizer.json` on all 52;
   the GGUF's position table is HF's shifted by two rows, bit for bit
-  (`benchmark-results/2026-11-28-bge-m3-intake/`). The models-bench `embedding-equivalence` gate
+  (`benchmark-results/2026-11-28-bge-m3-intake/`). Against BAAI's PyTorch model
+  (`BAAI/bge-m3@5617a9f6`, float32 on CPU) the Q8_0 reads min cosine 0.99937 on the 8 probes and
+  0.99870 on the 44 sentences, with llama.cpp at 0.99935 and 0.99902 (#530,
+  `pytorch-compare-standard8.txt` and `pytorch-compare-wmt24pp.txt` in the same directory). The
+  models-bench `embedding-equivalence` gate
   gains a bge-m3 reference and `--probes`/`--reference` to run a caller's probe file against the
   reference generated from it, with the same digest checks. `BgeM3EmbeddingModelFixtureIntegrationTest`
   (`:backend-java:bgeM3EmbeddingIntegrationTest`) runs when the fixture is installed.
@@ -550,15 +661,26 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
 ### Documentation
 
 - **The README and the Using Models guide name the two GGUF loaders' prefill routes (#482).**
-  `PureJavaBackend.load(Path)` installs no native batched kernel; `RustFfmBackend.load(Path)`
-  installs the bundled Rust projection kernel and is what ModelJars uses for artifacts qualified on
-  `backend-native`. Both pages point at the diagnostics decisions that report the route.
+  `PureJavaBackend.load(Path)` installs the bundled Rust projection kernel when `backend-native`
+  and its platform jar are on the runtime classpath and otherwise runs on the Vector API, with
+  `-Dmodels.purejava.nativeKernels=false` or `GgufBatchedMatrixKernel.none()` keeping it there;
+  `RustFfmBackend.load(Path)` installs the same kernel, fails when the library is missing, and is
+  what ModelJars uses for artifacts qualified on `backend-native`. Both pages point at the
+  diagnostics decisions that report the route.
 - **The Spring AI and Spring Boot pages document fitted decision questions (#490):** registering a
   `DecisionArtifact` by question name, the `integrallis.models.decision.artifacts.<question-name>`
   property, the checks made at construction and at call time, and the `AnswerPath` each answer
   carries.
 - **The `models-bench` README documents `replay-session`, `synthesize-session` and `decode-churn`
   (#475, #478).**
+- **The README lists supported architectures instead of models.** "Supported Models" is replaced
+  by "Supported Architectures": those with a test on published weights, then those checked against
+  llama.cpp under the architecture-parity protocol (#552). The README and the Model Support page no
+  longer list `deepseek2`, `gemma3n` and `qwen3next` as having open defects on published weights,
+  and name the fixes. The README also states that Qwen3.5 mixture-of-experts dispatches to the
+  Qwen3.5 forward pass, lists the executable GGUF tensor types and the published modules
+  `models-tinystruct`, `models-decisions`, `models-audio` and `models-semantic-order`, and redraws
+  the module diagram.
 
 ## [0.5.23] - 2026-11-22
 
