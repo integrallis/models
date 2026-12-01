@@ -48,6 +48,7 @@ Q481_BENCHMARKS="EmbeddingEncoderPoolBenchmark DebertaRerankerPoolBenchmark Glin
 # overrides it (for example the merge commit on main), and the override is recorded.
 Q398_REF="${Q398_REF:-60ce94afffd54ff0f837bdcf55b8fb485405ef5f}"
 Q398_DIR=benchmark-results/2026-11-30-kv-routing-qualification
+Q398_JAVA_OPTS="-Xmx24g"
 EMBEDDINGGEMMA_URL=https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/embeddinggemma-300M-Q8_0.gguf
 EMBEDDINGGEMMA_SHA256=b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63
 
@@ -953,8 +954,13 @@ q398() {
   else
     wait_quiet "$out/load.txt"
     log "q398: run-local-phase.sh (its own stop rules: first failed arm, or MAX_HOURS=14)"
-    (cd "$arm_dir" && "$Q398_DIR/run-local-phase.sh" "$WORK/kv-routing-workloads" "$result") \
-      > "$out/runner.log" 2>&1 || status=$?
+    # Revision 2 (README.md, "q398 revision 2"): revision 1 ran on the JVM's default heap (a
+    # quarter of RAM, 8 GB), and two replicas at 16384 context need about 7.5 GB of F32 KV on
+    # the heap; its BFCL control arm stopped on OutOfMemoryError. The launcher sets no -Xmx, so
+    # JAVA_OPTS sizes it. Nothing else changes: same code (Q398_REF), runner and constants.
+    echo "JAVA_OPTS=$Q398_JAVA_OPTS" > "$out/jvm.txt"
+    (cd "$arm_dir" && JAVA_OPTS="$Q398_JAVA_OPTS" "$Q398_DIR/run-local-phase.sh" \
+      "$WORK/kv-routing-workloads" "$result") > "$out/runner.log" 2>&1 || status=$?
   fi
   echo "exit=$status" > "$out/runner-exit.txt"
   rm -rf "$out/run"
