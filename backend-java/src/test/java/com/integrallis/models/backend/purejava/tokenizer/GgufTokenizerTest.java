@@ -1085,7 +1085,15 @@ class GgufTokenizerTest {
    * <end_of_turn>} USER_DEFINED too; header read on 2026-12-01.
    */
   private GgufMetadata createGemma3StyleMetadata() {
-    List<String> tokens =
+    return createGemma3StyleMetadata(List.of());
+  }
+
+  /** The Gemma 3 style vocabulary plus {@code extraUserDefined} tokens typed USER_DEFINED. */
+  private GgufMetadata createGemma3StyleMetadata(List<String> extraUserDefined) {
+    List<String> tokens = new ArrayList<>();
+    List<Integer> types = new ArrayList<>();
+    List<Float> scores = new ArrayList<>();
+    tokens.addAll(
         List.of(
             "<pad>", // 0, control
             "<eos>", // 1, control
@@ -1100,12 +1108,17 @@ class GgufTokenizerTest {
             "  ", // 10, user-defined
             "     ", // 11, user-defined
             "<end_of_turn>", // 12, user-defined but forced control by llama.cpp
-            "<b>"); // 13, user-defined
-    List<Integer> types = List.of(3, 3, 3, 2, 1, 1, 1, 1, 1, 1, 4, 4, 4, 4);
-    List<Float> scores =
+            "<b>")); // 13, user-defined
+    types.addAll(List.of(3, 3, 3, 2, 1, 1, 1, 1, 1, 1, 4, 4, 4, 4));
+    scores.addAll(
         List.of(
             0.0f, 0.0f, 0.0f, 0.0f, -10.0f, -5.0f, -2.0f, -5.0f, -3.0f, -1.0f, -1000.0f, -1000.0f,
-            0.0f, 0.0f);
+            0.0f, 0.0f));
+    for (String extra : extraUserDefined) {
+      tokens.add(extra);
+      types.add(4);
+      scores.add(-1000.0f);
+    }
     Map<String, GgufMetadataValue> entries = new LinkedHashMap<>();
     entries.put("general.name", new GgufMetadataValue.StringValue("embeddinggemma-300m"));
     entries.put(
@@ -1161,6 +1174,35 @@ class GgufTokenizerTest {
 
       // Seven spaces: the five-space token first, then the two-space token from what remains.
       assertThat(tokenizer.encode("{       {")).containsExactly(2, 5, 11, 10, 5);
+    }
+
+    @Test
+    void manyUserDefinedTokensOnALongTextSplitInLinearTime() {
+      // Gemma GGUFs type 163 whitespace runs USER_DEFINED. Each token's pass once searched every
+      // fragment to the end of the whole text, so a long text with many fragments took quadratic
+      // time: 512 KiB took 8.4 s on embeddinggemma-300M before the search was bounded.
+      List<String> runs = new ArrayList<>();
+      for (int length = 3; length <= 31; length++) {
+        if (length != 5) {
+          runs.add(" ".repeat(length));
+        }
+        runs.add("\n".repeat(length));
+        runs.add("\t".repeat(length));
+      }
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma3StyleMetadata(runs));
+      String text = "{     /".repeat(128 * 1024);
+
+      long start = System.nanoTime();
+      int[] encoded = tokenizer.encode(text);
+      long millis = (System.nanoTime() - start) / 1_000_000;
+
+      // One {, one five-space token and one / per repetition, after the BOS. The five-space
+      // token is cut first and leaves 2 x 128 Ki fragments for every shorter run to search.
+      assertThat(encoded).hasSize(1 + 3 * 128 * 1024);
+      assertThat(encoded[2]).isEqualTo(11);
+      assertThat(millis)
+          .as("encode of %d chars took %d ms", text.length(), millis)
+          .isLessThan(5_000);
     }
 
     @Test

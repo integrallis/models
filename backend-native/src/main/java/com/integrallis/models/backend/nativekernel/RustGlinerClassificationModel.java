@@ -84,7 +84,9 @@ public final class RustGlinerClassificationModel
 
   /**
    * The native DeBERTa pool size: {@code models.deberta.threads}, else the shared compute-thread
-   * count (#481) -- the same property and the same default as the pure-Java DeBERTa encoder.
+   * count (#481). The pure-Java DeBERTa encoder reads the same property but keeps its own default,
+   * two fewer than the logical processors above four, which the q481 timing gate measured faster
+   * for it on a CCX33; this pool measured no loss with the shared count.
    */
   static int threadCount() {
     return ComputeThreads.fromProperty("models.deberta.threads");

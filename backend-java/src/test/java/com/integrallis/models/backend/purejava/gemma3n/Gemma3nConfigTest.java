@@ -338,4 +338,34 @@ class Gemma3nConfigTest {
     }
     return new GgufMetadataValue.ArrayValue(GgufValueType.STRING, values);
   }
+
+  @Test
+  void theZeroFiveTwentyThreeConstructorKeepsLinkingWithTheReferenceSlidingRopeBase() {
+    Gemma3nConfig toy = Gemma3nToyModel.config();
+    Gemma3nConfig legacy =
+        new Gemma3nConfig(
+            toy.architecture(),
+            toy.embeddingDim(),
+            toy.numLayers(),
+            toy.numHeads(),
+            toy.numKvHeads(),
+            toy.headDim(),
+            toy.vocabSize(),
+            toy.contextLength(),
+            toy.hiddenDim(),
+            toy.altupInputs(),
+            toy.altupActiveIndex(),
+            toy.perLayerEmbeddingDim(),
+            toy.sharedKvLayers(),
+            toy.ropeTheta(),
+            toy.rmsNormEpsilon(),
+            toy.slidingWindow(),
+            toy.slidingWindowByLayer(),
+            toy.sparsityScaleByLayer(),
+            toy.finalLogitSoftcap());
+
+    assertThat(legacy.slidingRopeTheta()).isEqualTo(Gemma3nConfig.DEFAULT_SLIDING_ROPE_THETA);
+    assertThat(legacy.ropeThetaFor(0)).isEqualTo(Gemma3nConfig.DEFAULT_SLIDING_ROPE_THETA);
+    assertThat(legacy.ropeThetaFor(2)).isEqualTo(toy.ropeTheta());
+  }
 }

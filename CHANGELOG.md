@@ -429,6 +429,21 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   starter's `integrallis.models.decision.enabled=true`, which puts both on one backend, a
   concurrent chat and decision request could run on the backend's shared scratch memory at once.
   The adapter now holds the backend's monitor too.
+- **Splitting USER_DEFINED tokens out of ordinary text runs in linear time.** Each token's pass
+  searched every remaining fragment to the end of the whole text, so a long input to a vocabulary
+  with many USER_DEFINED tokens took quadratic time: Gemma GGUFs type 163 whitespace runs that
+  way. `GgufTokenizerTest` encodes 896 Ki characters against such a vocabulary in 51.1 s before the
+  change and 0.54 s after (laptop test run, not a benchmark). Each search is now bounded to its
+  fragment and each pass rebuilds the fragment list once; the tokens produced are unchanged.
+- **A native kernel library that is present but fails to open names the opt-out.** `load(Path)`
+  now fails with an `IllegalStateException` that carries the cause and
+  `-Dmodels.purejava.nativeKernels=false`.
+- **`FusedInferenceBackend` refuses members whose tokens differ.** Members with equal vocabulary
+  sizes but different token maps were accepted and fused by id; every token id must now decode to
+  the same text, with the same BOS and EOS ids.
+- **`Gemma3nConfig` keeps its 0.5.23 constructor.** The record gained `slidingRopeTheta`; the
+  previous constructor remains, so compiled callers keep linking, and gives the sliding layers
+  `DEFAULT_SLIDING_ROPE_THETA`.
 
 - **Tokenizer BOS follows llama.cpp on raw text (architecture parity).** A byte-level BPE model
   whose GGUF declares no `add_bos_token` gets a BOS on raw text only for llama.cpp's listed

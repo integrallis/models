@@ -1164,35 +1164,53 @@ public final class GgufTokenizer implements Tokenizer {
       return appendOrdinary(ordinaryText, text, 0, stripPending);
     }
     // A fragment is either an int[] {start, end} of unprocessed text or a matched SpecialToken.
+    // Each token's pass rebuilds the list in order and searches each fragment only within its own
+    // bounds, so a pass costs time linear in the text and the fragment count.
     List<Object> fragments = new ArrayList<>();
     fragments.add(new int[] {0, text.length()});
     for (SpecialToken special : rawTextSpecialTokens) {
       String needle = special.text();
+      List<Object> next = null;
       for (int index = 0; index < fragments.size(); index++) {
-        if (!(fragments.get(index) instanceof int[] range)) {
-          continue;
-        }
-        int match = text.indexOf(needle, range[0]);
-        if (match < 0 || match + needle.length() > range[1]) {
-          continue;
-        }
-        int rightStart = match + needle.length();
-        if (special.rstrip()) {
-          while (rightStart < range[1] && isCSpace(text.charAt(rightStart))) {
-            rightStart++;
+        Object fragment = fragments.get(index);
+        int match =
+            fragment instanceof int[] range && range[1] - range[0] >= needle.length()
+                ? text.indexOf(needle, range[0], range[1])
+                : -1;
+        if (match < 0) {
+          if (next != null) {
+            next.add(fragment);
           }
+          continue;
         }
-        fragments.remove(index);
-        int insert = index;
-        if (match > range[0]) {
-          fragments.add(insert++, new int[] {range[0], match});
+        if (next == null) {
+          next = new ArrayList<>(fragments.size() + 8);
+          next.addAll(fragments.subList(0, index));
         }
-        fragments.add(insert++, special);
-        if (rightStart < range[1]) {
-          fragments.add(insert, new int[] {rightStart, range[1]});
+        int[] range = (int[]) fragment;
+        int start = range[0];
+        int end = range[1];
+        while (match >= 0) {
+          int rightStart = match + needle.length();
+          if (special.rstrip()) {
+            while (rightStart < end && isCSpace(text.charAt(rightStart))) {
+              rightStart++;
+            }
+          }
+          if (match > start) {
+            next.add(new int[] {start, match});
+          }
+          next.add(special);
+          start = rightStart;
+          // The right remainder may hold more occurrences.
+          match = end - start >= needle.length() ? text.indexOf(needle, start, end) : -1;
         }
-        // The next fragment examined is the right remainder, which may hold more occurrences.
-        index = insert - 1;
+        if (start < end) {
+          next.add(new int[] {start, end});
+        }
+      }
+      if (next != null) {
+        fragments = next;
       }
     }
     for (Object fragment : fragments) {

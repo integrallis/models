@@ -120,6 +120,54 @@ public record Gemma3nConfig(
     sparsityScaleByLayer = immutableSized("sparsityScaleByLayer", sparsityScaleByLayer, numLayers);
   }
 
+  /**
+   * The 0.5.23 shape, without {@code slidingRopeTheta}, kept so compiled callers keep linking. The
+   * sliding layers take {@link #DEFAULT_SLIDING_ROPE_THETA}, as {@link #fromMetadata} does for a
+   * file without {@code rope.freq_base_swa}.
+   */
+  public Gemma3nConfig(
+      String architecture,
+      int embeddingDim,
+      int numLayers,
+      int numHeads,
+      int numKvHeads,
+      int headDim,
+      int vocabSize,
+      int contextLength,
+      int hiddenDim,
+      int altupInputs,
+      int altupActiveIndex,
+      int perLayerEmbeddingDim,
+      int sharedKvLayers,
+      float ropeTheta,
+      float rmsNormEpsilon,
+      int slidingWindow,
+      List<Boolean> slidingWindowByLayer,
+      List<Float> sparsityScaleByLayer,
+      float finalLogitSoftcap) {
+    this(
+        architecture,
+        embeddingDim,
+        numLayers,
+        numHeads,
+        numKvHeads,
+        headDim,
+        vocabSize,
+        contextLength,
+        hiddenDim,
+        altupInputs,
+        altupActiveIndex,
+        perLayerEmbeddingDim,
+        sharedKvLayers,
+        ropeTheta,
+        DEFAULT_SLIDING_ROPE_THETA,
+        rmsNormEpsilon,
+        slidingWindow,
+        slidingWindowByLayer,
+        sparsityScaleByLayer,
+        finalLogitSoftcap);
+  }
+
   /** Parses the supported text-only Gemma 3n GGUF variant. */
   public static Gemma3nConfig fromMetadata(GgufMetadata metadata) {
     Objects.requireNonNull(metadata, "metadata");
