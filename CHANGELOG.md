@@ -49,13 +49,6 @@ All notable changes to models are documented here.
   threads against its old 6 (pair 24.11 against 21.26 ms, batch of six 171.12 against 138.00 ms),
   so it keeps its old default of two fewer than the logical processors above four. A hybrid host
   was not measured.
-- Size the embedding encoder (`models.encoder.threads`), DeBERTa reranker and GLiNER
-  (`models.deberta.threads`) pools, a bare `NativeKernelLibrary.open(Path)` and Soprano's native
-  pool from the 0.5.13 performance-core rule instead of `availableProcessors()` (#481). Explicit
-  properties still win and now parse the same way everywhere: `models.deberta.threads` set to a
-  non-integer is rejected for GLiNER instead of being silently ignored. A source sentinel test
-  fails on any new `availableProcessors()` read in `backend-java`, `backend-native` or
-  `models-audio`. Timing gate not yet run; see the PR.
 - **`PureJavaBackend.load(Path)` and `load(Path, BackendConfiguration)` take the bundled native
   batched-matrix kernel by default (#482).** When `backend-native` and its
   `models-kernels-<platform>` jar are on the runtime classpath, or `models.native.kernels.library`
