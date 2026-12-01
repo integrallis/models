@@ -26,9 +26,9 @@ routing. Read the compatibility notes before upgrading.
 - On gpt-oss, `<|start|>`, `<|channel|>`, `<|message|>`, `<|constrain|>` and `<|end|>` in ordinary
   text now encode as those tokens, as llama.cpp does, where 0.5.23 encoded them as plain text.
   User text containing them can open a Harmony turn; filter them from untrusted input.
-- Portable prefixes exported from a native kernel by earlier releases are refused on import.
-- The encoder (`models.encoder.threads`) and GLiNER (`models.deberta.threads`) pool defaults follow
-  the performance-core rule, and `models.deberta.threads` set to a non-integer is rejected.
+- The embedding encoder pool (`models.encoder.threads`) and the native GLiNER pool
+  (`models.deberta.threads`) default to the performance-core rule; the Java DeBERTa encoder keeps
+  its previous default. `models.deberta.threads` set to a non-integer is rejected.
 - Portable prefixes exported by 0.5.23 are refused on import. The prefix fingerprint now covers
   the decoder's implementation classes, so the refusal fails closed.
 - `RoutingContinuity`, `RoutingDecision`, `GenerationMetrics`, `VirtualChatModel.Turn`,
@@ -377,7 +377,8 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   `prefill` call, the batched prompt path, and the members' distributions are combined under a
   `FusionRecipe` (`FusionRule.POE`, `MIXTURE` or the raw-logit `ARTICLE` rule, weights on the
   simplex). A gate that never fires returns the lead's own logits, so the backend is then the lead
-  alone. Members keep their own weights and KV; nothing is shared physically. It is the runtime
+  alone. Members keep their own weights and KV; nothing is shared physically. Every member's
+  token ids must decode to the lead's texts, with the same BOS and EOS ids. It is the runtime
   form of a hybrid recipe (`gated-logit-fusion`) that shares no architecture with the activated-LoRA
   recipe. Rewinding needs every member rewindable. `FusionMetrics` counts steps,
   consultations, catch-up tokens and time per role; a `FusionStep` trace reports each step.
@@ -414,7 +415,7 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   starter. When the library is absent they fall back to the Vector API kernels. The
   `native-batched-matrix-kernel` diagnostic reports `ENABLED` with `source=discovered`, or
   `DISABLED` with `source=unavailable` or `switched-off` and the reason. A library that is present
-  but fails to open fails the load. Opt out with `-Dmodels.purejava.nativeKernels=false` (any value
+  but fails to open fails the load with an error that names the opt-out. Opt out with `-Dmodels.purejava.nativeKernels=false` (any value
   other than `true` or `false` fails the load), or pass `GgufBatchedMatrixKernel.none()` to a
   kernel-taking `load` overload. `models-bench --backend pure-java` and the other bench arms named
   `pure-java` pass `none()`, so they still measure the Vector API route. Measured in the q482 timing
@@ -477,22 +478,6 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   starter's `integrallis.models.decision.enabled=true`, which puts both on one backend, a
   concurrent chat and decision request could run on the backend's shared scratch memory at once.
   The adapter now holds the backend's monitor too.
-- **Splitting USER_DEFINED tokens out of ordinary text runs in linear time.** Each token's pass
-  searched every remaining fragment to the end of the whole text, so a long input to a vocabulary
-  with many USER_DEFINED tokens took quadratic time: Gemma GGUFs type 163 whitespace runs that
-  way. `GgufTokenizerTest` encodes 896 Ki characters against such a vocabulary in 51.1 s before the
-  change and 0.54 s after (laptop test run, not a benchmark). Each search is now bounded to its
-  fragment and each pass rebuilds the fragment list once; the tokens produced are unchanged.
-- **A native kernel library that is present but fails to open names the opt-out.** `load(Path)`
-  now fails with an `IllegalStateException` that carries the cause and
-  `-Dmodels.purejava.nativeKernels=false`.
-- **`FusedInferenceBackend` refuses members whose tokens differ.** Members with equal vocabulary
-  sizes but different token maps were accepted and fused by id; every token id must now decode to
-  the same text, with the same BOS and EOS ids.
-- **`Gemma3nConfig` keeps its 0.5.23 constructor.** The record gained `slidingRopeTheta`; the
-  previous constructor remains, so compiled callers keep linking, and gives the sliding layers
-  `DEFAULT_SLIDING_ROPE_THETA`.
-
 - **Tokenizer BOS follows llama.cpp on raw text (architecture parity).** A byte-level BPE model
   whose GGUF declares no `add_bos_token` gets a BOS on raw text only for llama.cpp's listed
   pre-tokenizers (`llama-bpe`, `llama3`, `lfm2`, `tekken`, `pixtral`, `chameleon` and the rest of
@@ -512,7 +497,8 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   four parity prompts tokenize identically and every cosine is at least 0.99960
   (`experiments/architecture-parity/results/gemma-embedding/`). Tags such as Gemma's `<b>` and
   gpt-oss's `<|channel|>` in raw text now map to their tokens too. Texts llama.cpp forces to
-  CONTROL, such as `<end_of_turn>`, stay ordinary text.
+  CONTROL, such as `<end_of_turn>`, stay ordinary text. Each search is bounded to its text
+  fragment, so the split runs in linear time in the input.
 - **Qwen3.5 multi-token-prediction blocks are no longer loaded as decoder layers.**
   Qwen3.5-35B-A3B declares `block_count` 41 with `nextn_predict_layers` 1, where block 40 is the
   MTP head with `nextn.*` tensors and no attention projection. Models counted it as a 41st layer
@@ -554,8 +540,8 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   width (16 on E2B), as llama.cpp's `build_inp_per_layer` does. Before, Gemma 3n produced
   corrupted text on published weights. Gemma 3n E2B-it Q8_0 now passes the parity protocol with
   top-1 0.9922 and mean KL 1.660e-03 (`experiments/architecture-parity/results/gemma3n/`). The
-  public record `Gemma3nConfig` gains a `slidingRopeTheta` component, with no constructor of the
-  previous shape.
+  public record `Gemma3nConfig` gains a `slidingRopeTheta` component; the previous constructor
+  remains and gives the sliding layers `DEFAULT_SLIDING_ROPE_THETA`.
 - **YaRN models on the Llama graph honour `rope.scaling.yarn_log_multiplier` and
   `rope.scaling.attn_factor` (architecture parity, #535).** The rotary magnitude was always
   `1 + 0.1 ln(factor)`, and both keys were ignored. It is now llama.cpp's
