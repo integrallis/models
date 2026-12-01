@@ -386,6 +386,16 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
 - **`deepseek-v3`, `hunyuan-dense`, `hy_v4` and `joyai-llm` pre-tokenizers.** They fell back to no
   pre-splitting, so numbers split differently from llama.cpp. They now use llama.cpp's three-regex
   group (digits in runs of at most three, CJK and kana runs, then words and punctuation).
+- **USER_DEFINED tokens are split out of ordinary text, as llama.cpp does.** llama.cpp cuts every
+  token whose final attribute is USER_DEFINED out of the text before SentencePiece or BPE runs,
+  whether or not special tokens are parsed (`src/llama-vocab.cpp:3657` at 7dfa2410). Models did
+  this only for template text. Gemma 3 vocabularies type runs of 2 to 31 spaces, tabs and newlines
+  USER_DEFINED, so EmbeddingGemma encoded a five-space indent as four single-space pieces, and its
+  embedding of the parity code prompt reached cosine 0.985 against llama.cpp. With the fix, all
+  four parity prompts tokenize identically and every cosine is at least 0.99960
+  (`experiments/architecture-parity/results/gemma-embedding/`). Tags such as Gemma's `<b>` and
+  gpt-oss's `<|channel|>` in raw text now map to their tokens too. Texts llama.cpp forces to
+  CONTROL, such as `<end_of_turn>`, stay ordinary text.
 - **`logit-dump` compares prompt tokenization as an application tokenizes:** raw prompts through
   `encode(String)`, template text through `encodeControl`, with the first differing index reported.
 
