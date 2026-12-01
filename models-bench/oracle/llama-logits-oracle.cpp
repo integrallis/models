@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -93,6 +94,12 @@ int main(int argc, char **argv) {
     llama_backend_init();
     auto model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
+    // LLAMA_ORACLE_NO_REPACK=1 keeps the weights memory-mapped instead of copying them into
+    // llama.cpp's CPU_REPACK buffer, which needs RAM for the whole file (40.5 GB for the 45 GB
+    // qwen3next artifact). Off by default; a run that sets it says so in oracle.json.
+    const char *no_repack = std::getenv("LLAMA_ORACLE_NO_REPACK");
+    const bool repack = !(no_repack != nullptr && std::string(no_repack) == "1");
+    model_params.use_extra_bufts = repack;
     llama_model *model = llama_model_load_from_file(model_path.c_str(), model_params);
     if (!model) return 3;
     const llama_vocab *vocab = llama_model_get_vocab(model);
@@ -169,6 +176,7 @@ int main(int argc, char **argv) {
          << "  \"maxTokens\": " << max_tokens << ",\n"
          << "  \"threads\": " << threads << ",\n"
          << "  \"context\": " << context << ",\n"
+         << "  \"weightRepack\": " << (repack ? "true" : "false") << ",\n"
          << "  \"tokenization\": \"llama_tokenize(add_special=true, parse_special=true)\",\n"
          << "  \"decode\": \"prompt in one llama_batch_get_one batch, then one token per decode, argmax\",\n"
          << "  \"systemInfo\": \"" << json_escape(llama_print_system_info()) << "\"\n"
