@@ -104,11 +104,12 @@ artifacts across these architectures and no comparator arms, so it produced no
 verdicts. Applying the policy to those reports afterwards, five of the fourteen
 clear its model-contribution gate and nine do not.
 
-Two architectures have defects on published weights, found by comparing against an
-external oracle rather than by any unit test: `deepseek2` emits only newline tokens
-for a whole completion once prompted with its own chat template, and `gemma3n`
-emits corrupted text. `qwen3next` degenerates into repetition. These are open, and
-nothing here claims otherwise.
+These eight, and the other architectures the README lists, were then checked
+against llama.cpp under the frozen protocol in `experiments/architecture-parity/`
+and pass. The run found and fixed the three defects this page reported: `deepseek2`
+(YaRN attention magnitude), `gemma3n` (per-layer embedding scale and sliding-layer
+rope base) and `qwen3next` (Gated DeltaNet value heads read in the wrong order).
+Parity is not a qualification.
 
 == Qualified Identities
 

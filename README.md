@@ -150,14 +150,15 @@ Each architecture below has a test in this repository that runs published weight
 `backend-native` runs the same graphs with Rust kernels substituted for the projections listed
 above. ModernBERT decisions run on `backend-java` only.
 
-These load and pass synthetic tests, but nothing in this repository runs them on published
-weights: `gemma`, `gemma2`, `gemma-embedding` (EmbeddingGemma), `hunyuan-dense`, `phi3`,
-`mistral3`, `mellum`, `qwen3moe`, `qwen35moe`, `lfm2`, `lfm2moe`, GPT-OSS from GGUF, and GLiNER2
-from Safetensors.
-
-These load but have open defects on published weights, found against an external oracle:
-`deepseek2` emits only newlines once prompted with its own chat template, `gemma3n` emits
-corrupted text, and `qwen3next` degenerates into repetition.
+These are checked against llama.cpp on one published artifact each, under the frozen protocol in
+`experiments/architecture-parity/`: identical prompt tokenization, and teacher-forced next-token
+top-1 agreement of at least 0.95 with mean KL at most 0.02 and p99 KL at most 0.25: `gemma`,
+`gemma2`, `hunyuan-dense`, `phi3`, `mistral3`, `mellum`, `qwen3moe`, `qwen35moe`, `qwen3next`,
+`lfm2`, `lfm2moe`, `deepseek2`, `gemma3n`, and GPT-OSS from GGUF. EmbeddingGemma matches
+`llama-embedding` at cosine 0.999 or better, and GLiNER2 entity extraction matches the
+publisher's `gliner2` package (identical spans, scores within 1e-3). The artifacts and results are
+committed, and a replay test runs them on the published weights. Agreement with llama.cpp is not a
+qualification.
 
 Qwen3.5 vision and multi-token prediction, and LLaVA projectors other than the fixed-resolution
 CLIP MLP (Qwen-VL, SigLIP, any-resolution), are not supported.
