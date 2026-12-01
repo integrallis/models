@@ -138,7 +138,7 @@ jobs:
         working-directory: models
         run: |
           ./gradlew :backend-java:embeddingGemma2IntegrationTest --no-daemon --stacktrace
-          ./gradlew :models-bench:run --args="embedding-equivalence --model $HOME/.jvllm/models/embeddinggemma-2-Q8_0.gguf" --no-daemon --stacktrace
+          ./gradlew :models-bench:run --args="embedding-equivalence --allow-dirty --model $HOME/.jvllm/models/embeddinggemma-2-Q8_0.gguf" --no-daemon --stacktrace
 
       - name: Run MiniLM embedding framework integrations
         working-directory: models
