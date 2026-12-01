@@ -172,7 +172,7 @@ public record Qwen35Config(
     return new Qwen35Config(
         architecture,
         requiredInt(metadata, prefix + "embedding_length"),
-        requiredInt(metadata, prefix + "block_count"),
+        decoderBlockCount(metadata, prefix),
         requiredInt(metadata, prefix + "attention.head_count"),
         requiredInt(metadata, prefix + "attention.head_count_kv"),
         requiredInt(metadata, prefix + "attention.key_length"),
@@ -191,7 +191,7 @@ public record Qwen35Config(
         requiredInt(metadata, prefix + "ssm.group_count"),
         requiredInt(metadata, prefix + "ssm.time_step_rank"),
         requiredInt(metadata, prefix + "ssm.inner_size"),
-        requiredInt(metadata, prefix + "full_attention_interval"),
+        fullAttentionInterval(metadata, prefix),
         metadata.getUint32(prefix + "expert_count").orElse(0),
         metadata.getUint32(prefix + "expert_used_count").orElse(0),
         metadata.getUint32(prefix + "expert_feed_forward_length").orElse(0),
@@ -258,6 +258,57 @@ public record Qwen35Config(
         .or(() -> metadata.getInt32(key))
         .orElseThrow(
             () -> new IllegalArgumentException(key + " is present but is not an integer width"));
+  }
+
+  /**
+   * Every how many blocks a full-attention block comes. llama.cpp reads it when present and
+   * otherwise uses 4 (src/models/qwen35moe.cpp and qwen3next.cpp at 7dfa2410): the published
+   * Qwen3-Next-80B-A3B GGUF ({@code unsloth}, Q4_0) carries no {@code full_attention_interval}.
+   * llama.cpp prefers a per-layer {@code attention.recurrent_layers} array when present
+   * (EdgeRock-4B carries one); this decoder places attention by the interval, so such an array must
+   * agree with the interval on every decoder block or the file is refused rather than run on the
+   * wrong layers.
+   */
+  static int fullAttentionInterval(GgufMetadata metadata, String prefix) {
+    int interval = metadata.getUint32(prefix + "full_attention_interval").orElse(4);
+    if (interval < 1) {
+      throw new IllegalArgumentException(
+          prefix + "full_attention_interval must be >= 1, was " + interval);
+    }
+    var recurrent = metadata.getBoolArray(prefix + "attention.recurrent_layers");
+    if (recurrent.isPresent()) {
+      List<Boolean> layers = recurrent.get();
+      int decoderBlocks = decoderBlockCount(metadata, prefix);
+      for (int layer = 0; layer < Math.min(decoderBlocks, layers.size()); layer++) {
+        boolean expected = (layer + 1) % interval != 0;
+        if (layers.get(layer) != expected) {
+          throw new IllegalArgumentException(
+              prefix
+                  + "attention.recurrent_layers disagrees with full_attention_interval "
+                  + interval
+                  + " at block "
+                  + layer);
+        }
+      }
+    }
+    return interval;
+  }
+
+  /**
+   * Blocks the main forward pass runs: {@code block_count} less the multi-token-prediction blocks
+   * appended after them. Qwen3.5-35B-A3B declares {@code block_count} 41 and {@code
+   * nextn_predict_layers} 1; block 40 holds {@code nextn.*} tensors and no attention projection.
+   * llama.cpp runs {@code n_layer() = n_layer_all - n_layer_nextn} layers (src/models/qwen35moe.cpp
+   * at 7dfa2410) and Models does not run the MTP block.
+   */
+  static int decoderBlockCount(GgufMetadata metadata, String prefix) {
+    int blocks = requiredInt(metadata, prefix + "block_count");
+    int nextn = metadata.getUint32(prefix + "nextn_predict_layers").orElse(0);
+    if (nextn < 0 || nextn >= blocks) {
+      throw new IllegalArgumentException(
+          prefix + "nextn_predict_layers " + nextn + " leaves no decoder block of " + blocks);
+    }
+    return blocks - nextn;
   }
 
   private static int requiredInt(GgufMetadata metadata, String key) {
