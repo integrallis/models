@@ -401,6 +401,10 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   MTP head with `nextn.*` tensors and no attention projection. Models counted it as a 41st layer
   and failed to load (`Tensor not found: blk.40.attn_qkv.weight`). It now runs `block_count`
   minus `nextn_predict_layers` layers, as llama.cpp does, and does not run the MTP block.
+- **Qwen3-Next GGUFs without `full_attention_interval` load.** The published
+  Qwen3-Next-80B-A3B GGUF carries no `full_attention_interval`; llama.cpp then uses 4, and Models
+  refused the file. Models now uses 4 too. A per-layer `attention.recurrent_layers` array, which
+  llama.cpp prefers, is checked against the interval and a disagreement is refused.
 - **`logit-dump` compares prompt tokenization as an application tokenizes:** raw prompts through
   `encode(String)`, template text through `encodeControl`, with the first differing index reported.
 

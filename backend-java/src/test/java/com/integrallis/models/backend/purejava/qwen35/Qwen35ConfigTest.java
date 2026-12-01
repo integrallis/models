@@ -20,7 +20,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.models.backend.purejava.gguf.GgufMetadata;
 import com.integrallis.models.backend.purejava.gguf.GgufMetadataValue;
+import com.integrallis.models.backend.purejava.gguf.GgufValueType;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -173,6 +175,37 @@ class Qwen35ConfigTest {
     entries.put("qwen35moe.nextn_predict_layers", uint(1));
 
     assertThat(Qwen35Config.fromMetadata(new GgufMetadata(entries)).numLayers()).isEqualTo(40);
+  }
+
+  /**
+   * The published Qwen3-Next-80B-A3B GGUF (unsloth, Q4_0) has no {@code full_attention_interval};
+   * llama.cpp then uses 4 (src/models/qwen3next.cpp:18 at 7dfa2410). Models required the key and
+   * refused the file (parity run, 2026-12-01).
+   */
+  @Test
+  void aMissingFullAttentionIntervalDefaultsToFour() {
+    Map<String, GgufMetadataValue> entries = moeEntries();
+    entries.remove("qwen35moe.full_attention_interval");
+
+    assertThat(Qwen35Config.fromMetadata(new GgufMetadata(entries)).fullAttentionInterval())
+        .isEqualTo(4);
+  }
+
+  @Test
+  void recurrentLayersThatDisagreeWithTheIntervalAreRefused() {
+    Map<String, GgufMetadataValue> entries = moeEntries();
+    List<GgufMetadataValue> layers = new java.util.ArrayList<>();
+    for (int layer = 0; layer < 40; layer++) {
+      // Every third block full attention, against an interval of 4.
+      layers.add(new GgufMetadataValue.BoolValue((layer + 1) % 3 != 0));
+    }
+    entries.put(
+        "qwen35moe.attention.recurrent_layers",
+        new GgufMetadataValue.ArrayValue(GgufValueType.BOOL, layers));
+
+    assertThatThrownBy(() -> Qwen35Config.fromMetadata(new GgufMetadata(entries)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("recurrent_layers disagrees");
   }
 
   @Test
