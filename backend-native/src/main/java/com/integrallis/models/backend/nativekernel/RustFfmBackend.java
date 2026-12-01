@@ -78,14 +78,7 @@ public final class RustFfmBackend
 
   /** Loads a model with registry-neutral, artifact-qualified recommendations. */
   public static RustFfmBackend load(Path modelPath, BackendConfiguration backendConfiguration) {
-    String configured = System.getProperty(LIBRARY_PATH_PROPERTY);
-    if (configured == null || configured.isBlank()) {
-      configured = System.getenv(LIBRARY_PATH_ENV);
-    }
-    if (configured == null || configured.isBlank()) {
-      return load(modelPath, BundledNativeKernelLibrary.resolve(), backendConfiguration);
-    }
-    return load(modelPath, Path.of(configured), backendConfiguration);
+    return load(modelPath, NativeKernelLibraryLocation.require(), backendConfiguration);
   }
 
   /** Loads a model with an explicit Models native-kernel platform library. */
@@ -134,15 +127,8 @@ public final class RustFfmBackend
   /** Loads a pinned Activated-LoRA adapter with the native kernel and backend recommendations. */
   public static PureJavaBackend loadActivatedAdapter(
       Path modelPath, Path adapterDirectory, BackendConfiguration backendConfiguration) {
-    String configured = System.getProperty(LIBRARY_PATH_PROPERTY);
-    if (configured == null || configured.isBlank()) {
-      configured = System.getenv(LIBRARY_PATH_ENV);
-    }
-    Path libraryPath =
-        configured == null || configured.isBlank()
-            ? BundledNativeKernelLibrary.resolve()
-            : Path.of(configured);
-    return loadActivatedAdapter(modelPath, adapterDirectory, libraryPath, backendConfiguration);
+    return loadActivatedAdapter(
+        modelPath, adapterDirectory, NativeKernelLibraryLocation.require(), backendConfiguration);
   }
 
   /** Loads a pinned Activated-LoRA adapter with an explicit native library. */

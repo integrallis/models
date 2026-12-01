@@ -433,9 +433,16 @@ class PureJavaBackendTest {
       Path adapterDirectory = Files.createDirectory(dir.resolve("tool-adapter"));
       writeNanoAdapter(adapterDirectory, modelPath);
 
+      // loadActivatedAdapter runs on the Vector API kernels, so the baseline must too: load(Path)
+      // takes the native kernel when the library is present (#482), and its Q4_0 arithmetic is not
+      // the Vector API's bit for bit.
       try (PureJavaBackend activated =
               PureJavaBackend.loadActivatedAdapter(modelPath, adapterDirectory);
-          PureJavaBackend baseline = PureJavaBackend.load(modelPath)) {
+          PureJavaBackend baseline =
+              PureJavaBackend.load(
+                  modelPath,
+                  com.integrallis.models.api.BackendConfiguration.empty(),
+                  com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel.none())) {
         assertThat(activated.supportsActivatedBranch()).isTrue();
         assertThat(activated.supportsPortablePrefixes()).isFalse();
         assertThat(activated.portablePrefixCapabilities())

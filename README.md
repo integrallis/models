@@ -244,13 +244,17 @@ Applications that manage
 their own GGUF files, supported Hugging Face directories, or CACT artifacts can
 use the lower-level loaders described in the
 [Using Models guide](https://integrallis.github.io/models/docs/models/current/using-models.html).
-The two loaders take different prefill routes:
+The two loaders take these prefill routes:
 
-- `PureJavaBackend.load(Path)` runs every kernel in Java with the Vector API. It installs no
-  native batched kernel.
+- `PureJavaBackend.load(Path)` installs the bundled Rust projection kernel when `backend-native`
+  and the matching `models-kernels-<platform>` jar are on the runtime classpath, and otherwise runs
+  every kernel in Java with the Vector API. `-Dmodels.purejava.nativeKernels=false` keeps it on the
+  Vector API, and so does passing `GgufBatchedMatrixKernel.none()` to a kernel-taking `load`
+  overload.
 - `RustFfmBackend.load(Path)`, from `backend-native` with the matching
   `models-kernels-<platform>` jar on the runtime classpath, installs the bundled Rust projection
-  kernel. ModelJars loads artifacts qualified on `backend-native` through this loader.
+  kernel and fails when the library is missing. ModelJars loads artifacts qualified on
+  `backend-native` through this loader.
 
 `diagnostics()` on the backend or the pipeline reports which route was taken, in its
 `native-batched-matrix-kernel` and `native-batched-attention-kernel` decisions. Record that

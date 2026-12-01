@@ -82,6 +82,7 @@ import com.integrallis.models.backend.purejava.qwen35.Qwen35ForwardPass;
 import com.integrallis.models.backend.purejava.safetensors.SafetensorsBundle;
 import com.integrallis.models.backend.purejava.spi.BatchedCausalAttentionKernel;
 import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
+import com.integrallis.models.backend.purejava.spi.GgufMatrixKernelProvider;
 import com.integrallis.models.backend.purejava.spi.PureJavaBackendProvider;
 import com.integrallis.models.backend.purejava.tensor.SafetensorsTensorSource;
 import com.integrallis.models.backend.purejava.tokenizer.GgufTokenizer;
@@ -109,8 +110,9 @@ import java.util.ServiceLoader;
 import java.util.Set;
 
 /**
- * Pure Java inference backend that loads a GGUF model and runs Llama-family forward passes without
- * any native dependencies.
+ * Java inference backend that loads a GGUF model and runs its forward passes in Java. Batched
+ * projections run in an injected matrix kernel: {@link #load(Path)} takes the bundled native kernel
+ * when its library is present and the Vector API kernels otherwise (#482).
  */
 public final class PureJavaBackend
     implements GroupedDecisionBackend,
@@ -121,6 +123,16 @@ public final class PureJavaBackend
         PortablePrefixInferenceBackend {
 
   public static final String MAX_CONTEXT_LENGTH_PROPERTY = "models.purejava.maxContextLength";
+
+  /**
+   * Switch for the native batched-matrix kernel {@link #load(Path)} and {@link #load(Path,
+   * BackendConfiguration)} discover (#482). {@code true}, the default, takes the bundled native
+   * kernel when its library is present and falls back to the Vector API kernels when it is absent;
+   * {@code false} keeps those two overloads on the Vector API kernels. Any other value fails the
+   * load. The kernel-taking overloads never discover: passing {@link
+   * GgufBatchedMatrixKernel#none()} to one is the explicit pure-Java route.
+   */
+  public static final String NATIVE_KERNELS_PROPERTY = "models.purejava.nativeKernels";
 
   private static final System.Logger LOGGER = System.getLogger(PureJavaBackend.class.getName());
 
@@ -232,24 +244,122 @@ public final class PureJavaBackend
     return LlavaBackend.load(modelPath, mmprojPath);
   }
 
-  /** Loads a GGUF model file and returns a ready-to-use backend. */
+  /**
+   * Loads a GGUF model file and returns a ready-to-use backend.
+   *
+   * <p>When the bundled native kernel library is present (the {@code backend-native} module and its
+   * platform artifact on the classpath, or {@code models.native.kernels.library} naming a library),
+   * batched projections run in the native kernel {@code RustFfmBackend} opens; otherwise they run
+   * on the Vector API kernels. {@link #NATIVE_KERNELS_PROPERTY}{@code =false} keeps this overload
+   * on the Vector API. The {@code native-batched-matrix-kernel} diagnostic names the route and,
+   * when it is the Vector API, the reason.
+   */
   public static PureJavaBackend load(Path modelPath) {
-    return load(
-        modelPath,
-        ModelMemoryArena.create(),
-        BackendConfiguration.empty(),
-        GgufBatchedMatrixKernel.none(),
-        BatchedCausalAttentionKernel.none());
+    return load(modelPath, BackendConfiguration.empty());
   }
 
-  /** Loads a GGUF model with registry-neutral, artifact-qualified recommendations. */
+  /**
+   * Loads a GGUF model with registry-neutral, artifact-qualified recommendations, taking the native
+   * batched-matrix kernel by default as {@link #load(Path)} does.
+   */
   public static PureJavaBackend load(Path modelPath, BackendConfiguration backendConfiguration) {
+    Objects.requireNonNull(modelPath, "modelPath");
+    Objects.requireNonNull(backendConfiguration, "backendConfiguration");
+    MatrixKernelSelection selection = discoverMatrixKernel(backendConfiguration);
     return load(
         modelPath,
         ModelMemoryArena.create(),
-        Objects.requireNonNull(backendConfiguration, "backendConfiguration"),
-        GgufBatchedMatrixKernel.none(),
-        BatchedCausalAttentionKernel.none());
+        backendConfiguration,
+        selection.kernel(),
+        BatchedCausalAttentionKernel.none(),
+        null,
+        selection.route());
+  }
+
+  /** How the batched matrix kernel reached this backend, for its diagnostic. */
+  private record MatrixKernelRoute(String source, String enabledReason, String disabledReason) {
+    static final MatrixKernelRoute SUPPLIED =
+        new MatrixKernelRoute(
+            "supplied",
+            "a batched projection kernel was supplied at load",
+            "GgufBatchedMatrixKernel.none() was supplied at load; prefill projections run on the"
+                + " Vector API kernels");
+    static final MatrixKernelRoute DISCOVERED =
+        new MatrixKernelRoute(
+            "discovered",
+            "the bundled native batched projection kernel was discovered at load; set -D"
+                + NATIVE_KERNELS_PROPERTY
+                + "=false, or pass GgufBatchedMatrixKernel.none() to a kernel-taking load overload,"
+                + " to run prefill projections on the Vector API kernels",
+            "");
+    static final MatrixKernelRoute SWITCHED_OFF =
+        new MatrixKernelRoute(
+            "switched-off",
+            "",
+            NATIVE_KERNELS_PROPERTY
+                + "=false: native kernel discovery is switched off; prefill projections run on the"
+                + " Vector API kernels");
+
+    static MatrixKernelRoute unavailable(String cause) {
+      return new MatrixKernelRoute(
+          "unavailable",
+          "",
+          "no native kernel library is available ("
+              + cause
+              + "); prefill projections run on the Vector API kernels. Add backend-native and its"
+              + " platform artifact to the runtime classpath, or name a library with"
+              + " models.native.kernels.library");
+    }
+  }
+
+  private record MatrixKernelSelection(GgufBatchedMatrixKernel kernel, MatrixKernelRoute route) {}
+
+  private static boolean nativeKernelsSwitchedOn() {
+    String value = System.getProperty(NATIVE_KERNELS_PROPERTY);
+    if (value == null) return true;
+    return switch (value.strip()) {
+      case "true" -> true;
+      case "false" -> false;
+      default ->
+          throw new IllegalArgumentException(
+              NATIVE_KERNELS_PROPERTY + " must be true or false: " + value);
+    };
+  }
+
+  /**
+   * Finds the default batched matrix kernel through {@link GgufMatrixKernelProvider}, the discovery
+   * {@code backend-native} already supplies to the multimodal decoders. A provider's absent library
+   * is a fallback with its reason recorded; a present library that fails to open is thrown.
+   */
+  private static MatrixKernelSelection discoverMatrixKernel(BackendConfiguration configuration) {
+    if (!nativeKernelsSwitchedOn()) {
+      return new MatrixKernelSelection(
+          GgufBatchedMatrixKernel.none(), MatrixKernelRoute.SWITCHED_OFF);
+    }
+    List<String> reasons = new ArrayList<>();
+    try {
+      for (GgufMatrixKernelProvider provider :
+          ServiceLoader.load(
+              GgufMatrixKernelProvider.class, PureJavaBackend.class.getClassLoader())) {
+        GgufMatrixKernelProvider.DefaultKernel found = provider.openDefault(configuration);
+        if (found.kernel().isPresent()) {
+          return new MatrixKernelSelection(
+              found.kernel().orElseThrow(), MatrixKernelRoute.DISCOVERED);
+        }
+        reasons.add(found.unavailableReason());
+      }
+    } catch (ServiceConfigurationError failure) {
+      LOGGER.log(
+          System.Logger.Level.WARNING,
+          "Native kernel discovery failed; using the Vector API: {0}",
+          failure.getClass().getSimpleName());
+      reasons.add("kernel provider discovery failed: " + failure.getClass().getSimpleName());
+    }
+    if (reasons.isEmpty()) {
+      reasons.add("no " + GgufMatrixKernelProvider.class.getSimpleName() + " is on the classpath");
+    }
+    return new MatrixKernelSelection(
+        GgufBatchedMatrixKernel.none(), MatrixKernelRoute.unavailable(String.join("; ", reasons)));
   }
 
   /**
@@ -413,6 +523,25 @@ public final class PureJavaBackend
       GgufBatchedMatrixKernel batchedMatrixKernel,
       BatchedCausalAttentionKernel batchedAttentionKernel,
       Path activatedAdapterDirectory) {
+    return load(
+        modelPath,
+        arenaOwner,
+        backendConfiguration,
+        batchedMatrixKernel,
+        batchedAttentionKernel,
+        activatedAdapterDirectory,
+        MatrixKernelRoute.SUPPLIED);
+  }
+
+  private static PureJavaBackend load(
+      Path modelPath,
+      ModelMemoryArena arenaOwner,
+      BackendConfiguration backendConfiguration,
+      GgufBatchedMatrixKernel batchedMatrixKernel,
+      BatchedCausalAttentionKernel batchedAttentionKernel,
+      Path activatedAdapterDirectory,
+      MatrixKernelRoute matrixKernelRoute) {
+    Objects.requireNonNull(matrixKernelRoute, "matrixKernelRoute");
     Objects.requireNonNull(arenaOwner, "arenaOwner");
     Objects.requireNonNull(backendConfiguration, "backendConfiguration");
     Objects.requireNonNull(batchedMatrixKernel, "batchedMatrixKernel");
@@ -583,6 +712,7 @@ public final class PureJavaBackend
                           loaded.executionPlan().diagnostics(), loaded.decoder())),
                   tokenizer),
               batchedMatrixKernel,
+              matrixKernelRoute,
               batchedAttentionKernel);
 
       return new PureJavaBackend(
@@ -1471,9 +1601,11 @@ public final class PureJavaBackend
     if (!batchedAttentionKernel.supportsPortableState())
       return PortablePrefixCapabilities.unsupported(
           PortablePrefixCapabilities.Status.ATTENTION_STATE_UNSUPPORTED);
-    if (!batchedMatrixKernel.supportsPortablePrefixes())
-      return PortablePrefixCapabilities.unsupported(
-          PortablePrefixCapabilities.Status.MATRIX_KERNEL_UNSUPPORTED);
+    // MATRIX_KERNEL_UNSUPPORTED for a kernel that has not opted in; NATIVE_IDENTITY_UNAVAILABLE for
+    // a native kernel that could not establish the identity of the library it loaded (#482).
+    var matrixBlocker = batchedMatrixKernel.portablePrefixBlocker();
+    if (matrixBlocker.isPresent())
+      return PortablePrefixCapabilities.unsupported(matrixBlocker.orElseThrow());
     return PortablePrefixCapabilities.supported(truncation);
   }
 
@@ -2117,15 +2249,17 @@ public final class PureJavaBackend
   public static final String NATIVE_BATCHED_ATTENTION_KERNEL = "native-batched-attention-kernel";
 
   /**
-   * Records which batched kernels this backend was given, so a published measurement can name its
-   * route (#482). {@link #load(Path)} and {@link #load(Path, BackendConfiguration)} supply neither,
-   * and prefill then runs on the Vector API kernels; the ModelJars route and the kernel-taking
-   * overloads supply native ones. The decision says what was installed, not which projections a
-   * kernel accepted: a supplied kernel may still decline individual shapes.
+   * Records which batched kernels this backend was given and how, so a published measurement can
+   * name its route (#482). {@link #load(Path)} and {@link #load(Path, BackendConfiguration)}
+   * discover the bundled native matrix kernel ({@code source=discovered}), or report why they run
+   * on the Vector API kernels ({@code unavailable}, {@code switched-off}); the kernel-taking
+   * overloads report {@code supplied}. The decision says what was installed, not which projections
+   * a kernel accepted: an installed kernel may still decline individual shapes.
    */
   private static BackendDiagnostics kernelDiagnostics(
       BackendDiagnostics diagnostics,
       GgufBatchedMatrixKernel batchedMatrixKernel,
+      MatrixKernelRoute matrixKernelRoute,
       BatchedCausalAttentionKernel batchedAttentionKernel) {
     List<OptimizationDecision> optimizations = new ArrayList<>(diagnostics.optimizations());
     boolean matrixInstalled = batchedMatrixKernel != GgufBatchedMatrixKernel.none();
@@ -2134,11 +2268,13 @@ public final class PureJavaBackend
             NATIVE_BATCHED_MATRIX_KERNEL,
             matrixInstalled ? OptimizationStatus.ENABLED : OptimizationStatus.DISABLED,
             matrixInstalled
-                ? "a batched projection kernel was supplied at load"
-                : "no batched projection kernel was supplied at load; prefill projections run on"
-                    + " the Vector API kernels. Pass one to a kernel-taking load overload, or open"
-                    + " the model through ModelJars",
-            Map.of("implementation", batchedMatrixKernel.implementation())));
+                ? matrixKernelRoute.enabledReason()
+                : matrixKernelRoute.disabledReason(),
+            Map.of(
+                "implementation",
+                batchedMatrixKernel.implementation(),
+                "source",
+                matrixKernelRoute.source())));
     boolean attentionInstalled = batchedAttentionKernel != BatchedCausalAttentionKernel.none();
     optimizations.add(
         new OptimizationDecision(

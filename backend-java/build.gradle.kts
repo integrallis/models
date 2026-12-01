@@ -48,11 +48,36 @@ tasks.register<Test>("portableQwen35ModelTest") {
     }
 }
 
+// #482: portable prefixes on the native route PureJavaBackend.load(Path) takes by default, on real
+// Qwen3 0.6B Q4_0 weights. Not part of check, because it downloads the fixture;
+// NativeRoutePortablePrefixTest covers the same contract on a synthetic Q4_0 model in
+// testWithNativeKernels.
+tasks.register<Test>("nativeRoutePortablePrefixModelTest") {
+    group = "verification"
+    description = "Verify portable prefixes on the default native route against Qwen3 0.6B Q4_0"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("integration") }
+    filter { includeTestsMatching("*.NativeRoutePortablePrefixModelTest") }
+    dependsOn(":backend-native:cargoBuildRelease", "downloadQwen306BQ40Model")
+    maxParallelForks = 1
+    maxHeapSize = "4g"
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
+    doFirst {
+        systemProperty("models.native.kernels.library",
+            project(":backend-native").tasks.named("cargoBuildRelease").get().outputs.files.singleFile.absolutePath)
+    }
+}
+
 // The default test suite, run again with the host native library discoverable. The release build
 // compiles that library before `build`, so backends that discover kernels through ServiceLoader
-// (LlavaBackend.load) take the native route there and the Vector API route everywhere else. The
-// 0.5.24 dry run failed on four LLaVA portable-prefix tests that assumed the Vector API route and
-// had passed every PR check; this task makes CI run the release build's route.
+// (LlavaBackend.load, and since #482 PureJavaBackend.load(Path)) take the native route there and
+// the Vector API route everywhere else. The 0.5.24 dry run failed on four LLaVA portable-prefix
+// tests that assumed the Vector API route and had passed every PR check; this task makes CI run the
+// release build's route.
 val testWithNativeKernels = tasks.register<Test>("testWithNativeKernels") {
     group = "verification"
     description = "Run the default test suite with the host native kernel library discoverable"

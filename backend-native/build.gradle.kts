@@ -20,6 +20,8 @@ dependencies {
     api(project(":models-backend-onnx"))
     implementation("com.integrallis:vectors-core:${providers.gradleProperty("vectorsVersion").get()}")
     testImplementation(project(":models-runtime"))
+    // Nano GGUF fixtures for real backends over the native kernel (#482).
+    testImplementation(project(":models-test"))
 }
 
 val rustProjectDirectory = layout.projectDirectory.dir("src/main/rust/model-kernels")

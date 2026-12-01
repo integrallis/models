@@ -49,6 +49,34 @@ All notable changes to models are documented here.
   threads against its old 6 (pair 24.11 against 21.26 ms, batch of six 171.12 against 138.00 ms),
   so it keeps its old default of two fewer than the logical processors above four. A hybrid host
   was not measured.
+- **`PureJavaBackend.load(Path)` and `load(Path, BackendConfiguration)` take the bundled native
+  batched-matrix kernel by default (#482).** When `backend-native` and its
+  `models-kernels-<platform>` jar are on the runtime classpath, or `models.native.kernels.library`
+  names a library, these loaders open the Rust projection kernel that `RustFfmBackend.load(Path)`
+  opens, with the same library lookup and settings. Every route that ends in them takes it too,
+  including `PureJavaBackend.loadAutomatic` and `CatalogBackends`, and with them the Spring Boot
+  starter. When the library is absent they fall back to the Vector API kernels. The
+  `native-batched-matrix-kernel` diagnostic reports `ENABLED` with `source=discovered`, or
+  `DISABLED` with `source=unavailable` or `switched-off` and the reason. A library that is present
+  but fails to open fails the load. Opt out with `-Dmodels.purejava.nativeKernels=false` (any value
+  other than `true` or `false` fails the load), or pass `GgufBatchedMatrixKernel.none()` to a
+  kernel-taking `load` overload. `models-bench --backend pure-java` and the other bench arms named
+  `pure-java` pass `none()`, so they still measure the Vector API route. Measured in the q482 timing
+  gate on a dedicated Hetzner CCX33 with Qwen2.5-1.5B Q4_K_M and 8 threads, `load(Path)` without
+  the kernel against `RustFfmBackend.load(Path)`: prefill 27.9 s against 2.47 s (11.3x and 11.8x in
+  the two ABBA blocks), time per decoded token 78% lower, noise at most 2.5%. Raw data:
+  `benchmark-results/2026-12-dedicated-box/raw/q482/`; protocol: the q482 section of
+  `benchmark-results/2026-12-dedicated-box/README.md`.
+- **Portable prefixes work on the native matrix-kernel route (#482).** The kernel's prefix identity
+  is now the SHA-256 of the library bytes read when it opened, rather than of whatever the path
+  holds when a prefix is exported, plus the native ABI version, the Q8_0 activation mode, the
+  worker and decode-worker counts, the poll budget and the vector capabilities that select its BF16
+  and DeltaNet routes. A kernel whose library bytes could not be read reports
+  `NATIVE_IDENTITY_UNAVAILABLE`, through the new `GgufBatchedMatrixKernel.portablePrefixBlocker()`.
+  Prefixes move between backends on the same library and settings, and are refused between
+  different libraries, different settings, and the native and Vector API routes in either
+  direction. The LLaVA image-prefill kernel still reports `MATRIX_KERNEL_UNSUPPORTED`. Prefixes
+  exported by earlier releases from a native kernel are refused on import.
 
 ## [0.5.24] - 2026-11-30
 

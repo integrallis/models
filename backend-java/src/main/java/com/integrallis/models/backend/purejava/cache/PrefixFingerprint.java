@@ -54,9 +54,31 @@ public final class PrefixFingerprint {
 
   public static String of(Path model, String configuration, Class<?>... implementations)
       throws IOException {
+    return of(fileDigest(model), configuration, implementations);
+  }
+
+  /**
+   * As {@link #of(Path, String, Class[])}, for an artifact whose SHA-256 was taken earlier: a
+   * native library's identity is the content read when it was opened, not whatever the path holds
+   * later.
+   */
+  public static String ofArtifactDigest(
+      String artifactSha256, String configuration, Class<?>... implementations) throws IOException {
+    byte[] artifact = HexFormat.of().parseHex(artifactSha256);
+    if (artifact.length != 32) throw new IllegalArgumentException("not a SHA-256 digest");
+    return of(artifact, configuration, implementations);
+  }
+
+  /** The SHA-256 of a file's content, as lowercase hex. */
+  public static String sha256Hex(Path file) throws IOException {
+    return HexFormat.of().formatHex(fileDigest(file));
+  }
+
+  private static String of(byte[] artifactDigest, String configuration, Class<?>... implementations)
+      throws IOException {
     MessageDigest digest = sha256();
     digest.update("models-portable-kv-f32-v1\n".getBytes(StandardCharsets.UTF_8));
-    digest.update(fileDigest(model));
+    digest.update(artifactDigest);
     digest.update(configuration.getBytes(StandardCharsets.UTF_8));
     for (Class<?> implementation : implementations) {
       digest.update(implementation.getName().getBytes(StandardCharsets.UTF_8));

@@ -27,6 +27,23 @@ public interface GgufBatchedMatrixKernel extends AutoCloseable {
     return false;
   }
 
+  /**
+   * Why this kernel cannot identify its portable-prefix arithmetic, or empty when it can.
+   *
+   * <p>The default derives the answer from {@link #supportsPortablePrefixes()}: a kernel that has
+   * not opted in reports {@code MATRIX_KERNEL_UNSUPPORTED}. A native kernel that has opted in but
+   * could not establish the identity of the library it loaded reports {@code
+   * NATIVE_IDENTITY_UNAVAILABLE}. Implementations keep this consistent with {@link
+   * #supportsPortablePrefixes()}.
+   */
+  default java.util.Optional<com.integrallis.models.api.PortablePrefixCapabilities.Status>
+      portablePrefixBlocker() {
+    return supportsPortablePrefixes()
+        ? java.util.Optional.empty()
+        : java.util.Optional.of(
+            com.integrallis.models.api.PortablePrefixCapabilities.Status.MATRIX_KERNEL_UNSUPPORTED);
+  }
+
   /** Stable exact implementation/configuration identity, never a display name or native path. */
   default String portablePrefixFingerprint() throws java.io.IOException {
     throw new UnsupportedOperationException("kernel does not identify portable prefix arithmetic");

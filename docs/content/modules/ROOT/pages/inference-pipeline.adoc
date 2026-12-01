@@ -258,8 +258,17 @@ length can be retained without recomputation. Dense `qwen35` graphs without memo
 report `RETAINED_CHECKPOINTS`. Each Qwen checkpoint retains its captured boundary only;
 requesting a shorter length fails explicitly. The first blocking condition is reported for
 other configurations: unsupported decoder state, unavailable model identity, activated-adapter
-state, attention-kernel state that does not support portable serialization, or a matrix kernel
-that has not opted in for its current state and arithmetic.
+state, attention-kernel state that does not support portable serialization, a matrix kernel
+that has not opted in for its current state and arithmetic, or a native matrix kernel whose
+library identity could not be established (`NATIVE_IDENTITY_UNAVAILABLE`).
+
+The bundled native matrix kernel, which `PureJavaBackend.load(Path)` takes when its library is
+present, supports portable prefixes. Its identity is the SHA-256 of the library bytes it loaded,
+the native ABI version and the kernel settings that change arithmetic, including the worker
+count. A prefix therefore moves only between backends running the same library with the same
+settings. An import from the native route into the Vector API route is refused, and so is the
+reverse, because the two do not promise bit-identical KV state. The LLaVA image-prefill
+kernel still reports `MATRIX_KERNEL_UNSUPPORTED`.
 
 A portable prefix is session state, and sessions run on the Java KV cache: the batched
 attention kernel serves only a backend's default sequence. A prefix therefore carries no native

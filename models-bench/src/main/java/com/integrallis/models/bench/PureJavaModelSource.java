@@ -46,20 +46,24 @@ record PureJavaModelSource(String identity, Path artifact) {
     return new PureJavaModelSource(identity, Path.of(identity));
   }
 
+  /**
+   * Loads on the Vector API kernels, chosen explicitly: {@code --backend pure-java} is that route
+   * (q482's arm A), so it passes {@link GgufBatchedMatrixKernel#none()} instead of taking the
+   * native kernel {@code PureJavaBackend.load(Path)} discovers when the library is present (#482).
+   */
   PureJavaBackend load() {
-    return PureJavaBackend.load(artifact);
+    return PureJavaBackend.load(artifact, GgufBatchedMatrixKernel.none());
   }
 
   /**
-   * Loads with an injected native kernel when one is installed, which is the route the product
-   * takes.
+   * Loads with an injected native kernel when one is installed, the multimodal decoders' route.
    *
-   * <p>{@link #load()} passes no kernel, so every profile taken through it measures the pure-Java
-   * Panama path. That is a legitimate thing to profile and remains the default, but it is not what
-   * a qualified model runs: a profile of an 8-thread LLaVA decode taken through {@link #load()}
-   * spends 9,780 of 11,204 samples in {@code ggufQ4_KQ8_KLongOffsetRowDot} and only 43 in native
-   * frames, because the Rust kernel was never opened. Reading that as production behaviour is the
-   * mistake this method exists to prevent.
+   * <p>{@link #load()} passes {@code none()}, so every profile taken through it measures the
+   * pure-Java Panama path. That is a legitimate thing to profile, but it is not what a qualified
+   * model runs: a profile of an 8-thread LLaVA decode taken through {@link #load()} spends 9,780 of
+   * 11,204 samples in {@code ggufQ4_KQ8_KLongOffsetRowDot} and only 43 in native frames, because
+   * the Rust kernel was never opened. Reading that as production behaviour is the mistake this
+   * method exists to prevent.
    *
    * <p>Mirrors {@code LlavaBackend.decoder()}: the first {@link GgufMatrixKernelProvider} that
    * answers supplies both the matrix and attention kernels, so there is no compile-time dependency

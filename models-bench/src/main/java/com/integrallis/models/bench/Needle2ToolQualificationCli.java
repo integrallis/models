@@ -22,6 +22,7 @@ import com.integrallis.models.api.ModelPrompt;
 import com.integrallis.models.api.SamplingOptions;
 import com.integrallis.models.api.ToolSpec;
 import com.integrallis.models.backend.purejava.PureJavaBackend;
+import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
 import com.integrallis.models.runtime.GenerationLoop;
 import com.integrallis.models.runtime.InModelContrastiveEmbeddingBackend;
 import com.integrallis.models.runtime.ToolCallTokenConstraints;
@@ -139,7 +140,8 @@ final class Needle2ToolQualificationCli {
     List<Needle2ToolQualification.CaseResult> results = new ArrayList<>();
     BackendDiagnostics diagnostics;
     long loadStart = System.nanoTime();
-    try (PureJavaBackend backend = PureJavaBackend.load(configuration.model())) {
+    try (PureJavaBackend backend =
+        PureJavaBackend.load(configuration.model(), GgufBatchedMatrixKernel.none())) {
       double loadMillis = (System.nanoTime() - loadStart) / 1_000_000.0;
       System.out.printf("loaded %s in %.1f ms%n", MODEL_ID, loadMillis);
       GenerationLoop generation = new GenerationLoop(backend);
