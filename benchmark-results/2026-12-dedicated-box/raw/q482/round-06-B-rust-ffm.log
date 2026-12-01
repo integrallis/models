@@ -1,0 +1,18 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 01, 2026 12:56:12 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 12:56:12 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+trial 1/10: ok ttft=2504.5ms decode=31.55 tok/s
+trial 2/10: ok ttft=2540.1ms decode=31.61 tok/s
+trial 3/10: ok ttft=2498.0ms decode=31.64 tok/s
+trial 4/10: ok ttft=2474.7ms decode=31.67 tok/s
+trial 5/10: ok ttft=2487.3ms decode=31.50 tok/s
+trial 6/10: ok ttft=2525.4ms decode=31.73 tok/s
+trial 7/10: ok ttft=2492.3ms decode=31.66 tok/s
+trial 8/10: ok ttft=2484.9ms decode=31.54 tok/s
+trial 9/10: ok ttft=2491.6ms decode=31.74 tok/s
+trial 10/10: ok ttft=2439.5ms decode=31.84 tok/s
+qwen2_5_1_5b_instruct_q4_k_m_gguf rust-ffm: tier=OFFLINE load=562.9ms p95-ttft=2540.1ms p50-decode=31.64 tok/s p95-tpot=31.7ms peak-rss=1699713024 bytes
+report: /root/models/benchmark-results/2026-12-dedicated-box/raw/q482/round-06-B-rust-ffm.json
+meta: /root/models/benchmark-results/2026-12-dedicated-box/raw/q482/round-06-B-rust-ffm.meta.json

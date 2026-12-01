@@ -1,0 +1,236 @@
+Downloading https://services.gradle.org/distributions/gradle-9.4.1-all.zip
+......................10%.......................20%.......................30%......................40%.......................50%.......................60%......................70%.......................80%.......................90%.......................100%
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+
+Welcome to Gradle 9.4.1!
+
+Here are the highlights of this release:
+ - Java 26 support
+ - Non-class-based JVM tests
+ - Enhanced console progress bar
+
+For more details see https://docs.gradle.org/9.4.1/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :models-api:compileJava
+> Task :backend-java:compileJava
+> Task :backend-cuda:compileJava
+> Task :writeReleaseDependencyManifest
+> Task :backend-cuda:processResources
+> Task :backend-cuda:classes
+> Task :backend-cuda:jar
+> Task :backend-java:processResources
+> Task :backend-java:classes
+> Task :backend-java:jar
+> Task :models-backend-onnx:compileJava
+> Task :backend-native:compileJava
+> Task :backend-native:processResources
+> Task :backend-native:classes
+> Task :backend-native:jar
+
+> Task :backend-native:cargoBuildRelease
+info: syncing channel updates for '1.96.0-x86_64-unknown-linux-gnu'
+info: latest update on 2026-05-28, rust version 1.96.0 (ac68faa20 2026-05-25)
+info: downloading component 'clippy'
+info: downloading component 'rustfmt'
+info: installing component 'clippy'
+info: installing component 'rustfmt'
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded autocfg v1.5.1
+  Downloaded fnv v1.0.7
+  Downloaded either v1.19.0
+  Downloaded darling_macro v0.20.11
+  Downloaded strsim v0.11.1
+  Downloaded version_check v0.9.5
+  Downloaded zmij v1.0.23
+  Downloaded unicode-ident v1.0.27
+  Downloaded serde_derive v1.0.229
+  Downloaded unicode_categories v0.1.1
+  Downloaded unicode-segmentation v1.13.3
+  Downloaded rand v0.9.5
+  Downloaded nom v7.1.3
+  Downloaded cc v1.10.0
+  Downloaded serde_json v1.0.154
+  Downloaded tokenizers v0.22.2
+  Downloaded regex v1.13.1
+  Downloaded esaxx-rs v0.1.10
+  Downloaded rayon v1.12.0
+  Downloaded itertools v0.14.0
+  Downloaded minimal-lexical v0.2.1
+  Downloaded syn v2.0.119
+  Downloaded syn v3.0.9
+  Downloaded zerocopy v0.8.63
+  Downloaded regex-syntax v0.8.11
+  Downloaded memchr v2.8.3
+  Downloaded serde_core v1.0.229
+  Downloaded serde v1.0.229
+  Downloaded rayon-core v1.13.0
+  Downloaded compact_str v0.9.1
+  Downloaded aho-corasick v1.1.5
+  Downloaded unicode-normalization-alignments v0.1.12
+  Downloaded darling_core v0.20.11
+  Downloaded ryu v1.0.23
+  Downloaded proc-macro2 v1.0.107
+  Downloaded spm_precompiled v0.1.4
+  Downloaded paste v1.0.15
+  Downloaded once_cell v1.21.4
+  Downloaded regex-automata v0.4.18
+  Downloaded matrixmultiply v0.3.11
+  Downloaded log v0.4.35
+  Downloaded getrandom v0.3.4
+  Downloaded derive_builder_core v0.20.2
+  Downloaded onig_sys v69.9.3
+  Downloaded darling v0.20.11
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded thiserror-impl v2.0.21
+  Downloaded thiserror v2.0.21
+  Downloaded smallvec v1.16.4
+  Downloaded libc v0.2.191
+  Downloaded shlex v2.0.1
+  Downloaded rustversion v1.0.23
+  Downloaded rand_core v0.9.5
+  Downloaded quote v1.0.47
+  Downloaded ppv-lite86 v0.2.21
+  Downloaded pkg-config v0.3.34
+  Downloaded pastey v0.2.3
+  Downloaded onig v6.5.3
+  Downloaded find-msvc-tools v0.1.15
+  Downloaded derive_builder v0.20.2
+  Downloaded dary_heap v0.3.9
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded static_assertions v1.1.0
+  Downloaded rayon-cond v0.4.0
+  Downloaded rawpointer v0.2.1
+  Downloaded rand_chacha v0.9.0
+  Downloaded monostate-impl v0.1.18
+  Downloaded macro_rules_attribute-proc_macro v0.2.3
+  Downloaded castaway v0.2.4
+  Downloaded monostate v0.1.18
+  Downloaded macro_rules_attribute v0.2.3
+  Downloaded itoa v1.0.18
+  Downloaded ident_case v1.0.1
+  Downloaded derive_builder_macro v0.20.2
+  Downloaded cfg-if v1.0.5
+  Downloaded bitflags v2.13.2
+  Downloaded base64 v0.13.1
+  Downloaded ahash v0.8.12
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling libc v0.2.191
+   Compiling crossbeam-utils v0.8.23
+   Compiling cfg-if v1.0.5
+   Compiling serde v1.0.229
+   Compiling zerocopy v0.8.63
+   Compiling fnv v1.0.7
+   Compiling ident_case v1.0.1
+   Compiling getrandom v0.3.4
+   Compiling crossbeam-epoch v0.9.21
+   Compiling memchr v2.8.3
+   Compiling strsim v0.11.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling crossbeam-deque v0.8.8
+   Compiling cc v1.10.0
+   Compiling rayon-core v1.13.0
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling rustversion v1.0.23
+   Compiling pkg-config v0.3.34
+   Compiling either v1.19.0
+   Compiling zmij v1.0.23
+   Compiling version_check v0.9.5
+   Compiling rand_core v0.9.5
+   Compiling ahash v0.8.12
+   Compiling aho-corasick v1.1.5
+   Compiling onig_sys v69.9.3
+   Compiling regex-syntax v0.8.11
+   Compiling minimal-lexical v0.2.1
+   Compiling once_cell v1.21.4
+   Compiling thiserror v2.0.21
+   Compiling esaxx-rs v0.1.10
+   Compiling itoa v1.0.18
+   Compiling serde_json v1.0.154
+   Compiling paste v1.0.15
+   Compiling autocfg v1.5.1
+   Compiling serde_derive v1.0.229
+   Compiling thiserror-impl v2.0.21
+   Compiling matrixmultiply v0.3.11
+   Compiling nom v7.1.3
+   Compiling darling_core v0.20.11
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand_chacha v0.9.0
+   Compiling monostate-impl v0.1.18
+   Compiling regex-automata v0.4.18
+   Compiling rayon v1.12.0
+   Compiling castaway v0.2.4
+   Compiling itertools v0.14.0
+   Compiling smallvec v1.16.4
+   Compiling bitflags v2.13.2
+   Compiling base64 v0.13.1
+   Compiling pastey v0.2.3
+   Compiling static_assertions v1.1.0
+   Compiling ryu v1.0.23
+   Compiling darling_macro v0.20.11
+   Compiling unicode-segmentation v1.13.3
+   Compiling macro_rules_attribute-proc_macro v0.2.3
+   Compiling compact_str v0.9.1
+   Compiling darling v0.20.11
+   Compiling derive_builder_core v0.20.2
+   Compiling macro_rules_attribute v0.2.3
+   Compiling dary_heap v0.3.9
+   Compiling spm_precompiled v0.1.4
+   Compiling unicode-normalization-alignments v0.1.12
+   Compiling monostate v0.1.18
+   Compiling rand v0.9.5
+   Compiling regex v1.13.1
+   Compiling rayon-cond v0.4.0
+   Compiling derive_builder_macro v0.20.2
+   Compiling derive_builder v0.20.2
+   Compiling log v0.4.35
+   Compiling unicode_categories v0.1.1
+   Compiling rawpointer v0.2.1
+   Compiling onig v6.5.3
+   Compiling tokenizers v0.22.2
+   Compiling jmodels-kernels v0.5.24 (/opt/models-campaign/arms/q482/backend-native/src/main/rust/model-kernels)
+    Finished `release` profile [optimized] target(s) in 57.64s
+
+> Task :backend-native:verifyNativeBuildPlatform
+> Task :backend-native:prepareNativePlatformResources
+> Task :backend-native:nativePlatformJar
+> Task :models-api:processResources
+> Task :models-api:classes
+> Task :models-api:jar
+> Task :models-backend-onnx:processResources
+> Task :models-backend-onnx:classes
+> Task :models-backend-onnx:jar
+> Task :models-decisions:compileJava
+> Task :models-runtime:compileJava
+> Task :models-router:compileJava
+> Task :models-bench:compileJava
+> Task :models-bench:processResources
+> Task :models-bench:classes
+> Task :models-bench:jar
+> Task :models-decisions:processResources
+> Task :models-decisions:classes
+> Task :models-decisions:jar
+> Task :models-router:processResources
+> Task :models-router:classes
+> Task :models-router:jar
+> Task :models-runtime:processResources
+> Task :models-runtime:classes
+> Task :models-runtime:jar
+> Task :models-bench:startScripts
+> Task :models-bench:installDist
+
+BUILD SUCCESSFUL in 2m 21s
+34 actionable tasks: 34 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html

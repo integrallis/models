@@ -1,0 +1,563 @@
+{
+  "schemaVersion" : 5,
+  "createdAt" : "2026-12-01T00:54:41.130669771Z",
+  "backend" : "pure-java",
+  "backendVersion" : "development",
+  "modelId" : "qwen2_5_1_5b_instruct_q4_k_m_gguf",
+  "model" : "/root/.jvllm/models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+  "artifactSha256" : "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "artifactSizeBytes" : 1117320736,
+  "run" : {
+    "promptSha256" : "d5ba4018d8946e2366792408f726cc1ae391c14b63145b3d331676071d91937d",
+    "promptStrategy" : "sha256-nonce-prefix-v1",
+    "maxTokens" : 32,
+    "warmups" : 2,
+    "iterations" : 10,
+    "contextLength" : 2048,
+    "threads" : 8,
+    "temperature" : 0.0,
+    "topK" : 1,
+    "topP" : 1.0,
+    "repetitionPenalty" : 1.0,
+    "rawPrompt" : true,
+    "seed" : 42
+  },
+  "environment" : {
+    "host" : "models-box-2026-12",
+    "osName" : "Linux",
+    "osVersion" : "6.8.0-151-generic",
+    "architecture" : "amd64",
+    "cpuModel" : "AMD EPYC-Milan Processor",
+    "processors" : 8,
+    "physicalMemoryBytes" : 32857411584,
+    "maxHeapBytes" : 8589934592,
+    "javaVersion" : "25.0.3",
+    "javaVendor" : "Eclipse Adoptium",
+    "vmName" : "OpenJDK 64-Bit Server VM"
+  },
+  "backendDiagnostics" : {
+    "backend" : "pure-java",
+    "planVersion" : "pure-java-v20",
+    "environment" : {
+      "vm-vendor" : "Eclipse Adoptium",
+      "java-feature" : "25",
+      "tokenizer.pre" : "qwen2",
+      "gguf-chunks-per-thread" : "2",
+      "model-architecture" : "qwen2",
+      "gguf-parallel" : "true",
+      "compiler" : "hotspot-c2",
+      "end-of-generation.chat-template" : "resolved:151645",
+      "active-vector-bits" : "256",
+      "vector-api" : "true",
+      "os" : "Linux",
+      "processors" : "8",
+      "fast-scalar-fma" : "true",
+      "end-of-generation.151645" : "tokenizer.ggml.eos_token_id,vocabulary-text,chat-template-end-of-turn",
+      "vector-provider" : "PanamaVectorUtilSupport",
+      "end-of-generation.151643" : "vocabulary-text",
+      "performance-cliff.fused-grouped-attention-disabled" : "architecture=qwen2, group-size=6",
+      "vm-name" : "OpenJDK 64-Bit Server VM",
+      "java-version" : "25.0.3",
+      "vm-version" : "25.0.3+9-LTS",
+      "fast-vector-fma" : "true",
+      "gguf-executor" : "countdown",
+      "performance-cliffs" : "fused-grouped-attention-disabled",
+      "cpu-model" : "AMD EPYC-Milan Processor",
+      "projection-layers" : "28",
+      "end-of-generation-token-ids" : "151643,151645",
+      "gguf-threads" : "4",
+      "sve" : "false",
+      "preferred-vector-bits" : "256",
+      "tokenizer.pre.implemented" : "true",
+      "q4-short-pairwise-supported" : "true",
+      "architecture" : "amd64",
+      "q4-unsigned-pairwise-supported" : "true"
+    },
+    "optimizations" : [ {
+      "id" : "grouped-projections",
+      "status" : "ENABLED",
+      "reason" : "loaded tensor topology has a retained grouped projection kernel",
+      "settings" : {
+        "implementation" : "vector-api",
+        "gate-up" : "grouped",
+        "qkv" : "grouped"
+      }
+    }, {
+      "id" : "mixed-k-projections",
+      "status" : "ENABLED",
+      "reason" : "eligible projections share one Q8_K quantization and row dispatch",
+      "settings" : {
+        "eligible-layers" : "14",
+        "formats" : "Q4_K,Q4_K,Q6_K"
+      }
+    }, {
+      "id" : "q4-kernel",
+      "status" : "UNSUPPORTED",
+      "reason" : "the loaded model has no Q4_0 projection tensors",
+      "settings" : {
+        "architecture" : "amd64",
+        "compiler" : "hotspot-c2",
+        "requested" : "widened",
+        "short-supported" : "true",
+        "java-feature" : "25",
+        "active-vector-bits" : "256",
+        "unsigned-supported" : "true",
+        "os" : "Linux"
+      }
+    }, {
+      "id" : "batched-prefill",
+      "status" : "ENABLED",
+      "reason" : "all loaded projection tensors have retained batched kernels",
+      "settings" : {
+        "batch-size" : "32"
+      }
+    }, {
+      "id" : "q6-batched-kernel",
+      "status" : "DISABLED",
+      "reason" : "models.purejava.q6BatchedKernel selects one-query blocks",
+      "settings" : {
+        "active-vector-bits" : "256",
+        "requested-kernel" : "one-query-block",
+        "kernel" : "one-query-block",
+        "architecture" : "amd64",
+        "batch-size" : "32"
+      }
+    }, {
+      "id" : "final-layer-prefill-pruning",
+      "status" : "UNSUPPORTED",
+      "reason" : "the final-layer FFN layout has no controlled exactness and performance gate",
+      "settings" : {
+        "formats" : "Q4_K,Q4_K,Q6_K",
+        "output-rows" : "all"
+      }
+    }, {
+      "id" : "final-layer-kv-only-prefill",
+      "status" : "UNSUPPORTED",
+      "reason" : "the final-layer attention layout has no controlled exactness and performance gate",
+      "settings" : {
+        "unused-rows" : "full-attention",
+        "formats" : "Q4_K,Q4_K,Q6_K,Q4_K"
+      }
+    }, {
+      "id" : "batched-attention-scores",
+      "status" : "ENABLED",
+      "reason" : "the model profile selected exact two-row key scoring",
+      "settings" : {
+        "rows-per-group" : "2"
+      }
+    }, {
+      "id" : "batched-attention-values",
+      "status" : "ENABLED",
+      "reason" : "the model profile selected four-row value accumulation",
+      "settings" : {
+        "rows-per-group" : "4"
+      }
+    }, {
+      "id" : "fused-grouped-attention",
+      "status" : "DISABLED",
+      "reason" : "disabled by models.purejava.fusedGroupedAttention",
+      "settings" : {
+        "cache-passes-per-group" : "group-size",
+        "architecture-default" : "false"
+      }
+    }, {
+      "id" : "staged-quantized-ffn",
+      "status" : "UNSUPPORTED",
+      "reason" : "loaded tensor topology has no supported Q4_0/Q8_0 FFN layer",
+      "settings" : {
+        "eligible-layers" : "0",
+        "parallel" : "true",
+        "stages" : "2",
+        "executor" : "countdown"
+      }
+    }, {
+      "id" : "staged-quantized-layer",
+      "status" : "UNSUPPORTED",
+      "reason" : "loaded tensor topology has no supported Q4_0/Q8_0 output-and-FFN layer",
+      "settings" : {
+        "eligible-layers" : "0",
+        "parallel" : "true",
+        "stages" : "7",
+        "executor" : "countdown"
+      }
+    }, {
+      "id" : "block-major-q8-activations",
+      "status" : "UNSUPPORTED",
+      "reason" : "loaded staged projection topology has no Q8_0 consumer",
+      "settings" : {
+        "prefill-batch-size" : "32",
+        "layout" : "block-major-bytes"
+      }
+    }, {
+      "id" : "q8-block-major-kernel",
+      "status" : "UNSUPPORTED",
+      "reason" : "loaded staged projection topology has no Q8_0 consumer",
+      "settings" : {
+        "active-vector-bits" : "256",
+        "requested-kernel" : "scattered",
+        "kernel" : "scattered",
+        "floating-point-order" : "scalar-block-order",
+        "compiler" : "hotspot-c2"
+      }
+    }, {
+      "id" : "parallel-q8-ffn-preparation",
+      "status" : "UNSUPPORTED",
+      "reason" : "every staged layer requires Q8_0 gate and up projections",
+      "settings" : {
+        "partitions" : "4",
+        "eligible-layers" : "0",
+        "staged-layers" : "0",
+        "partition" : "batch-rows"
+      }
+    }, {
+      "id" : "mapped-model-weights",
+      "status" : "ENABLED",
+      "reason" : "model tensors remain mapped for model-scale streaming locality",
+      "settings" : {
+        "storage" : "memory-segment",
+        "artifact-format" : "gguf"
+      }
+    }, {
+      "id" : "vector-fma",
+      "status" : "ENABLED",
+      "reason" : "vectors-core selected deterministic vector FMA for this platform",
+      "settings" : {
+        "fast-scalar-fma" : "true"
+      }
+    }, {
+      "id" : "persistent-row-executor",
+      "status" : "ENABLED",
+      "reason" : "vectors-core selected reusable GGUF row workers",
+      "settings" : {
+        "threads" : "4",
+        "chunks-per-thread" : "2",
+        "executor" : "countdown"
+      }
+    }, {
+      "id" : "sliding-window-attention",
+      "status" : "DISABLED",
+      "reason" : "the checkpoint declares no sliding window, so every layer attends to the full context",
+      "settings" : {
+        "declared-window" : "0",
+        "local-layers" : "0/28",
+        "pattern-source" : "none"
+      }
+    }, {
+      "id" : "expert-swiglu-clamp",
+      "status" : "DISABLED",
+      "reason" : "the checkpoint declares no expert SwiGLU clamp",
+      "settings" : {
+        "clamped-layers" : "0/28"
+      }
+    }, {
+      "id" : "native-batched-matrix-kernel",
+      "status" : "DISABLED",
+      "reason" : "no batched projection kernel was supplied at load; prefill projections run on the Vector API kernels. Pass one to a kernel-taking load overload, or open the model through ModelJars",
+      "settings" : {
+        "implementation" : "vector-api"
+      }
+    }, {
+      "id" : "native-batched-attention-kernel",
+      "status" : "DISABLED",
+      "reason" : "no batched causal-attention kernel was supplied at load; attention runs in Java",
+      "settings" : {
+        "implementation" : "java"
+      }
+    } ]
+  },
+  "speculativeOptions" : {
+    "enabled" : false,
+    "ngramSize" : 4,
+    "confidenceProbeTokens" : 1,
+    "minimumDraftTokens" : 3,
+    "maximumDraftTokens" : 7,
+    "historyWindow" : 2048,
+    "adaptationWindow" : 1,
+    "minimumAcceptanceRate" : 0.8,
+    "cooldownTokens" : 256
+  },
+  "summary" : {
+    "loadMillis" : 516.442809,
+    "p50TtftMillis" : 29343.012663,
+    "p95TtftMillis" : 29782.300558,
+    "p50TpotMillis" : 143.92074129032252,
+    "p95TpotMillis" : 144.9253288709678,
+    "p50PrefillTokensPerSecond" : 10.871079108873413,
+    "p50DecodeTokensPerSecond" : 6.947332457083323,
+    "peakRssBytes" : 6380863488,
+    "successfulTrials" : 10,
+    "totalTrials" : 10
+  },
+  "performanceTier" : "OFFLINE",
+  "trials" : [ {
+    "successful" : true,
+    "ttftMillis" : 29312.202236,
+    "totalMillis" : 33770.81753,
+    "prefillTokensPerSecond" : 10.917466816802365,
+    "decodeTokensPerSecond" : 6.952831306553179,
+    "inputTokens" : 320,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6375575552,
+    "cpuMillis" : 135110.0,
+    "outputSha256" : "3656f3a0d340991b422d8c330ec4c762daf842b163de794ae688999b070efde1",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  }, {
+    "successful" : true,
+    "ttftMillis" : 29782.300558,
+    "totalMillis" : 34244.444869,
+    "prefillTokensPerSecond" : 10.812493104777447,
+    "decodeTokensPerSecond" : 6.947332457083323,
+    "inputTokens" : 322,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6379556864,
+    "cpuMillis" : 137240.0,
+    "outputSha256" : "3656f3a0d340991b422d8c330ec4c762daf842b163de794ae688999b070efde1",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  }, {
+    "successful" : true,
+    "ttftMillis" : 29295.730448,
+    "totalMillis" : 33747.553578,
+    "prefillTokensPerSecond" : 10.923749928304101,
+    "decodeTokensPerSecond" : 6.963439268531766,
+    "inputTokens" : 320,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6379692032,
+    "cpuMillis" : 135000.0,
+    "outputSha256" : "e683477e64c689353bb62886e191d2e4e0927b2265c9b60e2619bd4930021a51",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  }, {
+    "successful" : true,
+    "ttftMillis" : 29378.935807,
+    "totalMillis" : 33851.057003,
+    "prefillTokensPerSecond" : 10.858608997091624,
+    "decodeTokensPerSecond" : 6.931833606774194,
+    "inputTokens" : 319,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6380089344,
+    "cpuMillis" : 135350.0,
+    "outputSha256" : "f19e735a29354b6346d4cf4e6feeebf4f17277863ca599447cc734cd10ca6c12",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  }, {
+    "successful" : true,
+    "ttftMillis" : 29344.977614,
+    "totalMillis" : 33837.662809,
+    "prefillTokensPerSecond" : 10.871079108873413,
+    "decodeTokensPerSecond" : 6.900105094053888,
+    "inputTokens" : 319,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6380224512,
+    "cpuMillis" : 135320.0,
+    "outputSha256" : "e683477e64c689353bb62886e191d2e4e0927b2265c9b60e2619bd4930021a51",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  }, {
+    "successful" : true,
+    "ttftMillis" : 29622.105969,
+    "totalMillis" : 34110.176726,
+    "prefillTokensPerSecond" : 10.8706125728775,
+    "decodeTokensPerSecond" : 6.907199480233153,
+    "inputTokens" : 322,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6380326912,
+    "cpuMillis" : 136400.0,
+    "outputSha256" : "3656f3a0d340991b422d8c330ec4c762daf842b163de794ae688999b070efde1",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  }, {
+    "successful" : true,
+    "ttftMillis" : 29343.012663,
+    "totalMillis" : 33813.417953,
+    "prefillTokensPerSecond" : 10.905889183178484,
+    "decodeTokensPerSecond" : 6.934494299509034,
+    "inputTokens" : 320,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6380621824,
+    "cpuMillis" : 135190.0,
+    "outputSha256" : "bf55c6d82622c65701b277334bda6ac918aefc20de8758af86db7307bd619434",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  }, {
+    "successful" : true,
+    "ttftMillis" : 29369.804309,
+    "totalMillis" : 33821.55027,
+    "prefillTokensPerSecond" : 10.861863367568358,
+    "decodeTokensPerSecond" : 6.9635599765976846,
+    "inputTokens" : 319,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6380728320,
+    "cpuMillis" : 135190.0,
+    "outputSha256" : "e683477e64c689353bb62886e191d2e4e0927b2265c9b60e2619bd4930021a51",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  }, {
+    "successful" : true,
+    "ttftMillis" : 29304.547391,
+    "totalMillis" : 33715.892667,
+    "prefillTokensPerSecond" : 10.920352442257578,
+    "decodeTokensPerSecond" : 7.02733476081685,
+    "inputTokens" : 320,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6380765184,
+    "cpuMillis" : 134820.0,
+    "outputSha256" : "e683477e64c689353bb62886e191d2e4e0927b2265c9b60e2619bd4930021a51",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  }, {
+    "successful" : true,
+    "ttftMillis" : 29300.630693,
+    "totalMillis" : 33762.173673,
+    "prefillTokensPerSecond" : 10.887606229843684,
+    "decodeTokensPerSecond" : 6.948268825149817,
+    "inputTokens" : 319,
+    "outputTokens" : 32,
+    "peakRssBytes" : 6380863488,
+    "cpuMillis" : 134900.0,
+    "outputSha256" : "3656f3a0d340991b422d8c330ec4c762daf842b163de794ae688999b070efde1",
+    "speculation" : {
+      "active" : false,
+      "draftAttempts" : 0,
+      "proposedTokens" : 0,
+      "acceptedTokens" : 0,
+      "rollbacks" : 0,
+      "suppressedSteps" : 0,
+      "ordinaryForwardCalls" : 0,
+      "proposedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "acceptedByPosition" : [ 0, 0, 0, 0, 0, 0, 0 ],
+      "verificationBatchHistogram" : [ 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+      "draftSearchNanos" : 0,
+      "verificationNanos" : 0,
+      "ordinaryForwardNanos" : 0
+    },
+    "error" : null
+  } ]
+}

@@ -1,0 +1,41 @@
+{
+  "schemaVersion" : 1,
+  "createdAt" : "2026-12-01T00:56:56.151971184Z",
+  "command" : "benchmark",
+  "arguments" : [ "--backend", "rust-ffm", "--model", "/root/.jvllm/models/qwen2.5-1.5b-instruct-q4_k_m.gguf", "--prompt-file", "/root/models/benchmark-results/2026-12-dedicated-box/raw/q482/prompt.txt", "--max-tokens", "32", "--warmups", "2", "--iterations", "10", "--context", "2048", "--output", "/root/models/benchmark-results/2026-12-dedicated-box/raw/q482/round-06-B-rust-ffm.json" ],
+  "allowDirty" : false,
+  "source" : {
+    "workTree" : "/opt/models-campaign/arms/q482",
+    "revision" : "9bcfa9957118837f7991a5a4e74435cc55093ad1",
+    "dirty" : false,
+    "changes" : [ ]
+  },
+  "environment" : {
+    "host" : "models-box-2026-12",
+    "osName" : "Linux",
+    "osVersion" : "6.8.0-151-generic",
+    "architecture" : "amd64",
+    "cpuModel" : "AMD EPYC-Milan Processor",
+    "processors" : 8,
+    "physicalMemoryBytes" : 32857411584,
+    "maxHeapBytes" : 8589934592,
+    "javaVersion" : "25.0.3",
+    "javaVendor" : "Eclipse Adoptium",
+    "vmName" : "OpenJDK 64-Bit Server VM"
+  },
+  "machine" : {
+    "osBuild" : "Ubuntu 24.04.5 LTS",
+    "physicalCores" : 4,
+    "logicalProcessors" : 8,
+    "cpuFlags" : "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm rep_good nopl cpuid extd_apicid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext perfctr_core ssbd ibrs ibpb stibp vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves clzero xsaveerptr wbnoinvd arat umip pku ospke rdpid fsrm",
+    "loadAverageAtStart" : 2.53466796875,
+    "javaRuntimeVersion" : "25.0.3+9-LTS",
+    "javaVmVersion" : "25.0.3+9-LTS",
+    "jvmArguments" : [ "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-XX:NativeMemoryTracking=summary", "-Xms8g", "-Xmx8g", "-Dmodels.bench.sourceTree=/opt/models-campaign/arms/q482" ]
+  },
+  "models" : [ {
+    "path" : "/root/.jvllm/models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    "sha256" : "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    "sizeBytes" : 1117320736
+  } ]
+}

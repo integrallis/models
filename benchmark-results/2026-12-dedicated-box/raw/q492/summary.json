@@ -1,0 +1,126 @@
+{
+  "decision": "INCONCLUSIVE (pair spread above 5%); no speedup claimed",
+  "gates_failed": [],
+  "abba": {
+    "verdict": "INCONCLUSIVE",
+    "passed": false,
+    "rounds": [
+      3380807.5,
+      1582382.5,
+      1495669.5,
+      2794072.0
+    ],
+    "baseline": 3087439.75,
+    "candidate": 1539026.0,
+    "noise": 0.19003949793676136,
+    "regression": -0.5015203130684575,
+    "bound": 0.38007899587352273
+  },
+  "speedup": 2.0060997994835694,
+  "rounds": [
+    {
+      "index": 1,
+      "arm": "A",
+      "junit": {
+        "tests": 1,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "frames": {
+        "dumps": 11,
+        "batched_samples": 0,
+        "row_samples": 11,
+        "native_kernel_samples": 0
+      },
+      "parsed": true,
+      "positions": 595,
+      "image_rows": 576,
+      "bytes": 623902939,
+      "donor_ms": 3456596,
+      "import_ms": 3525,
+      "recompute_ms": 3305019,
+      "argmax": 23196,
+      "identical_to_donor": true,
+      "identical_to_recompute": true
+    },
+    {
+      "index": 2,
+      "arm": "B",
+      "junit": {
+        "tests": 1,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "frames": {
+        "dumps": 5,
+        "batched_samples": 5,
+        "row_samples": 0,
+        "native_kernel_samples": 0
+      },
+      "parsed": true,
+      "positions": 595,
+      "image_rows": 576,
+      "bytes": 623902939,
+      "donor_ms": 1582842,
+      "import_ms": 3661,
+      "recompute_ms": 1581923,
+      "argmax": 23196,
+      "identical_to_donor": true,
+      "identical_to_recompute": true
+    },
+    {
+      "index": 3,
+      "arm": "B",
+      "junit": {
+        "tests": 1,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "frames": {
+        "dumps": 5,
+        "batched_samples": 4,
+        "row_samples": 0,
+        "native_kernel_samples": 0
+      },
+      "parsed": true,
+      "positions": 595,
+      "image_rows": 576,
+      "bytes": 623902939,
+      "donor_ms": 1501668,
+      "import_ms": 3637,
+      "recompute_ms": 1489671,
+      "argmax": 23196,
+      "identical_to_donor": true,
+      "identical_to_recompute": true
+    },
+    {
+      "index": 4,
+      "arm": "A",
+      "junit": {
+        "tests": 1,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "frames": {
+        "dumps": 9,
+        "batched_samples": 0,
+        "row_samples": 9,
+        "native_kernel_samples": 0
+      },
+      "parsed": true,
+      "positions": 595,
+      "image_rows": 576,
+      "bytes": 623902939,
+      "donor_ms": 2827651,
+      "import_ms": 3696,
+      "recompute_ms": 2760493,
+      "argmax": 23196,
+      "identical_to_donor": true,
+      "identical_to_recompute": true
+    }
+  ]
+}

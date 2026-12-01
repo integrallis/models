@@ -1,0 +1,44 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :models-api:compileJava
+> Task :backend-java:compileJava
+> Task :writeReleaseDependencyManifest
+> Task :backend-java:processResources
+> Task :backend-java:classes
+> Task :backend-java:jar
+> Task :models-backend-onnx:compileJava
+> Task :backend-native:compileJava
+> Task :models-runtime:compileJava
+> Task :models-test:compileJava
+> Task :backend-java:compileTestJava
+> Task :backend-java:processTestResources
+> Task :backend-java:testClasses
+> Task :backend-native:processResources
+> Task :backend-native:classes
+> Task :backend-native:jar
+> Task :models-api:processResources
+> Task :models-api:classes
+> Task :models-api:jar
+> Task :models-backend-onnx:processResources
+> Task :models-backend-onnx:classes
+> Task :models-backend-onnx:jar
+> Task :models-runtime:processResources
+> Task :models-runtime:classes
+> Task :models-runtime:jar
+> Task :models-test:processResources NO-SOURCE
+> Task :models-test:classes
+> Task :models-test:jar
+
+> Task :backend-java:llavaPortablePrefixIntegrationTest
+WARNING: Using incubator modules: jdk.incubator.vector
+
+LlavaRealModelPortablePrefixIntegrationTest > aTextAndImagePrefixMovesExactlyBetweenIndependentBackends() SKIPPED
+
+BUILD SUCCESSFUL in 15s
+21 actionable tasks: 21 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
