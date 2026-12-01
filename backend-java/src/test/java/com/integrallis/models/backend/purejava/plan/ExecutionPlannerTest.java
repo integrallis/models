@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.integrallis.models.api.OptimizationDecision;
 import com.integrallis.models.api.OptimizationStatus;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
+import com.integrallis.models.backend.purejava.llama.DecoderArchitecture;
 import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
 import com.integrallis.vectors.core.GgufQ4Kernel;
 import com.integrallis.vectors.core.GgufQ6BatchedKernel;
@@ -208,6 +209,65 @@ class ExecutionPlannerTest {
     assertThat(plan.finalLayerKvOnlyPrefill()).isFalse();
     assertThat(plan.stagedQuantizedFfn()).isFalse();
     assertThat(plan.stagedQuantizedLayer()).isFalse();
+  }
+
+  /**
+   * The planner and the decoder must agree on which architectures take the Llama-only layer
+   * shortcuts. They kept separate lists: the planner excluded only gemma3, while {@code
+   * LlamaForwardPass} refuses every Gemma-family architecture and Granite. Gemma 1.1 2B Q4_0 has
+   * Q4_0 FFN and output projections, so the planner selected the staged quantized FFN and layer for
+   * it and the decoder threw "execution plan selected Llama-only layer shortcuts for GEMMA" at load
+   * -- the published artifact could not be loaded at all (architecture parity run, 2026-11-30).
+   * Every architecture the decoder refuses is checked here, so a list that drifts again fails in
+   * this test rather than at load.
+   */
+  @Test
+  void neverSelectsLlamaOnlyLayerShortcutsForAnArchitectureTheDecoderRefusesThemFor() {
+    ModelTopology.LayerTopology layer =
+        new ModelTopology.LayerTopology(
+            GgufTensorType.Q4_0,
+            GgufTensorType.Q4_0,
+            GgufTensorType.Q4_0,
+            GgufTensorType.Q4_0,
+            GgufTensorType.Q4_0,
+            GgufTensorType.Q4_0,
+            GgufTensorType.Q4_0);
+    PureJavaPlanConfiguration requested =
+        PureJavaPlanConfiguration.from(
+            Map.of(),
+            Map.of(
+                PureJavaPlanConfiguration.STAGED_QUANTIZED_FFN_PROPERTY,
+                "true",
+                PureJavaPlanConfiguration.STAGED_QUANTIZED_LAYER_PROPERTY,
+                "true"));
+    List<DecoderArchitecture> refused =
+        java.util.Arrays.stream(DecoderArchitecture.values())
+            .filter(architecture -> !architecture.usesStandardLlamaLayerSemantics())
+            .toList();
+    assertThat(refused)
+        .contains(
+            DecoderArchitecture.GEMMA, DecoderArchitecture.GEMMA2, DecoderArchitecture.GRANITE);
+
+    for (DecoderArchitecture architecture : refused) {
+      ModelTopology topology =
+          new ModelTopology(architecture.metadataId(), 1024, 256, 256, List.of(layer), true);
+
+      PureJavaExecutionPlan plan =
+          ExecutionPlanner.plan(runtime("graal-jvmci"), topology, requested);
+
+      assertThat(plan.finalLayerPrefillPruning()).as(architecture.metadataId()).isFalse();
+      assertThat(plan.finalLayerKvOnlyPrefill()).as(architecture.metadataId()).isFalse();
+      assertThat(plan.stagedQuantizedFfn()).as(architecture.metadataId()).isFalse();
+      assertThat(plan.stagedQuantizedLayer()).as(architecture.metadataId()).isFalse();
+    }
+
+    // The same request on plain Llama does select them, so the loop above is not vacuous.
+    PureJavaExecutionPlan llama =
+        ExecutionPlanner.plan(
+            runtime("graal-jvmci"),
+            new ModelTopology("llama", 1024, 256, 256, List.of(layer), true),
+            requested);
+    assertThat(llama.stagedQuantizedFfn() || llama.stagedQuantizedLayer()).isTrue();
   }
 
   @Test

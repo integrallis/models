@@ -124,6 +124,72 @@ final class RunProvenance {
   }
 
   /**
+   * A measuring command's provenance, taken before it loads anything: its arguments without {@code
+   * --allow-dirty}, and the source tree it was checked against. {@link #record} writes the meta
+   * record beside the result once the result exists.
+   */
+  static final class Run {
+    private final String command;
+    private final List<String> originalArguments;
+    private final Arguments arguments;
+    private final Source source;
+
+    private Run(String command, String[] args, Arguments arguments, Source source) {
+      this.command = command;
+      this.originalArguments = List.of(args);
+      this.arguments = arguments;
+      this.source = source;
+    }
+
+    /** The command's own arguments, {@code --allow-dirty} removed. */
+    String[] arguments() {
+      return arguments.array();
+    }
+
+    boolean allowDirty() {
+      return arguments.allowDirty();
+    }
+
+    Source source() {
+      return source;
+    }
+
+    /** Writes the meta record for {@code result}, digesting each model file that exists. */
+    Path record(Path result, List<Path> models) throws IOException {
+      List<ModelDigest> digests = new ArrayList<>();
+      for (Path model : models) {
+        if (model != null && Files.isRegularFile(model)) {
+          digests.add(digest(model));
+        }
+      }
+      return recordDigests(result, digests);
+    }
+
+    /** Writes the meta record for {@code result} with digests the command already computed. */
+    Path recordDigests(Path result, List<ModelDigest> models) throws IOException {
+      Path meta =
+          write(
+              result,
+              RunProvenance.meta(
+                  command, originalArguments, arguments.allowDirty(), source, models));
+      System.out.println("meta: " + meta.toAbsolutePath());
+      return meta;
+    }
+  }
+
+  /**
+   * Starts a measuring command: splits off {@code --allow-dirty} and refuses a dirty or
+   * unidentifiable tree unless it was given.
+   *
+   * @throws IllegalStateException when the tree is dirty or not found and the flag is absent
+   */
+  static Run begin(String command, String[] args) {
+    Arguments arguments = arguments(args);
+    Source source = requireMeasurable(arguments.allowDirty());
+    return new Run(command, args, arguments, source);
+  }
+
+  /**
    * The source this harness runs from, refusing a dirty or unidentifiable tree unless allowed.
    *
    * @throws IllegalStateException when the tree is dirty or not found and {@code allowDirty} is

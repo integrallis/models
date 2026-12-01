@@ -162,7 +162,8 @@ final class SessionReplayCli {
   }
 
   static void run(String[] args) throws Exception {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("replay-session", args);
+    Configuration configuration = parse(provenance.arguments());
     String previousContext = System.getProperty(PureJavaBackend.MAX_CONTEXT_LENGTH_PROPERTY);
     if (configuration.contextLength() > 0) {
       System.setProperty(
@@ -177,6 +178,7 @@ final class SessionReplayCli {
               : configuration.model().load();
       Result result = profile(backend, configuration, sessions);
       write(configuration.output(), result);
+      provenance.record(configuration.output(), List.of(configuration.model().artifact()));
       printSummary(result, configuration.output());
     } finally {
       if (previousContext == null) {

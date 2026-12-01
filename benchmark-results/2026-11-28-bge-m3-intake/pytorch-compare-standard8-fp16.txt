@@ -1,0 +1,14 @@
+PyTorch: BAAI/bge-m3@5617a9f61b028005a4858fdac845db406aefb181 {"python": "3.12.13", "torch": "2.2.2", "transformers": "4.46.3", "sentence_transformers": "3.3.1", "tokenizers": "0.20.3", "numpy": "1.26.4", "torch_threads": 6, "machine": "x86_64"}
+llama.cpp: (none); Models report: java-fp16-vs-pytorch-standard8.json
+probe set sha256 a25952a4cb80e57c099291dda9b44ad2b713c0688c386015a1e0000bf6fbf8b9, 8 probes
+  #  tok     cos M-PT maxabs M-PT     cos L-PT maxabs L-PT      cos M-L  probe
+  0 same  1.000000000   2.538e-07            -           -            -  The cat sat on the mat.
+  1 same  1.000000000   1.782e-07            -           -            -  How do I reset my password?
+  2 same  1.000000000   2.593e-07            -           -            -  Quantum chromodynamics describes the ...
+  3 same  1.000000000   2.020e-07            -           -            -  a
+  4 same  1.000000000   2.780e-07            -           -            -  The quick brown fox jumps over the la...
+  5 same  1.000000000   2.558e-07            -           -            -  Database backups are retained for 30 ...
+  6 same  1.000000000   2.417e-07            -           -            -  def add(a, b): return a + b
+  7 same  1.000000000   2.520e-07            -           -            -  ¿Dónde está la biblioteca?
+Models vs PyTorch:    min cosine 1.000000000  mean 1.000000000  max |delta| 2.780e-07
+token ids, Models vs PyTorch tokenizer: 8/8 identical

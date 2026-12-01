@@ -323,7 +323,8 @@ final class NeedleSmolHybridQualificationCli {
   }
 
   static int run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("needle-smollm-hybrid-qualification", args);
+    Configuration configuration = parse(provenance.arguments());
     String controlSha = Hashing.sha256(configuration.controlModel());
     String chatSha = Hashing.sha256(configuration.chatModel());
     String toolSha = Hashing.sha256(configuration.toolModel());
@@ -397,6 +398,10 @@ final class NeedleSmolHybridQualificationCli {
       }
     }
     write(configuration.report(), report);
+    provenance.record(
+        configuration.report(),
+        List.of(
+            configuration.controlModel(), configuration.chatModel(), configuration.toolModel()));
     printSummary(report, configuration.report());
     return report.passed() ? PASS : FAIL;
   }

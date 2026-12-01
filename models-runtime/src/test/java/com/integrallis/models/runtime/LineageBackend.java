@@ -45,6 +45,12 @@ public final class LineageBackend implements SharedPrefixInferenceBackend {
     return evaluatedPromptTokens;
   }
 
+  /** Makes every session report its state as unmeasurable, as a backend without the probe does. */
+  public LineageBackend withoutStateMeasurement() {
+    measuresState = false;
+    return this;
+  }
+
   /** Returns how many segmented prompts were tokenized. */
   public int encodedPrompts() {
     return encodedPrompts;

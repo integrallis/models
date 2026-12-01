@@ -16,6 +16,7 @@
 package com.integrallis.models.backend.purejava.plan;
 
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
+import com.integrallis.models.backend.purejava.llama.DecoderArchitecture;
 import com.integrallis.models.backend.purejava.llama.LlamaConfig;
 import com.integrallis.models.backend.purejava.llama.LlamaWeights;
 import com.integrallis.models.backend.purejava.ops.TensorOps;
@@ -434,7 +435,12 @@ public record ModelTopology(
   }
 
   private boolean supportsStandardLlamaLayerSemantics() {
-    return !"gemma3".equals(architecture)
+    // The decoder's own list decides for every architecture the Llama graph runs. This used to
+    // repeat it as "not gemma3", so Gemma 1 got the staged quantized FFN and LlamaForwardPass
+    // refused the plan at load. qwen35 has its own decoder and is not a DecoderArchitecture.
+    return DecoderArchitecture.find(architecture)
+            .map(DecoderArchitecture::usesStandardLlamaLayerSemantics)
+            .orElse(true)
         && !"qwen35".equals(architecture)
         && supportsLlamaProjectionRouting();
   }

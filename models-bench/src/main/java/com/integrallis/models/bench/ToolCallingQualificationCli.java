@@ -254,7 +254,8 @@ final class ToolCallingQualificationCli {
   }
 
   static int run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("tool-qualification", args);
+    Configuration configuration = parse(provenance.arguments());
     ToolCallingCandidate candidate = configuration.candidate();
     String artifactSha256 = Hashing.sha256(configuration.model());
     if (!candidate.artifactSha256().equals(artifactSha256)) {
@@ -397,6 +398,7 @@ final class ToolCallingQualificationCli {
         true,
         mapper);
     boolean qualified = summary.qualified() && (!followUp.applicable() || followUp.passed());
+    provenance.record(configuration.report(), List.of(configuration.model()));
     System.out.printf(
         "%s selection=%.3f schema=%.3f arguments=%.3f refusal=%.3f follow-up=%s report=%s%n",
         qualified ? "PASS" : "FAIL",

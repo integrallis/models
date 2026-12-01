@@ -45,6 +45,7 @@ public final class Gemma3nForwardPass {
   private final Gemma3nWeights weights;
   private final LayeredKvCache cache;
   private final RotaryTable rotary;
+  private final RotaryTable slidingRotary;
 
   private final float[] streams;
   private final float[] predictions;
@@ -92,8 +93,12 @@ public final class Gemma3nForwardPass {
     this.config = Objects.requireNonNull(config, "config");
     this.weights = Objects.requireNonNull(weights, "weights");
     this.cache = Objects.requireNonNull(cache, "cache");
-    // One table: the published files carry no separate sliding rope base, so every layer shares it.
+    // Two tables. The published files carry no rope.freq_base_swa, and the reference then rotates
+    // the sliding layers at its default of 10000 while the full layers use rope.freq_base
+    // (llama_model::get_rope_freq_base). One shared table here rotated 24 of E2B's 30 layers at the
+    // full-attention base, which held the parity run to top-1 0.26.
     this.rotary = new RotaryTable(config.headDim(), config.ropeTheta(), 1.0f);
+    this.slidingRotary = new RotaryTable(config.headDim(), config.slidingRopeTheta(), 1.0f);
 
     int dim = config.embeddingDim();
     int altup = config.altupInputs();
@@ -346,6 +351,8 @@ public final class Gemma3nForwardPass {
     int groupSize = heads / kvHeads;
 
     project(weight.queryProjection(), normalized, query);
+    // The layer's own sliding type picks the base; a sharing layer has the same type as its source.
+    RotaryTable rotary = config.usesSlidingWindow(layer) ? slidingRotary : this.rotary;
     rotary.prepare(position);
     for (int head = 0; head < heads; head++) {
       TensorOps.rmsNorm(

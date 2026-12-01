@@ -20,6 +20,21 @@ All notable changes to models are documented here.
   `benchmark-results/2026-11-30-kv-routing-qualification/README.md`; no measurement is included.
 - **`VirtualChatRouter.CacheEvidence.NONE`.** Gives the router no cache evidence at all, the
   cache-credit control of the qualification; not a production setting.
+- **Replica cache index with lifecycle events for KV-aware placement (#397), opt-in.** New package
+  `com.integrallis.models.router.cache`: `CacheCompatibility` (exact model artifact, tokenizer,
+  template, adapters, positional configuration, cache layout, tenant) with a deterministic
+  fingerprint; `PrefixBlockKeys`, chained SHA-256 keys over rendered token blocks that include
+  media content digests, so equal placeholder tokens for different images never match;
+  `CacheEvent` (stored, removed, cleared, heartbeat, snapshot) carrying replica, worker epoch and
+  sequence; `ReplicaCacheIndex`, a bounded location index that ignores duplicates and old epochs,
+  reorders within a window, treats lost events, overflow and silence as stale or expired, and
+  gives unknown state no credit until a snapshot; `ReplicaPlacement`, which ranks replicas of an
+  already chosen model by pending work plus uncached prefill and charges the choice immediately;
+  and `ReplicaCacheWorker`, which serves requests from a bounded session pool, reuses only state
+  of the request's exact compatibility, recomputes when block keys cannot prove reuse across
+  media, pins the session for the whole request so eviction or reset never release it, and
+  publishes the events. Default routing is unchanged; nothing creates these types by default.
+- **`PreparedPrompt.tokenIds()`** returns a copy of the prepared token IDs.
 
 ## [0.5.24] - 2026-11-30
 
@@ -350,6 +365,19 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   `softmax(logits)` in one pass without materialising the log-probability vector.
 
 ### Fixed
+
+- **Tokenizer BOS follows llama.cpp on raw text (architecture parity).** A byte-level BPE model
+  whose GGUF declares no `add_bos_token` gets a BOS on raw text only for llama.cpp's listed
+  pre-tokenizers (`llama-bpe`, `llama3`, `lfm2`, `tekken`, `pixtral`, `chameleon` and the rest of
+  `src/llama-vocab.cpp`'s list) or Gemma 4. A model whose own chat template opens with `bos_token`
+  still gets one on template-rendered prompts, never a second one. Before, such a template also put
+  a BOS on raw text: Hunyuan 0.5B encoded every raw prompt with a BOS llama.cpp does not add, and
+  every rendered chat prompt with two. Of the local byte-level GGUFs, only Hunyuan changes.
+- **`deepseek-v3`, `hunyuan-dense`, `hy_v4` and `joyai-llm` pre-tokenizers.** They fell back to no
+  pre-splitting, so numbers split differently from llama.cpp. They now use llama.cpp's three-regex
+  group (digits in runs of at most three, CJK and kana runs, then words and punctuation).
+- **`logit-dump` compares prompt tokenization as an application tokenizes:** raw prompts through
+  `encode(String)`, template text through `encodeControl`, with the first differing index reported.
 
 - **The reranker canary now runs the release it names (#507).** In a configuration of
   `:backend-java`, Gradle resolved `com.integrallis:backend-java:<release>` to the project itself,

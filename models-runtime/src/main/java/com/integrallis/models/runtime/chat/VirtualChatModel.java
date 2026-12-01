@@ -23,6 +23,7 @@ import com.integrallis.models.runtime.GenerationMetrics;
 import com.integrallis.models.runtime.PreparedPrompt;
 import com.integrallis.models.runtime.PromptCacheMetrics;
 import com.integrallis.models.runtime.PromptReuseObservation;
+import com.integrallis.models.runtime.PromptStateLifecycle;
 import com.integrallis.models.runtime.TextGenerationSession;
 import com.integrallis.models.runtime.TokenConstraint;
 import java.time.Duration;
@@ -35,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -53,6 +55,7 @@ public final class VirtualChatModel {
   private final Map<String, Member> members;
   private final Selector selector;
   private final Executor backgroundPrefillExecutor;
+  private final boolean lifecycleTelemetry;
 
   private VirtualChatModel(Builder builder) {
     if (builder.members.isEmpty()) {
@@ -61,6 +64,7 @@ public final class VirtualChatModel {
     this.members = Collections.unmodifiableMap(new LinkedHashMap<>(builder.members));
     this.selector = Objects.requireNonNull(builder.selector, "selector");
     this.backgroundPrefillExecutor = builder.backgroundPrefillExecutor;
+    this.lifecycleTelemetry = builder.lifecycleTelemetry;
   }
 
   public static Builder builder() {
@@ -94,7 +98,8 @@ public final class VirtualChatModel {
             Objects.requireNonNull(member.sessionFactory().get(), "generation session");
         active.put(member.id(), new ActiveMember(member, session));
       }
-      return new Session(id, startingHistory, active, selector, backgroundPrefillExecutor);
+      return new Session(
+          id, startingHistory, active, selector, backgroundPrefillExecutor, lifecycleTelemetry);
     } catch (RuntimeException | Error failure) {
       try {
         closeMembers(active.values());
@@ -356,6 +361,10 @@ public final class VirtualChatModel {
    * @param observation time spent rendering, tokenizing and observing every observed member
    * @param routing selector wall time, which includes {@code observation}
    * @param rendering time spent rendering the prompt that executed
+   * @param lifecycle resets and discards of any member's retained prompt state since the session's
+   *     previous response, including those during failed turns and during this one; empty when the
+   *     model was built without {@link Builder#lifecycleTelemetry(boolean)}, and an empty list when
+   *     it was and nothing was discarded
    */
   public record RouteTelemetry(
       PromptReuseObservation predicted,
@@ -365,7 +374,8 @@ public final class VirtualChatModel {
       int observedMembers,
       Duration observation,
       Duration routing,
-      Duration rendering) {
+      Duration rendering,
+      Optional<List<LifecycleEvent>> lifecycle) {
     public RouteTelemetry {
       Objects.requireNonNull(predicted, "predicted");
       Objects.requireNonNull(outcome, "outcome");
@@ -377,6 +387,29 @@ public final class VirtualChatModel {
       observation = requireDuration(observation, "observation");
       routing = requireDuration(routing, "routing");
       rendering = requireDuration(rendering, "rendering");
+      lifecycle = Objects.requireNonNull(lifecycle, "lifecycle").map(List::copyOf);
+    }
+
+    /** Creates telemetry without lifecycle observations, preserving the original signature. */
+    public RouteTelemetry(
+        PromptReuseObservation predicted,
+        ReuseOutcome outcome,
+        OptionalInt reusedTokens,
+        OptionalInt computedTokens,
+        int observedMembers,
+        Duration observation,
+        Duration routing,
+        Duration rendering) {
+      this(
+          predicted,
+          outcome,
+          reusedTokens,
+          computedTokens,
+          observedMembers,
+          observation,
+          routing,
+          rendering,
+          Optional.empty());
     }
 
     /** Returns telemetry for a response built outside a virtual session. */
@@ -399,7 +432,8 @@ public final class VirtualChatModel {
         int observedMembers,
         Duration observation,
         Duration routing,
-        Duration rendering) {
+        Duration rendering,
+        Optional<List<LifecycleEvent>> lifecycle) {
       OptionalInt reused = OptionalInt.empty();
       OptionalInt computed = OptionalInt.empty();
       if (metrics.available()) {
@@ -415,7 +449,8 @@ public final class VirtualChatModel {
           observedMembers,
           observation,
           routing,
-          rendering);
+          rendering,
+          lifecycle);
     }
 
     private static ReuseOutcome outcome(
@@ -436,6 +471,67 @@ public final class VirtualChatModel {
               : ReuseOutcome.DIVERGED;
         }
       };
+    }
+  }
+
+  /**
+   * A reset or discard of one member's retained prompt state, observed between two responses.
+   *
+   * <p>It is why a member that held a reusable prefix may restore fewer tokens than it did: its
+   * state was reset by its owner, or a failed or cancelled call on it dropped the lineage.
+   *
+   * @param memberId the member whose session lost retained state
+   * @param kind what discarded it
+   * @param count how many such events happened in the interval
+   * @param tokens retained prompt tokens they discarded
+   */
+  public record LifecycleEvent(String memberId, LifecycleKind kind, long count, long tokens) {
+    public LifecycleEvent {
+      memberId = requireText(memberId, "memberId");
+      Objects.requireNonNull(kind, "kind");
+      if (count <= 0 || tokens < 0) {
+        throw new IllegalArgumentException("a lifecycle event needs a positive count");
+      }
+    }
+  }
+
+  /** What discarded a member's retained prompt state. */
+  public enum LifecycleKind {
+    /** {@link TextGenerationSession#resetContext()} was called on the member's session. */
+    RESET,
+    /** A failed or cancelled generation, prefill or scoring call dropped the retained lineage. */
+    DISCARD
+  }
+
+  /**
+   * Physical state one member's session holds.
+   *
+   * @param allocatedBytes the session's allocated backend state, including any immutable shared
+   *     prefix it was forked from; empty when the backend cannot measure it
+   * @param sharedPrefixBytes the part of {@code allocatedBytes} that is an immutable prefix other
+   *     sessions may reference too; zero for a session not forked from one
+   */
+  public record MemberResidentBytes(OptionalLong allocatedBytes, long sharedPrefixBytes) {
+    public MemberResidentBytes {
+      Objects.requireNonNull(allocatedBytes, "allocatedBytes");
+      if (sharedPrefixBytes < 0) {
+        throw new IllegalArgumentException("sharedPrefixBytes must not be negative");
+      }
+    }
+  }
+
+  /**
+   * Physical state a virtual session's members hold.
+   *
+   * @param members each member's own accounting, in member order
+   * @param total bytes held across all members with each shared immutable prefix counted once
+   *     ({@link TextGenerationSession#residentStateBytes(java.util.Collection)}); empty when any
+   *     member cannot measure its state, never a partial sum
+   */
+  public record ResidentBytes(Map<String, MemberResidentBytes> members, OptionalLong total) {
+    public ResidentBytes {
+      members = Collections.unmodifiableMap(new LinkedHashMap<>(members));
+      Objects.requireNonNull(total, "total");
     }
   }
 
@@ -571,6 +667,7 @@ public final class VirtualChatModel {
     private final Map<String, CompletableFuture<Void>> pendingPrefills = new LinkedHashMap<>();
     private final List<ChatMessage> history = new ArrayList<>();
     private final Set<String> seenMembers = new LinkedHashSet<>();
+    private final Map<String, PromptStateLifecycle> lifecycleBaseline;
     private String previousMemberId = "";
     private boolean closed;
 
@@ -579,12 +676,19 @@ public final class VirtualChatModel {
         List<ChatMessage> initialHistory,
         Map<String, ActiveMember> members,
         Selector selector,
-        Executor backgroundPrefillExecutor) {
+        Executor backgroundPrefillExecutor,
+        boolean lifecycleTelemetry) {
       this.sessionId = sessionId;
       this.history.addAll(initialHistory);
       this.members = members;
       this.selector = selector;
       this.backgroundPrefillExecutor = backgroundPrefillExecutor;
+      if (lifecycleTelemetry) {
+        lifecycleBaseline = new LinkedHashMap<>();
+        members.forEach((id, active) -> lifecycleBaseline.put(id, lifecycle(active)));
+      } else {
+        lifecycleBaseline = null;
+      }
     }
 
     /**
@@ -697,7 +801,8 @@ public final class VirtualChatModel {
                     probe.observedMembers(),
                     probe.observationTime(),
                     routing,
-                    rendering));
+                    rendering,
+                    lifecycleSinceLastResponse()));
       } catch (RuntimeException | Error failure) {
         try {
           selector.recordFailure(turn, selection, failure);
@@ -720,6 +825,57 @@ public final class VirtualChatModel {
     public synchronized List<ChatMessage> history() {
       requireOpen();
       return List.copyOf(history);
+    }
+
+    /**
+     * Returns the physical state each member's session holds, and the total with shared prefixes
+     * counted once.
+     *
+     * <p>Measured on request only, never on the routing path: measuring a member waits for that
+     * member's operation in progress, such as a background prefill.
+     */
+    public synchronized ResidentBytes residentBytes() {
+      requireOpen();
+      Map<String, MemberResidentBytes> perMember = new LinkedHashMap<>();
+      List<TextGenerationSession> sessions = new ArrayList<>();
+      members.forEach(
+          (id, active) -> {
+            perMember.put(
+                id,
+                new MemberResidentBytes(
+                    active.session.allocatedInferenceStateBytes(),
+                    active.session.sharedPrefixStorageBytes()));
+            sessions.add(active.session);
+          });
+      return new ResidentBytes(perMember, TextGenerationSession.residentStateBytes(sessions));
+    }
+
+    /** The resets and discards since the previous response, advancing the baseline. */
+    private Optional<List<LifecycleEvent>> lifecycleSinceLastResponse() {
+      if (lifecycleBaseline == null) {
+        return Optional.empty();
+      }
+      List<LifecycleEvent> events = new ArrayList<>();
+      members.forEach(
+          (id, active) -> {
+            PromptStateLifecycle now = lifecycle(active);
+            PromptStateLifecycle delta = now.since(lifecycleBaseline.get(id));
+            if (delta.resets() > 0) {
+              events.add(
+                  new LifecycleEvent(id, LifecycleKind.RESET, delta.resets(), delta.resetTokens()));
+            }
+            if (delta.discards() > 0) {
+              events.add(
+                  new LifecycleEvent(
+                      id, LifecycleKind.DISCARD, delta.discards(), delta.discardedTokens()));
+            }
+            lifecycleBaseline.put(id, now);
+          });
+      return Optional.of(events);
+    }
+
+    private static PromptStateLifecycle lifecycle(ActiveMember active) {
+      return active.session.promptStateLifecycle();
     }
 
     /** Returns current per-member cache evidence for routing and diagnostics. */
@@ -925,6 +1081,7 @@ public final class VirtualChatModel {
     private final Map<String, Member> members = new LinkedHashMap<>();
     private Selector selector = Selector.byCapability();
     private Executor backgroundPrefillExecutor;
+    private boolean lifecycleTelemetry;
 
     private Builder() {}
 
@@ -1002,6 +1159,16 @@ public final class VirtualChatModel {
      */
     public Builder backgroundPrefill(Executor executor) {
       this.backgroundPrefillExecutor = Objects.requireNonNull(executor, "executor");
+      return this;
+    }
+
+    /**
+     * Reports, in each response's {@link RouteTelemetry#lifecycle()}, the resets and discards of
+     * every member's retained prompt state since the previous response. Off by default; routing is
+     * the same either way.
+     */
+    public Builder lifecycleTelemetry(boolean enabled) {
+      this.lifecycleTelemetry = enabled;
       return this;
     }
 

@@ -59,7 +59,8 @@ final class TriageDecisionBenchCli {
   private TriageDecisionBenchCli() {}
 
   static void run(String[] args) throws Exception {
-    Map<String, String> values = BenchmarkCliArguments.parse(args, OPTIONS);
+    RunProvenance.Run provenance = RunProvenance.begin("triage-decisions", args);
+    Map<String, String> values = BenchmarkCliArguments.parse(provenance.arguments(), OPTIONS);
     Path model = requirePath(values, "model");
     TriageTask task =
         TriageTask.load(
@@ -129,6 +130,7 @@ final class TriageDecisionBenchCli {
             json(model, backend.name(), task, scored, openMs, firstMs, latencies, temperature),
             StandardCharsets.UTF_8);
         System.out.println("wrote " + destination.toAbsolutePath());
+        provenance.record(destination, List.of(model));
       }
     }
   }
