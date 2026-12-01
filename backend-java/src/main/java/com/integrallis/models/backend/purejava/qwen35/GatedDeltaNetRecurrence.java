@@ -413,6 +413,46 @@ public final class GatedDeltaNetRecurrence {
     return new Result(output, state);
   }
 
+  /**
+   * Expands {@code [token][keyHead][dimension]} to {@code [token][valueHead][dimension]} in place,
+   * value head {@code v} taking key head {@code v / (valueHeadCount / keyHeadCount)}.
+   *
+   * <p>This is Qwen3-Next's grouped order, built the way llama.cpp builds it: a repeat-interleave
+   * of query and key ahead of a recurrence whose key heads then equal its value heads
+   * (src/models/qwen3next.cpp:503-525 at 7dfa2410). Handing the recurrence the expanded heads keeps
+   * every kernel, Java or native, on its one-to-one path instead of its tiled broadcast.
+   *
+   * <p>The buffer must hold {@code tokenCount * valueHeadCount * dimension} floats; the packed
+   * input occupies its first {@code tokenCount * keyHeadCount * dimension}. Walking from the last
+   * head of the last token backwards never overwrites a head that is still to be read, because
+   * every destination sits at or after its source.
+   */
+  static void repeatInterleaveKeyHeads(
+      float[] values, int tokenCount, int keyHeadCount, int valueHeadCount, int dimension) {
+    if (valueHeadCount % keyHeadCount != 0) {
+      throw new IllegalArgumentException("valueHeadCount must be divisible by keyHeadCount");
+    }
+    requireLength(
+        values,
+        Math.multiplyExact(Math.multiplyExact(tokenCount, valueHeadCount), dimension),
+        "values",
+        true);
+    if (keyHeadCount == valueHeadCount) {
+      return;
+    }
+    int group = valueHeadCount / keyHeadCount;
+    for (int token = tokenCount - 1; token >= 0; token--) {
+      for (int head = valueHeadCount - 1; head >= 0; head--) {
+        System.arraycopy(
+            values,
+            (token * keyHeadCount + head / group) * dimension,
+            values,
+            (token * valueHeadCount + head) * dimension,
+            dimension);
+      }
+    }
+  }
+
   private static void normalize(float[] source, int offset, float[] destination) {
     float squaredNorm = 0.0f;
     for (int index = 0; index < destination.length; index++) {

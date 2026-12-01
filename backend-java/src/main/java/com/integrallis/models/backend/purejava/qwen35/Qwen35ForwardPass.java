@@ -694,6 +694,16 @@ public final class Qwen35ForwardPass {
           "grouped decision is not implemented for mixture-of-experts Qwen3.5; ask the questions"
               + " one at a time");
     }
+    if (config.gdnValueHeadsGrouped()) {
+      // Each branch steps its recurrence through its own state slot with the tiled key-head
+      // mapping, and that path has no grouped-order expansion: answering here would pair half the
+      // value heads with the wrong key head.
+      throw new UnsupportedOperationException(
+          "grouped decision is not implemented for "
+              + config.architecture()
+              + ", whose Gated DeltaNet value heads are in grouped order; ask the questions one at"
+              + " a time");
+    }
     Session checked = requireSession(session);
     Objects.requireNonNull(suffixes, "suffixes");
     Objects.requireNonNull(group, "group");
@@ -2289,6 +2299,17 @@ public final class Qwen35ForwardPass {
       int valueHeadCount,
       int keyDimension,
       int valueDimension) {
+    int recurrenceKeyHeads = keyHeadCount;
+    if (config.gdnValueHeadsGrouped() && keyHeadCount != valueHeadCount) {
+      // Qwen3-Next: value head v reads key head v / group. Expand query and key to one head per
+      // value head, as llama.cpp does, so every kernel below maps heads one to one rather than
+      // applying the tiled v % keyHeads broadcast that Qwen3.5's converted order relies on.
+      GatedDeltaNetRecurrence.repeatInterleaveKeyHeads(
+          query, tokenCount, keyHeadCount, valueHeadCount, keyDimension);
+      GatedDeltaNetRecurrence.repeatInterleaveKeyHeads(
+          key, tokenCount, keyHeadCount, valueHeadCount, keyDimension);
+      recurrenceKeyHeads = valueHeadCount;
+    }
     if (batchedMatrixKernel.supportsGatedDeltaNet(keyDimension, valueDimension)) {
       batchedMatrixKernel.gatedDeltaNet(
           query,
@@ -2299,7 +2320,7 @@ public final class Qwen35ForwardPass {
           state,
           output,
           tokenCount,
-          keyHeadCount,
+          recurrenceKeyHeads,
           valueHeadCount,
           keyDimension,
           valueDimension);
@@ -2324,7 +2345,7 @@ public final class Qwen35ForwardPass {
           memory,
           delta,
           tokenCount,
-          keyHeadCount,
+          recurrenceKeyHeads,
           valueHeadCount,
           keyDimension,
           valueDimension);
@@ -2343,7 +2364,7 @@ public final class Qwen35ForwardPass {
         memory,
         delta,
         tokenCount,
-        keyHeadCount,
+        recurrenceKeyHeads,
         valueHeadCount,
         keyDimension,
         valueDimension);
@@ -2659,8 +2680,9 @@ public final class Qwen35ForwardPass {
       logDecay = batchBuffer(batchSize, config.gdnValueHeads());
       logDecayView =
           kernel.supportsRecurrentActivations() ? kernel.prepareFloatArray(logDecay) : null;
-      gdnQuery = batchBuffer(batchSize, config.gdnKeyDim());
-      gdnKey = batchBuffer(batchSize, config.gdnKeyDim());
+      // Wide enough for query and key expanded to one head per value head in grouped order.
+      gdnQuery = batchBuffer(batchSize, config.gdnRecurrenceKeyDim());
+      gdnKey = batchBuffer(batchSize, config.gdnRecurrenceKeyDim());
       gdnValue = batchBuffer(batchSize, config.gdnValueDim());
       recurrent = batchBuffer(batchSize, config.gdnValueDim());
       recurrentView = kernel.prepareFloatArray(recurrent);
@@ -2738,8 +2760,9 @@ public final class Qwen35ForwardPass {
       // Holds one fused ssm_ba projection before it is split; empty when the model has separate
       // beta and alpha tensors, which is every Qwen3.5 file.
       betaAlpha = new float[2 * config.gdnValueHeads()];
-      query = new float[config.gdnKeyDim()];
-      key = new float[config.gdnKeyDim()];
+      // Wide enough for query and key expanded to one head per value head in grouped order.
+      query = new float[config.gdnRecurrenceKeyDim()];
+      key = new float[config.gdnRecurrenceKeyDim()];
       value = new float[config.gdnValueDim()];
       logDecay = new float[config.gdnValueHeads()];
       logDecayView =

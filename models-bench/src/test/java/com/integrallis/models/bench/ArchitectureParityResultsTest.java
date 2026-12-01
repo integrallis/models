@@ -84,7 +84,8 @@ class ArchitectureParityResultsTest {
             "mistral3",
             "phi3",
             "qwen35moe",
-            "qwen3moe");
+            "qwen3moe",
+            "qwen3next");
   }
 
   @Test

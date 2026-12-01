@@ -409,6 +409,17 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
   Qwen3-Next-80B-A3B GGUF carries no `full_attention_interval`; llama.cpp then uses 4, and Models
   refused the file. Models now uses 4 too. A per-layer `attention.recurrent_layers` array, which
   llama.cpp prefers, is checked against the interval and a disagreement is refused.
+- **Qwen3-Next reads its Gated DeltaNet value heads in grouped order (architecture parity).**
+  Qwen3-Next keeps the checkpoint's grouped order, where value head `v` reads key head
+  `v / (value heads / key heads)`, and llama.cpp repeat-interleaves query and key for it
+  (`src/models/qwen3next.cpp:503-525` at 7dfa2410). Qwen3.5's conversion reorders the value-side
+  tensors to tiled order so the recurrence can read key head `v % key heads`, and Models applied
+  that tiled mapping to Qwen3-Next as well, pairing half of the 32 value heads with the wrong key
+  head while still producing fluent text. On the parity protocol Qwen3-Next-80B-A3B Q4_0 read
+  top-1 0.4375, mean KL 3.329 and p99 KL 13.10 before, and passes after with top-1 0.9922, mean
+  KL 2.571e-03 and p99 KL 6.942e-02 against byte-identical oracle logits
+  (`experiments/architecture-parity/results/qwen3next/`, no-repack oracle). Qwen3.5,
+  Qwen3.5-MoE and EdgeRock are unchanged. Grouped decisions refuse a grouped-order file.
 - **`logit-dump` compares prompt tokenization as an application tokenizes:** raw prompts through
   `encode(String)`, template text through `encodeControl`, with the first differing index reported.
 

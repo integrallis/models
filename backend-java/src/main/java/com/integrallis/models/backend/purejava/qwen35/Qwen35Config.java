@@ -145,6 +145,36 @@ public record Qwen35Config(
     return "edgerock".equals(architecture);
   }
 
+  /**
+   * Whether the Gated DeltaNet's value heads are in grouped order, each key head's value heads
+   * adjacent ({@code [k0_v0, k0_v1, k1_v2, k1_v3]}), rather than tiled ({@code [k0_v0, k1_v1,
+   * k0_v2, k1_v3]}).
+   *
+   * <p>Qwen3-Next keeps the checkpoint's grouped order, and llama.cpp repeat-interleaves query and
+   * key before the recurrence so value head {@code v} reads key head {@code v / group}
+   * (src/models/qwen3next.cpp:503-525 at 7dfa2410). The Qwen3.5 conversion reorders every
+   * value-side tensor to tiled order (conversion/qwen.py:505-735) so that the recurrence can read
+   * key head {@code v % keyHeads} (ggml/src/ggml-cpu/ops.cpp:11355-11356). llama.cpp states the
+   * difference in src/llama-model.cpp:764-766. Reading a Qwen3-Next file with the tiled mapping
+   * pairs half the value heads with the wrong key head and still produces fluent text.
+   */
+  public boolean gdnValueHeadsGrouped() {
+    return "qwen3next".equals(architecture);
+  }
+
+  /**
+   * Key heads the recurrence is handed: the value-head count when query and key are expanded to one
+   * head per value head for the grouped order, otherwise the published key-head count.
+   */
+  int gdnRecurrenceKeyHeads() {
+    return gdnValueHeadsGrouped() ? gdnValueHeads : gdnKeyHeads;
+  }
+
+  /** Width of the query and key buffers handed to the recurrence. */
+  int gdnRecurrenceKeyDim() {
+    return Math.multiplyExact(gdnRecurrenceKeyHeads(), gdnHeadDim);
+  }
+
   /** Whether the feed-forward is routed to experts rather than dense. */
   public boolean usesMixtureOfExperts() {
     return numExperts > 0;
