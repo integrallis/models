@@ -413,11 +413,20 @@ final class DebertaV2ForwardPass {
   }
 
   static int resolveParallelism() {
-    // Was "processors - 2 above four": the controlled x86_64 sweep found that saturating every
-    // logical processor reduced pair and batch throughput. The compute-thread rule never
-    // saturates logical processors (it stops at performance or physical cores), but whether it
-    // matches or beats the old count is the measured gate in #481, not a conclusion drawn here.
-    return ComputeThreads.fromProperty(PARALLELISM_PROPERTY);
+    return ComputeThreads.fromProperty(PARALLELISM_PROPERTY, defaultParallelism());
+  }
+
+  /**
+   * Two logical processors fewer than the machine has once it has more than four. #481 moved this
+   * pool to the compute-thread rule and measured both on a dedicated CCX33 (8 logical processors):
+   * the rule's 4 threads were slower than the 6 here, beyond the error bars, for a pair (24.11 ±
+   * 1.35 against 21.26 ± 0.16 ms) and a batch of six (171.12 ± 9.05 against 138.00 ± 1.14 ms), so
+   * the frozen decision reverted this pool's default
+   * (benchmark-results/2026-12-dedicated-box/raw/q481/summary.md).
+   */
+  static int defaultParallelism() {
+    int processors = ComputeThreads.logicalProcessors();
+    return processors > 4 ? processors - 2 : processors;
   }
 
   private void forEachRow(int rows, RowWork body) {

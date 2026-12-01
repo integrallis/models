@@ -38,13 +38,17 @@ All notable changes to models are documented here.
 
 ### Changed
 
-- Size the embedding encoder (`models.encoder.threads`), DeBERTa reranker and GLiNER
-  (`models.deberta.threads`) pools, a bare `NativeKernelLibrary.open(Path)` and Soprano's native
-  pool from the 0.5.13 performance-core rule instead of `availableProcessors()` (#481). Explicit
-  properties still win and now parse the same way everywhere: `models.deberta.threads` set to a
-  non-integer is rejected for GLiNER instead of being silently ignored. A source sentinel test
-  fails on any new `availableProcessors()` read in `backend-java`, `backend-native` or
-  `models-audio`. Timing gate not yet run; see the PR.
+- Size the embedding encoder (`models.encoder.threads`) and GLiNER (`models.deberta.threads`)
+  pools, a bare `NativeKernelLibrary.open(Path)` and Soprano's native pool from the 0.5.13
+  performance-core rule instead of `availableProcessors()` (#481). Explicit properties still win
+  and now parse the same way everywhere: `models.deberta.threads` set to a non-integer is rejected
+  for GLiNER instead of being silently ignored. A source sentinel test fails on any new
+  `availableProcessors()` read in `backend-java`, `backend-native` or `models-audio`. The timing
+  gate on a dedicated CCX33 (8 logical processors; `benchmark-results/2026-12-dedicated-box/raw/q481/`)
+  found no loss for the encoder and GLiNER pools. The DeBERTa reranker lost with the rule's 4
+  threads against its old 6 (pair 24.11 against 21.26 ms, batch of six 171.12 against 138.00 ms),
+  so it keeps its old default of two fewer than the logical processors above four. A hybrid host
+  was not measured.
 
 ## [0.5.24] - 2026-11-30
 

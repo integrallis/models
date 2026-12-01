@@ -60,8 +60,19 @@ public final class ComputeThreads {
   }
 
   /**
-   * The raw logical processor count, for reports and fingerprints that record the machine. Never
-   * size a pool with it; that is what {@link #defaultThreads()} is for.
+   * A pool's size: the system property if set, otherwise {@code defaultThreads}. For a pool whose
+   * measured default is not {@link #defaultThreads()}.
+   *
+   * @throws IllegalArgumentException if the property is set but is not an integer of at least one
+   */
+  public static int fromProperty(String property, int defaultThreads) {
+    return resolve(property, System.getProperty(property), defaultThreads);
+  }
+
+  /**
+   * The raw logical processor count, for reports and fingerprints that record the machine. Do not
+   * size a pool with it; that is what {@link #defaultThreads()} is for, unless a measurement says
+   * otherwise for that pool (the DeBERTa reranker, #481).
    */
   public static int logicalProcessors() {
     return Math.max(1, Runtime.getRuntime().availableProcessors());

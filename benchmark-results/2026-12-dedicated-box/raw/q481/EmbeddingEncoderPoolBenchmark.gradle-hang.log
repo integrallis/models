@@ -1,0 +1,596 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :models-api:compileJava UP-TO-DATE
+> Task :backend-java:compileJava UP-TO-DATE
+> Task :backend-cuda:compileJava UP-TO-DATE
+> Task :writeReleaseDependencyManifest UP-TO-DATE
+> Task :backend-cuda:processResources UP-TO-DATE
+> Task :backend-cuda:classes UP-TO-DATE
+> Task :backend-cuda:jar UP-TO-DATE
+> Task :backend-java:processResources UP-TO-DATE
+> Task :backend-java:classes UP-TO-DATE
+> Task :backend-java:jar UP-TO-DATE
+> Task :models-backend-onnx:compileJava UP-TO-DATE
+> Task :backend-native:compileJava UP-TO-DATE
+> Task :backend-native:processResources UP-TO-DATE
+> Task :backend-native:classes UP-TO-DATE
+> Task :backend-native:jar UP-TO-DATE
+> Task :models-api:processResources UP-TO-DATE
+> Task :models-api:classes UP-TO-DATE
+> Task :models-api:jar UP-TO-DATE
+> Task :models-backend-onnx:processResources UP-TO-DATE
+> Task :models-backend-onnx:classes UP-TO-DATE
+> Task :models-backend-onnx:jar UP-TO-DATE
+> Task :models-decisions:compileJava UP-TO-DATE
+> Task :models-runtime:compileJava UP-TO-DATE
+> Task :models-router:compileJava UP-TO-DATE
+> Task :models-bench:compileJava UP-TO-DATE
+> Task :models-bench:processResources UP-TO-DATE
+> Task :models-bench:classes UP-TO-DATE
+> Task :models-test:compileJava UP-TO-DATE
+> Task :models-bench:compileTestJava UP-TO-DATE
+> Task :models-bench:processTestResources UP-TO-DATE
+> Task :models-bench:testClasses UP-TO-DATE
+> Task :models-bench:compileJmhJava UP-TO-DATE
+> Task :models-bench:processJmhResources NO-SOURCE
+> Task :models-bench:jmhClasses UP-TO-DATE
+> Task :models-decisions:processResources UP-TO-DATE
+> Task :models-decisions:classes UP-TO-DATE
+> Task :models-decisions:jar UP-TO-DATE
+> Task :models-router:processResources UP-TO-DATE
+> Task :models-router:classes UP-TO-DATE
+> Task :models-router:jar UP-TO-DATE
+> Task :models-runtime:processResources UP-TO-DATE
+> Task :models-runtime:classes UP-TO-DATE
+> Task :models-runtime:jar UP-TO-DATE
+> Task :models-test:processResources NO-SOURCE
+> Task :models-test:classes UP-TO-DATE
+> Task :models-test:jar UP-TO-DATE
+> Task :models-bench:jmhRunBytecodeGenerator UP-TO-DATE
+> Task :models-bench:jmhCompileGeneratedClasses UP-TO-DATE
+> Task :models-bench:jmhJar UP-TO-DATE
+
+> Task :models-bench:jmh
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# JMH version: 1.36
+# VM version: JDK 25.0.3, OpenJDK 64-Bit Server VM, 25.0.3+9-LTS
+# VM invoker: /opt/models-campaign/jdk-25.0.3+9/bin/java
+# VM options: --add-modules jdk.incubator.vector -Xms2g -Xmx8g -XX:+UseG1GC --enable-native-access=ALL-UNNAMED -Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so -Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf -Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1 -Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 3 iterations, 5 s each
+# Measurement: 5 iterations, 10 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne
+# Parameters: (arm = default, sentences = 2)
+
+# Run progress: 0.00% complete, ETA 00:19:30
+# Fork: 1 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:09:34 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:09:34 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=default models.encoder.threads=4 availableProcessors=8 computeThreads=4
+158.291 ms/op
+# Warmup Iteration   2: 150.183 ms/op
+# Warmup Iteration   3: 154.587 ms/op
+Iteration   1: 149.702 ms/op
+Iteration   2: 149.998 ms/op
+Iteration   3: 152.628 ms/op
+Iteration   4: 150.302 ms/op
+Iteration   5: 151.595 ms/op
+
+# Run progress: 5.56% complete, ETA 00:18:52
+# Fork: 2 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:10:40 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:10:40 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=default models.encoder.threads=4 availableProcessors=8 computeThreads=4
+163.517 ms/op
+# Warmup Iteration   2: 154.121 ms/op
+# Warmup Iteration   3: 147.337 ms/op
+Iteration   1: 152.354 ms/op
+Iteration   2: 151.449 ms/op
+Iteration   3: 151.607 ms/op
+Iteration   4: 152.186 ms/op
+Iteration   5: 157.129 ms/op
+
+# Run progress: 11.11% complete, ETA 00:17:44
+# Fork: 3 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:11:47 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:11:47 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=default models.encoder.threads=4 availableProcessors=8 computeThreads=4
+161.590 ms/op
+# Warmup Iteration   2: 152.577 ms/op
+# Warmup Iteration   3: 150.876 ms/op
+Iteration   1: 152.442 ms/op
+Iteration   2: 153.155 ms/op
+Iteration   3: 152.497 ms/op
+Iteration   4: 152.610 ms/op
+Iteration   5: 153.562 ms/op
+
+
+Result "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne":
+  152.214 ±(99.9%) 1.886 ms/op [Average]
+  (min, avg, max) = (149.702, 152.214, 157.129), stdev = 1.764
+  CI (99.9%): [150.329, 154.100] (assumes normal distribution)
+
+
+# JMH version: 1.36
+# VM version: JDK 25.0.3, OpenJDK 64-Bit Server VM, 25.0.3+9-LTS
+# VM invoker: /opt/models-campaign/jdk-25.0.3+9/bin/java
+# VM options: --add-modules jdk.incubator.vector -Xms2g -Xmx8g -XX:+UseG1GC --enable-native-access=ALL-UNNAMED -Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so -Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf -Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1 -Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 3 iterations, 5 s each
+# Measurement: 5 iterations, 10 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne
+# Parameters: (arm = default, sentences = 8)
+
+# Run progress: 16.67% complete, ETA 00:16:37
+# Fork: 1 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:12:53 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:12:53 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=default models.encoder.threads=4 availableProcessors=8 computeThreads=4
+581.580 ms/op
+# Warmup Iteration   2: 528.811 ms/op
+# Warmup Iteration   3: 528.779 ms/op
+Iteration   1: 526.813 ms/op
+Iteration   2: 534.103 ms/op
+Iteration   3: 526.283 ms/op
+Iteration   4: 532.790 ms/op
+Iteration   5: 537.507 ms/op
+
+# Run progress: 22.22% complete, ETA 00:15:37
+# Fork: 2 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:14:01 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:14:01 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=default models.encoder.threads=4 availableProcessors=8 computeThreads=4
+562.237 ms/op
+# Warmup Iteration   2: 532.401 ms/op
+# Warmup Iteration   3: 513.634 ms/op
+Iteration   1: 532.969 ms/op
+Iteration   2: 527.248 ms/op
+Iteration   3: 525.086 ms/op
+Iteration   4: 517.243 ms/op
+Iteration   5: 523.948 ms/op
+
+# Run progress: 27.78% complete, ETA 00:14:32
+# Fork: 3 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:15:09 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:15:09 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=default models.encoder.threads=4 availableProcessors=8 computeThreads=4
+559.397 ms/op
+# Warmup Iteration   2: 531.917 ms/op
+# Warmup Iteration   3: 529.006 ms/op
+Iteration   1: 531.697 ms/op
+Iteration   2: 531.292 ms/op
+Iteration   3: 521.430 ms/op
+Iteration   4: 517.557 ms/op
+Iteration   5: 515.327 ms/op
+
+
+Result "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne":
+  526.753 ±(99.9%) 7.199 ms/op [Average]
+  (min, avg, max) = (515.327, 526.753, 537.507), stdev = 6.734
+  CI (99.9%): [519.554, 533.952] (assumes normal distribution)
+
+
+# JMH version: 1.36
+# VM version: JDK 25.0.3, OpenJDK 64-Bit Server VM, 25.0.3+9-LTS
+# VM invoker: /opt/models-campaign/jdk-25.0.3+9/bin/java
+# VM options: --add-modules jdk.incubator.vector -Xms2g -Xmx8g -XX:+UseG1GC --enable-native-access=ALL-UNNAMED -Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so -Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf -Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1 -Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 3 iterations, 5 s each
+# Measurement: 5 iterations, 10 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne
+# Parameters: (arm = default, sentences = 32)
+
+# Run progress: 33.33% complete, ETA 00:13:26
+# Fork: 1 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:16:17 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:16:17 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=default models.encoder.threads=4 availableProcessors=8 computeThreads=4
+2185.744 ms/op
+# Warmup Iteration   2: 2035.409 ms/op
+# Warmup Iteration   3: 2071.645 ms/op
+Iteration   1: 2026.646 ms/op
+Iteration   2: 2043.924 ms/op
+Iteration   3: 2028.263 ms/op
+Iteration   4: 2080.533 ms/op
+Iteration   5: 2035.025 ms/op
+
+# Run progress: 38.89% complete, ETA 00:12:25
+# Fork: 2 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:17:28 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:17:28 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=default models.encoder.threads=4 availableProcessors=8 computeThreads=4
+2248.785 ms/op
+# Warmup Iteration   2: 2046.705 ms/op
+# Warmup Iteration   3: 2042.125 ms/op
+Iteration   1: 2085.567 ms/op
+Iteration   2: 2036.917 ms/op
+Iteration   3: 2024.803 ms/op
+Iteration   4: 2025.852 ms/op
+Iteration   5: 2042.289 ms/op
+
+# Run progress: 44.44% complete, ETA 00:11:21
+# Fork: 3 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:18:39 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:18:39 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=default models.encoder.threads=4 availableProcessors=8 computeThreads=4
+2193.488 ms/op
+# Warmup Iteration   2: 2083.371 ms/op
+# Warmup Iteration   3: 2081.619 ms/op
+Iteration   1: 2053.679 ms/op
+Iteration   2: 2046.199 ms/op
+Iteration   3: 2070.434 ms/op
+Iteration   4: 2010.716 ms/op
+Iteration   5: 2060.352 ms/op
+
+
+Result "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne":
+  2044.746 ±(99.9%) 23.224 ms/op [Average]
+  (min, avg, max) = (2010.716, 2044.746, 2085.567), stdev = 21.724
+  CI (99.9%): [2021.522, 2067.971] (assumes normal distribution)
+
+
+# JMH version: 1.36
+# VM version: JDK 25.0.3, OpenJDK 64-Bit Server VM, 25.0.3+9-LTS
+# VM invoker: /opt/models-campaign/jdk-25.0.3+9/bin/java
+# VM options: --add-modules jdk.incubator.vector -Xms2g -Xmx8g -XX:+UseG1GC --enable-native-access=ALL-UNNAMED -Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so -Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf -Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1 -Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 3 iterations, 5 s each
+# Measurement: 5 iterations, 10 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne
+# Parameters: (arm = legacy, sentences = 2)
+
+# Run progress: 50.00% complete, ETA 00:10:16
+# Fork: 1 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:19:50 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:19:50 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=legacy models.encoder.threads=8 availableProcessors=8 computeThreads=4
+158.340 ms/op
+# Warmup Iteration   2: 148.527 ms/op
+# Warmup Iteration   3: 148.844 ms/op
+Iteration   1: 151.632 ms/op
+Iteration   2: 148.386 ms/op
+Iteration   3: 151.348 ms/op
+Iteration   4: 152.295 ms/op
+Iteration   5: 151.777 ms/op
+
+# Run progress: 55.56% complete, ETA 00:09:05
+# Fork: 2 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:20:56 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:20:56 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=legacy models.encoder.threads=8 availableProcessors=8 computeThreads=4
+176.471 ms/op
+# Warmup Iteration   2: 149.694 ms/op
+# Warmup Iteration   3: 147.154 ms/op
+Iteration   1: 157.998 ms/op
+Iteration   2: 149.343 ms/op
+Iteration   3: 151.656 ms/op
+Iteration   4: 151.099 ms/op
+Iteration   5: 145.215 ms/op
+
+# Run progress: 61.11% complete, ETA 00:07:56
+# Fork: 3 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:22:03 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:22:03 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=legacy models.encoder.threads=8 availableProcessors=8 computeThreads=4
+164.456 ms/op
+# Warmup Iteration   2: 150.683 ms/op
+# Warmup Iteration   3: 148.414 ms/op
+Iteration   1: 149.341 ms/op
+Iteration   2: 146.480 ms/op
+Iteration   3: 151.227 ms/op
+Iteration   4: 151.608 ms/op
+Iteration   5: 150.475 ms/op
+
+
+Result "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne":
+  150.659 ±(99.9%) 3.096 ms/op [Average]
+  (min, avg, max) = (145.215, 150.659, 157.998), stdev = 2.896
+  CI (99.9%): [147.563, 153.754] (assumes normal distribution)
+
+
+# JMH version: 1.36
+# VM version: JDK 25.0.3, OpenJDK 64-Bit Server VM, 25.0.3+9-LTS
+# VM invoker: /opt/models-campaign/jdk-25.0.3+9/bin/java
+# VM options: --add-modules jdk.incubator.vector -Xms2g -Xmx8g -XX:+UseG1GC --enable-native-access=ALL-UNNAMED -Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so -Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf -Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1 -Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 3 iterations, 5 s each
+# Measurement: 5 iterations, 10 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne
+# Parameters: (arm = legacy, sentences = 8)
+
+# Run progress: 66.67% complete, ETA 00:06:47
+# Fork: 1 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:23:09 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:23:09 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=legacy models.encoder.threads=8 availableProcessors=8 computeThreads=4
+561.307 ms/op
+# Warmup Iteration   2: 509.140 ms/op
+# Warmup Iteration   3: 521.691 ms/op
+Iteration   1: 512.853 ms/op
+Iteration   2: 500.030 ms/op
+Iteration   3: 502.648 ms/op
+Iteration   4: 520.236 ms/op
+Iteration   5: 511.274 ms/op
+
+# Run progress: 72.22% complete, ETA 00:05:39
+# Fork: 2 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:24:16 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:24:16 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=legacy models.encoder.threads=8 availableProcessors=8 computeThreads=4
+575.809 ms/op
+# Warmup Iteration   2: 515.945 ms/op
+# Warmup Iteration   3: 513.360 ms/op
+Iteration   1: 521.280 ms/op
+Iteration   2: 517.901 ms/op
+Iteration   3: 522.628 ms/op
+Iteration   4: 526.264 ms/op
+Iteration   5: 510.453 ms/op
+
+# Run progress: 77.78% complete, ETA 00:04:31
+# Fork: 3 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:25:25 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:25:25 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=legacy models.encoder.threads=8 availableProcessors=8 computeThreads=4
+552.516 ms/op
+# Warmup Iteration   2: 524.005 ms/op
+# Warmup Iteration   3: 508.818 ms/op
+Iteration   1: 513.936 ms/op
+Iteration   2: 514.400 ms/op
+Iteration   3: 520.392 ms/op
+Iteration   4: 523.788 ms/op
+Iteration   5: 511.122 ms/op
+
+
+Result "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne":
+  515.280 ±(99.9%) 8.070 ms/op [Average]
+  (min, avg, max) = (500.030, 515.280, 526.264), stdev = 7.549
+  CI (99.9%): [507.210, 523.351] (assumes normal distribution)
+
+
+# JMH version: 1.36
+# VM version: JDK 25.0.3, OpenJDK 64-Bit Server VM, 25.0.3+9-LTS
+# VM invoker: /opt/models-campaign/jdk-25.0.3+9/bin/java
+# VM options: --add-modules jdk.incubator.vector -Xms2g -Xmx8g -XX:+UseG1GC --enable-native-access=ALL-UNNAMED -Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so -Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf -Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1 -Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 3 iterations, 5 s each
+# Measurement: 5 iterations, 10 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne
+# Parameters: (arm = legacy, sentences = 32)
+
+# Run progress: 83.33% complete, ETA 00:03:23
+# Fork: 1 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:26:33 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:26:33 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=legacy models.encoder.threads=8 availableProcessors=8 computeThreads=4
+2168.624 ms/op
+# Warmup Iteration   2: 1976.457 ms/op
+# Warmup Iteration   3: 2024.561 ms/op
+Iteration   1: 2069.584 ms/op
+Iteration   2: 2071.600 ms/op
+Iteration   3: 2045.387 ms/op
+Iteration   4: 2062.146 ms/op
+Iteration   5: 2014.209 ms/op
+
+# Run progress: 88.89% complete, ETA 00:02:16
+# Fork: 2 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:27:43 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:27:43 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=legacy models.encoder.threads=8 availableProcessors=8 computeThreads=4
+2301.645 ms/op
+# Warmup Iteration   2: 2001.431 ms/op
+# Warmup Iteration   3: 2040.860 ms/op
+Iteration   1: 2085.350 ms/op
+Iteration   2: 2062.458 ms/op
+Iteration   3: 2046.725 ms/op
+Iteration   4: 2068.198 ms/op
+Iteration   5: 2023.830 ms/op
+
+# Run progress: 94.44% complete, ETA 00:01:08
+# Fork: 3 of 3
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.36/5a69117788322630fc5f228bc804771335d41b1b/jmh-core-1.36.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: Dec 01, 2026 1:28:55 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:28:55 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+pool-sizing-481 pool=encoder arm=legacy models.encoder.threads=8 availableProcessors=8 computeThreads=4
+2257.109 ms/op
+# Warmup Iteration   2: 2064.318 ms/op
+# Warmup Iteration   3: 2037.405 ms/op
+Iteration   1: 2031.886 ms/op
+Iteration   2: 2004.089 ms/op
+Iteration   3: 2047.175 ms/op
+Iteration   4: 2020.095 ms/op
+Iteration   5: 2031.483 ms/op
+
+
+Result "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne":
+  2045.614 ±(99.9%) 25.753 ms/op [Average]
+  (min, avg, max) = (2004.089, 2045.614, 2085.350), stdev = 24.089
+  CI (99.9%): [2019.861, 2071.367] (assumes normal distribution)
+
+
+# Run complete. Total time: 00:20:31
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                                 (arm)  (sentences)  Mode  Cnt     Score    Error  Units
+EmbeddingEncoderPoolBenchmark.embedOne  default            2  avgt   15   152.214 ±  1.886  ms/op
+EmbeddingEncoderPoolBenchmark.embedOne  default            8  avgt   15   526.753 ±  7.199  ms/op
+EmbeddingEncoderPoolBenchmark.embedOne  default           32  avgt   15  2044.746 ± 23.224  ms/op
+EmbeddingEncoderPoolBenchmark.embedOne   legacy            2  avgt   15   150.659 ±  3.096  ms/op
+EmbeddingEncoderPoolBenchmark.embedOne   legacy            8  avgt   15   515.280 ±  8.070  ms/op
+EmbeddingEncoderPoolBenchmark.embedOne   legacy           32  avgt   15  2045.614 ± 25.753  ms/op
+
+Benchmark result is saved to /opt/models-campaign/arms/q481/models-bench/build/results/jmh/results.json
+
+[Incubating] Problems report is available at: file:///opt/models-campaign/arms/q481/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 20m 38s
+36 actionable tasks: 1 executed, 35 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+benchmark-results/2026-12-dedicated-box/run.sh: line 126:  8482 Killed                  timeout --kill-after=60 "$seconds" "$@"

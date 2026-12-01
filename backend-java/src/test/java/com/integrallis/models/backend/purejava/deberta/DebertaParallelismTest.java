@@ -18,16 +18,12 @@ package com.integrallis.models.backend.purejava.deberta;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.integrallis.vectors.core.VectorUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 
 /**
- * The DeBERTa reranker's pool follows the compute-thread rule the GGUF executor and the native
- * kernel pool use, not {@code availableProcessors() - 2} (#481).
- *
- * <p>On an SMT or hybrid machine the two numbers differ, and this is where the test can fail: on a
- * machine where they coincide it passes either way, which is why the source sentinel exists too.
+ * The DeBERTa reranker's pool keeps two logical processors free above four, the default #481's
+ * timing gate measured faster than the compute-thread rule for this pool.
  */
 @Isolated
 class DebertaParallelismTest {
@@ -35,12 +31,11 @@ class DebertaParallelismTest {
   private static final String KEY = DebertaV2ForwardPass.PARALLELISM_PROPERTY;
 
   @Test
-  void defaultsToTheSharedComputeThreadCount() {
+  void defaultsToTwoFewerThanTheLogicalProcessorsAboveFour() {
+    int processors = Runtime.getRuntime().availableProcessors();
+    int expected = processors > 4 ? processors - 2 : processors;
     withProperty(
-        null,
-        () ->
-            assertThat(DebertaV2ForwardPass.resolveParallelism())
-                .isEqualTo(VectorUtil.computeThreads()));
+        null, () -> assertThat(DebertaV2ForwardPass.resolveParallelism()).isEqualTo(expected));
   }
 
   @Test

@@ -1,0 +1,478 @@
+[
+    {
+        "jmhVersion" : "1.36",
+        "benchmark" : "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne",
+        "mode" : "avgt",
+        "threads" : 1,
+        "forks" : 3,
+        "jvm" : "/opt/models-campaign/jdk-25.0.3+9/bin/java",
+        "jvmArgs" : [
+            "--add-modules",
+            "jdk.incubator.vector",
+            "-Xms2g",
+            "-Xmx8g",
+            "-XX:+UseG1GC",
+            "--enable-native-access=ALL-UNNAMED",
+            "-Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so",
+            "-Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf",
+            "-Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1",
+            "-Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide"
+        ],
+        "jdkVersion" : "25.0.3",
+        "vmName" : "OpenJDK 64-Bit Server VM",
+        "vmVersion" : "25.0.3+9-LTS",
+        "warmupIterations" : 3,
+        "warmupTime" : "5 s",
+        "warmupBatchSize" : 1,
+        "measurementIterations" : 5,
+        "measurementTime" : "10 s",
+        "measurementBatchSize" : 1,
+        "params" : {
+            "arm" : "default",
+            "sentences" : "2"
+        },
+        "primaryMetric" : {
+            "score" : 152.29433295296775,
+            "scoreError" : 2.599812227052017,
+            "scoreConfidence" : [
+                149.69452072591574,
+                154.89414518001976
+            ],
+            "scorePercentiles" : {
+                "0.0" : 147.18892592647057,
+                "50.0" : 152.0037573939394,
+                "90.0" : 155.60424683076923,
+                "95.0" : 156.0099564,
+                "99.0" : 156.0099564,
+                "99.9" : 156.0099564,
+                "99.99" : 156.0099564,
+                "99.999" : 156.0099564,
+                "99.9999" : 156.0099564,
+                "100.0" : 156.0099564
+            },
+            "scoreUnit" : "ms/op",
+            "rawData" : [
+                [
+                    151.70636465151514,
+                    154.8273594,
+                    147.18892592647057,
+                    150.9213545074627,
+                    148.85712610294118
+                ],
+                [
+                    151.08766362686566,
+                    152.09107021212122,
+                    150.74169801492536,
+                    153.2071448030303,
+                    152.0037573939394
+                ],
+                [
+                    151.8242474090909,
+                    156.0099564,
+                    155.33377378461537,
+                    154.50017273846154,
+                    154.11437932307692
+                ]
+            ]
+        },
+        "secondaryMetrics" : {
+        }
+    },
+    {
+        "jmhVersion" : "1.36",
+        "benchmark" : "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne",
+        "mode" : "avgt",
+        "threads" : 1,
+        "forks" : 3,
+        "jvm" : "/opt/models-campaign/jdk-25.0.3+9/bin/java",
+        "jvmArgs" : [
+            "--add-modules",
+            "jdk.incubator.vector",
+            "-Xms2g",
+            "-Xmx8g",
+            "-XX:+UseG1GC",
+            "--enable-native-access=ALL-UNNAMED",
+            "-Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so",
+            "-Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf",
+            "-Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1",
+            "-Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide"
+        ],
+        "jdkVersion" : "25.0.3",
+        "vmName" : "OpenJDK 64-Bit Server VM",
+        "vmVersion" : "25.0.3+9-LTS",
+        "warmupIterations" : 3,
+        "warmupTime" : "5 s",
+        "warmupBatchSize" : 1,
+        "measurementIterations" : 5,
+        "measurementTime" : "10 s",
+        "measurementBatchSize" : 1,
+        "params" : {
+            "arm" : "default",
+            "sentences" : "8"
+        },
+        "primaryMetric" : {
+            "score" : 511.44785895201335,
+            "scoreError" : 14.942792241900221,
+            "scoreConfidence" : [
+                496.5050667101131,
+                526.3906511939135
+            ],
+            "scorePercentiles" : {
+                "0.0" : 480.0549598571429,
+                "50.0" : 510.84651295,
+                "90.0" : 530.7394510526316,
+                "95.0" : 535.2959312631579,
+                "99.0" : 535.2959312631579,
+                "99.9" : 535.2959312631579,
+                "99.99" : 535.2959312631579,
+                "99.999" : 535.2959312631579,
+                "99.9999" : 535.2959312631579,
+                "100.0" : 535.2959312631579
+            },
+            "scoreUnit" : "ms/op",
+            "rawData" : [
+                [
+                    527.7017975789473,
+                    509.28562605,
+                    509.25018035,
+                    523.87707825,
+                    535.2959312631579
+                ],
+                [
+                    495.95070628571426,
+                    480.0549598571429,
+                    510.25770765,
+                    511.49746465,
+                    494.0406570952381
+                ],
+                [
+                    508.47607395,
+                    517.95012385,
+                    513.4243949,
+                    523.8086696,
+                    510.84651295
+                ]
+            ]
+        },
+        "secondaryMetrics" : {
+        }
+    },
+    {
+        "jmhVersion" : "1.36",
+        "benchmark" : "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne",
+        "mode" : "avgt",
+        "threads" : 1,
+        "forks" : 3,
+        "jvm" : "/opt/models-campaign/jdk-25.0.3+9/bin/java",
+        "jvmArgs" : [
+            "--add-modules",
+            "jdk.incubator.vector",
+            "-Xms2g",
+            "-Xmx8g",
+            "-XX:+UseG1GC",
+            "--enable-native-access=ALL-UNNAMED",
+            "-Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so",
+            "-Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf",
+            "-Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1",
+            "-Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide"
+        ],
+        "jdkVersion" : "25.0.3",
+        "vmName" : "OpenJDK 64-Bit Server VM",
+        "vmVersion" : "25.0.3+9-LTS",
+        "warmupIterations" : 3,
+        "warmupTime" : "5 s",
+        "warmupBatchSize" : 1,
+        "measurementIterations" : 5,
+        "measurementTime" : "10 s",
+        "measurementBatchSize" : 1,
+        "params" : {
+            "arm" : "default",
+            "sentences" : "32"
+        },
+        "primaryMetric" : {
+            "score" : 2025.6885451466667,
+            "scoreError" : 39.917825661959085,
+            "scoreConfidence" : [
+                1985.7707194847076,
+                2065.606370808626
+            ],
+            "scorePercentiles" : {
+                "0.0" : 1980.4053695,
+                "50.0" : 2018.4596532,
+                "90.0" : 2090.91289284,
+                "95.0" : 2111.0726814,
+                "99.0" : 2111.0726814,
+                "99.9" : 2111.0726814,
+                "99.99" : 2111.0726814,
+                "99.999" : 2111.0726814,
+                "99.9999" : 2111.0726814,
+                "100.0" : 2111.0726814
+            },
+            "scoreUnit" : "ms/op",
+            "rawData" : [
+                [
+                    1980.4053695,
+                    2045.5457178,
+                    1984.8064205,
+                    1983.4763595,
+                    2018.0475486666667
+                ],
+                [
+                    2060.7963088,
+                    2003.4394178,
+                    2030.336499,
+                    2031.4504266,
+                    2036.8822266
+                ],
+                [
+                    2077.4730338,
+                    2018.4596532,
+                    2016.8474372,
+                    2111.0726814,
+                    1986.2890768333334
+                ]
+            ]
+        },
+        "secondaryMetrics" : {
+        }
+    },
+    {
+        "jmhVersion" : "1.36",
+        "benchmark" : "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne",
+        "mode" : "avgt",
+        "threads" : 1,
+        "forks" : 3,
+        "jvm" : "/opt/models-campaign/jdk-25.0.3+9/bin/java",
+        "jvmArgs" : [
+            "--add-modules",
+            "jdk.incubator.vector",
+            "-Xms2g",
+            "-Xmx8g",
+            "-XX:+UseG1GC",
+            "--enable-native-access=ALL-UNNAMED",
+            "-Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so",
+            "-Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf",
+            "-Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1",
+            "-Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide"
+        ],
+        "jdkVersion" : "25.0.3",
+        "vmName" : "OpenJDK 64-Bit Server VM",
+        "vmVersion" : "25.0.3+9-LTS",
+        "warmupIterations" : 3,
+        "warmupTime" : "5 s",
+        "warmupBatchSize" : 1,
+        "measurementIterations" : 5,
+        "measurementTime" : "10 s",
+        "measurementBatchSize" : 1,
+        "params" : {
+            "arm" : "legacy",
+            "sentences" : "2"
+        },
+        "primaryMetric" : {
+            "score" : 151.42362727991565,
+            "scoreError" : 4.0168053399849475,
+            "scoreConfidence" : [
+                147.4068219399307,
+                155.4404326199006
+            ],
+            "scorePercentiles" : {
+                "0.0" : 143.78304328571429,
+                "50.0" : 151.14241079104477,
+                "90.0" : 156.4674086889423,
+                "95.0" : 157.835756453125,
+                "99.0" : 157.835756453125,
+                "99.9" : 157.835756453125,
+                "99.99" : 157.835756453125,
+                "99.999" : 157.835756453125,
+                "99.9999" : 157.835756453125,
+                "100.0" : 157.835756453125
+            },
+            "scoreUnit" : "ms/op",
+            "rawData" : [
+                [
+                    152.08387333333334,
+                    155.55517684615384,
+                    151.76172828787878,
+                    145.33331647826088,
+                    149.23049730882352
+                ],
+                [
+                    157.835756453125,
+                    150.36950229850746,
+                    151.14241079104477,
+                    155.28405381538462,
+                    152.6959042878788
+                ],
+                [
+                    151.07681602985073,
+                    149.70844391044776,
+                    155.42581492307693,
+                    150.06807114925374,
+                    143.78304328571429
+                ]
+            ]
+        },
+        "secondaryMetrics" : {
+        }
+    },
+    {
+        "jmhVersion" : "1.36",
+        "benchmark" : "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne",
+        "mode" : "avgt",
+        "threads" : 1,
+        "forks" : 3,
+        "jvm" : "/opt/models-campaign/jdk-25.0.3+9/bin/java",
+        "jvmArgs" : [
+            "--add-modules",
+            "jdk.incubator.vector",
+            "-Xms2g",
+            "-Xmx8g",
+            "-XX:+UseG1GC",
+            "--enable-native-access=ALL-UNNAMED",
+            "-Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so",
+            "-Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf",
+            "-Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1",
+            "-Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide"
+        ],
+        "jdkVersion" : "25.0.3",
+        "vmName" : "OpenJDK 64-Bit Server VM",
+        "vmVersion" : "25.0.3+9-LTS",
+        "warmupIterations" : 3,
+        "warmupTime" : "5 s",
+        "warmupBatchSize" : 1,
+        "measurementIterations" : 5,
+        "measurementTime" : "10 s",
+        "measurementBatchSize" : 1,
+        "params" : {
+            "arm" : "legacy",
+            "sentences" : "8"
+        },
+        "primaryMetric" : {
+            "score" : 496.93411908761914,
+            "scoreError" : 7.955540287020649,
+            "scoreConfidence" : [
+                488.9785788005985,
+                504.8896593746398
+            ],
+            "scorePercentiles" : {
+                "0.0" : 488.914887,
+                "50.0" : 494.81312995238096,
+                "90.0" : 510.93659764,
+                "95.0" : 513.82553095,
+                "99.0" : 513.82553095,
+                "99.9" : 513.82553095,
+                "99.99" : 513.82553095,
+                "99.999" : 513.82553095,
+                "99.9999" : 513.82553095,
+                "100.0" : 513.82553095
+            },
+            "scoreUnit" : "ms/op",
+            "rawData" : [
+                [
+                    488.914887,
+                    490.9544311904762,
+                    495.6601987619048,
+                    513.82553095,
+                    494.81312995238096
+                ],
+                [
+                    503.3026186,
+                    498.8645212380952,
+                    490.8534901904762,
+                    491.19593514285714,
+                    490.11968914285717
+                ],
+                [
+                    498.3837043809524,
+                    493.9446142857143,
+                    502.83893195,
+                    491.32946142857145,
+                    509.0106421
+                ]
+            ]
+        },
+        "secondaryMetrics" : {
+        }
+    },
+    {
+        "jmhVersion" : "1.36",
+        "benchmark" : "com.integrallis.models.bench.pools.EmbeddingEncoderPoolBenchmark.embedOne",
+        "mode" : "avgt",
+        "threads" : 1,
+        "forks" : 3,
+        "jvm" : "/opt/models-campaign/jdk-25.0.3+9/bin/java",
+        "jvmArgs" : [
+            "--add-modules",
+            "jdk.incubator.vector",
+            "-Xms2g",
+            "-Xmx8g",
+            "-XX:+UseG1GC",
+            "--enable-native-access=ALL-UNNAMED",
+            "-Dmodels.native.kernels.library=/opt/models-campaign/arms/q481/backend-native/build/rust-target/release/libjmodels_kernels.so",
+            "-Dmodels.bench.embeddingModel=/root/.jvllm/models/embeddinggemma-300M-Q8_0.gguf",
+            "-Dmodels.bench.rerankerDirectory=/root/.jvllm/models/mxbai-rerank-xsmall-v1",
+            "-Dmodels.bench.glinerSnapshot=/root/.jvllm/models/gliner25-decide"
+        ],
+        "jdkVersion" : "25.0.3",
+        "vmName" : "OpenJDK 64-Bit Server VM",
+        "vmVersion" : "25.0.3+9-LTS",
+        "warmupIterations" : 3,
+        "warmupTime" : "5 s",
+        "warmupBatchSize" : 1,
+        "measurementIterations" : 5,
+        "measurementTime" : "10 s",
+        "measurementBatchSize" : 1,
+        "params" : {
+            "arm" : "legacy",
+            "sentences" : "32"
+        },
+        "primaryMetric" : {
+            "score" : 2005.7563986933335,
+            "scoreError" : 26.217701680803515,
+            "scoreConfidence" : [
+                1979.53869701253,
+                2031.974100374137
+            ],
+            "scorePercentiles" : {
+                "0.0" : 1980.4617578333334,
+                "50.0" : 1994.5524693333334,
+                "90.0" : 2046.10798556,
+                "95.0" : 2062.6624472,
+                "99.0" : 2062.6624472,
+                "99.9" : 2062.6624472,
+                "99.99" : 2062.6624472,
+                "99.999" : 2062.6624472,
+                "99.9999" : 2062.6624472,
+                "100.0" : 2062.6624472
+            },
+            "scoreUnit" : "ms/op",
+            "rawData" : [
+                [
+                    2021.7932098,
+                    1992.4914873333332,
+                    2062.6624472,
+                    1982.5205775,
+                    2035.0716778
+                ],
+                [
+                    2032.3042628,
+                    1986.6749298333334,
+                    1986.5689978333332,
+                    1982.7031511666667,
+                    1997.1782611666667
+                ],
+                [
+                    1980.4617578333334,
+                    1992.869086,
+                    1994.5524693333334,
+                    2016.8191754,
+                    2021.6744894
+                ]
+            ]
+        },
+        "secondaryMetrics" : {
+        }
+    }
+]
+
+
