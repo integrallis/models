@@ -18,6 +18,7 @@ package com.integrallis.models.bench.fusion;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.integrallis.models.api.InferenceBackend;
 import com.integrallis.models.backend.purejava.PureJavaBackend;
+import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
 import com.integrallis.models.bench.fusion.ReportModel.BackendConfig;
 import com.integrallis.models.bench.fusion.ReportModel.MemberConfig;
 import java.io.IOException;
@@ -64,7 +65,9 @@ final class MemberLoader implements AutoCloseable {
         TokenizerIdentity identity = TokenizerIdentity.read(path);
         long started = System.nanoTime();
         InferenceBackend loaded =
-            "rust-ffm".equals(backendName) ? loadNative(path) : PureJavaBackend.load(path);
+            "rust-ffm".equals(backendName)
+                ? loadNative(path)
+                : PureJavaBackend.load(path, GgufBatchedMatrixKernel.none());
         PipelineMember member = new PipelineMember(name, loaded);
         long millis = (System.nanoTime() - started) / 1_000_000L;
         loader.loadMillis += millis;

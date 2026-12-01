@@ -21,6 +21,7 @@ import com.integrallis.models.api.InferenceBackend;
 import com.integrallis.models.api.SamplingOptions;
 import com.integrallis.models.backend.nativekernel.RustFfmBackend;
 import com.integrallis.models.backend.purejava.PureJavaBackend;
+import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
 import com.integrallis.models.langchain4j.ModelsChatModel;
 import com.integrallis.models.runtime.RuntimeTextGenerationModel;
 import com.integrallis.models.runtime.chat.ChatMessage;
@@ -222,7 +223,7 @@ public final class FrameworkExerciseCli {
   private static InferenceBackend openBackend(String backendId, Path model) {
     return switch (backendId) {
       case "rust-ffm" -> RustFfmBackend.load(model);
-      case "pure-java" -> PureJavaBackend.load(model);
+      case "pure-java" -> PureJavaBackend.load(model, GgufBatchedMatrixKernel.none());
       default ->
           throw new IllegalArgumentException("backend must be rust-ffm or pure-java: " + backendId);
     };

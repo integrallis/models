@@ -51,6 +51,29 @@ class PureJavaModelSourceTest {
         .hasMessageContaining("artifact does not exist");
   }
 
+  /**
+   * {@code --backend pure-java} is q482's arm A: the Vector API kernels, chosen explicitly, so it
+   * keeps meaning that route now that {@code PureJavaBackend.load(Path)} discovers the native
+   * kernel (#482).
+   */
+  @Test
+  void thePureJavaArmIsTheExplicitVectorApiRoute() throws Exception {
+    Path model = com.integrallis.models.test.NanoGgufModel.write(directory.resolve("nano.gguf"));
+    try (var backend = PureJavaModelSource.resolve(model.toString()).load()) {
+      var matrix =
+          backend
+              .diagnostics()
+              .optimization(
+                  com.integrallis.models.backend.purejava.PureJavaBackend
+                      .NATIVE_BATCHED_MATRIX_KERNEL)
+              .orElseThrow();
+      assertThat(matrix.status()).isEqualTo(com.integrallis.models.api.OptimizationStatus.DISABLED);
+      assertThat(matrix.settings())
+          .containsEntry("implementation", "vector-api")
+          .containsEntry("source", "supplied");
+    }
+  }
+
   @Test
   void cannotRepresentANonexistentArtifact() {
     Path absent = directory.resolve("absent.gguf");

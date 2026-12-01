@@ -16,12 +16,17 @@
 package com.integrallis.models.backend.purejava;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.integrallis.models.api.BackendConfiguration;
 import com.integrallis.models.api.OptimizationDecision;
 import com.integrallis.models.api.OptimizationStatus;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
 import java.lang.foreign.MemorySegment;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Random;
 import org.junit.jupiter.api.Tag;
@@ -29,9 +34,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Issue #482. A comparison run through {@link PureJavaBackend#load(Path)} has no native batched
- * kernel, and one run through ModelJars has one; the diagnostics must say which, so a published
- * number can name its route.
+ * Issue #482. {@link PureJavaBackend#load(Path)} takes the bundled native batched kernel when the
+ * library is present and falls back to the Vector API when it is absent or switched off; the
+ * diagnostics must say which route ran and why, so a published number can name its route.
  */
 @Tag("unit")
 class NativeKernelRouteDiagnosticsTest {
@@ -65,23 +70,112 @@ class NativeKernelRouteDiagnosticsTest {
     return PureJavaBackendTest.buildNanoModelFile(dir, new Random(42), GgufTensorType.F32, 2, 2);
   }
 
+  /** Whether this JVM can see a native kernel library: {@code testWithNativeKernels} sets it. */
+  private static boolean nativeLibraryConfigured() {
+    String configured = System.getProperty("models.native.kernels.library");
+    return configured != null && Files.isRegularFile(Path.of(configured));
+  }
+
+  private static OptimizationDecision matrixDecision(PureJavaBackend backend) {
+    return backend
+        .diagnostics()
+        .optimization(PureJavaBackend.NATIVE_BATCHED_MATRIX_KERNEL)
+        .orElseThrow();
+  }
+
+  /**
+   * The owner decision on #482: with the native library present, {@link PureJavaBackend#load(Path)}
+   * takes the bundled Rust batched-matrix kernel, the same kernel {@code RustFfmBackend} opens.
+   * Runs in {@code testWithNativeKernels}, which makes the host library discoverable.
+   */
   @Test
-  void theFileOnlyLoadReportsNoNativeKernels(@TempDir Path dir) throws Exception {
+  void theFileOnlyLoadTakesTheNativeKernelWhenTheLibraryIsPresent(@TempDir Path dir)
+      throws Exception {
+    assumeTrue(nativeLibraryConfigured(), "no native kernel library is discoverable in this JVM");
     try (PureJavaBackend backend = PureJavaBackend.load(model(dir))) {
-      OptimizationDecision matrix =
-          backend
-              .diagnostics()
-              .optimization(PureJavaBackend.NATIVE_BATCHED_MATRIX_KERNEL)
-              .orElseThrow();
+      OptimizationDecision matrix = matrixDecision(backend);
+      assertThat(matrix.status()).isEqualTo(OptimizationStatus.ENABLED);
+      assertThat(matrix.settings()).containsEntry("source", "discovered");
+      assertThat(matrix.settings().get("implementation")).startsWith("rust-ffm-quantized-");
+      assertThat(backend.name()).isEqualTo("pure-java");
+    }
+  }
+
+  /** Without the library the load falls back to the Vector API and says why. */
+  @Test
+  void theFileOnlyLoadFallsBackAndSaysWhyWhenNoLibraryIsPresent(@TempDir Path dir)
+      throws Exception {
+    assumeFalse(nativeLibraryConfigured(), "a native kernel library is discoverable in this JVM");
+    try (PureJavaBackend backend = PureJavaBackend.load(model(dir))) {
+      OptimizationDecision matrix = matrixDecision(backend);
       OptimizationDecision attention =
           backend
               .diagnostics()
               .optimization(PureJavaBackend.NATIVE_BATCHED_ATTENTION_KERNEL)
               .orElseThrow();
       assertThat(matrix.status()).isEqualTo(OptimizationStatus.DISABLED);
-      assertThat(matrix.settings()).containsEntry("implementation", "vector-api");
+      assertThat(matrix.settings())
+          .containsEntry("implementation", "vector-api")
+          .containsEntry("source", "unavailable");
+      assertThat(matrix.reason()).contains("no native kernel library");
       assertThat(attention.status()).isEqualTo(OptimizationStatus.DISABLED);
       assertThat(attention.settings()).containsEntry("implementation", "java");
+    }
+  }
+
+  /** The switch keeps the file-only load on the Vector API whether or not the library exists. */
+  @Test
+  void theSwitchKeepsTheFileOnlyLoadOnTheVectorApi(@TempDir Path dir) throws Exception {
+    String previous = System.getProperty(PureJavaBackend.NATIVE_KERNELS_PROPERTY);
+    System.setProperty(PureJavaBackend.NATIVE_KERNELS_PROPERTY, "false");
+    try (PureJavaBackend backend = PureJavaBackend.load(model(dir))) {
+      OptimizationDecision matrix = matrixDecision(backend);
+      assertThat(matrix.status()).isEqualTo(OptimizationStatus.DISABLED);
+      assertThat(matrix.settings())
+          .containsEntry("implementation", "vector-api")
+          .containsEntry("source", "switched-off");
+      assertThat(matrix.reason()).contains(PureJavaBackend.NATIVE_KERNELS_PROPERTY + "=false");
+    } finally {
+      restore(previous);
+    }
+  }
+
+  /** A misspelt value fails the load instead of silently choosing a route. */
+  @Test
+  void anUnrecognisedSwitchValueIsRefused(@TempDir Path dir) throws Exception {
+    Path model = model(dir);
+    String previous = System.getProperty(PureJavaBackend.NATIVE_KERNELS_PROPERTY);
+    System.setProperty(PureJavaBackend.NATIVE_KERNELS_PROPERTY, "flase");
+    try {
+      assertThatThrownBy(() -> PureJavaBackend.load(model).close())
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining(PureJavaBackend.NATIVE_KERNELS_PROPERTY)
+          .hasMessageContaining("flase");
+    } finally {
+      restore(previous);
+    }
+  }
+
+  /** Passing {@code none()} to a kernel-taking overload is the explicit pure-Java route. */
+  @Test
+  void suppliedNoneIsThePureJavaRouteWhetherOrNotTheLibraryIsPresent(@TempDir Path dir)
+      throws Exception {
+    try (PureJavaBackend backend =
+        PureJavaBackend.load(
+            model(dir), BackendConfiguration.empty(), GgufBatchedMatrixKernel.none())) {
+      OptimizationDecision matrix = matrixDecision(backend);
+      assertThat(matrix.status()).isEqualTo(OptimizationStatus.DISABLED);
+      assertThat(matrix.settings())
+          .containsEntry("implementation", "vector-api")
+          .containsEntry("source", "supplied");
+    }
+  }
+
+  private static void restore(String previous) {
+    if (previous == null) {
+      System.clearProperty(PureJavaBackend.NATIVE_KERNELS_PROPERTY);
+    } else {
+      System.setProperty(PureJavaBackend.NATIVE_KERNELS_PROPERTY, previous);
     }
   }
 
@@ -103,7 +197,9 @@ class NativeKernelRouteDiagnosticsTest {
               .optimization(PureJavaBackend.NATIVE_BATCHED_ATTENTION_KERNEL)
               .orElseThrow();
       assertThat(matrix.status()).isEqualTo(OptimizationStatus.ENABLED);
-      assertThat(matrix.settings()).containsEntry("implementation", "declining-test-kernel");
+      assertThat(matrix.settings())
+          .containsEntry("implementation", "declining-test-kernel")
+          .containsEntry("source", "supplied");
       assertThat(attention.status()).isEqualTo(OptimizationStatus.ENABLED);
       assertThat(attention.settings())
           .containsEntry(

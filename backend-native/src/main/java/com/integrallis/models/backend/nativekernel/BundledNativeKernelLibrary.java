@@ -36,6 +36,7 @@ import java.util.Enumeration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 
@@ -66,6 +67,41 @@ final class BundledNativeKernelLibrary {
   static Path resolve() {
     return resolve(
         RustFfmBackend.class.getClassLoader(), NativeKernelPlatform.current(), defaultCacheRoot());
+  }
+
+  /**
+   * The bundled library when a platform artifact is on the classpath, else empty. Absence is the
+   * only thing that yields empty: an artifact that is present but invalid (wrong ABI or platform,
+   * digest mismatch, duplicate) throws exactly as {@link #resolve()} does.
+   */
+  static Optional<Path> resolveIfPresent(NativeKernelPlatform platform) {
+    return resolveIfPresent(RustFfmBackend.class.getClassLoader(), platform, defaultCacheRoot());
+  }
+
+  static Optional<Path> resolveIfPresent(
+      ClassLoader classLoader, NativeKernelPlatform platform, Path nativeCacheRoot) {
+    String metadataResource = platform.resourceDirectory() + METADATA_FILE_NAME;
+    try {
+      if (!classLoader.getResources(metadataResource).hasMoreElements()) {
+        return Optional.empty();
+      }
+    } catch (IOException failure) {
+      throw new IllegalStateException(
+          "failed to locate classpath resource " + metadataResource, failure);
+    }
+    return Optional.of(resolve(classLoader, platform, nativeCacheRoot));
+  }
+
+  /** What {@link #resolve()} reports when no platform artifact is on the classpath. */
+  static String missingArtifactMessage(NativeKernelPlatform platform) {
+    return missingResourceMessage(platform, platform.resourceDirectory() + METADATA_FILE_NAME);
+  }
+
+  private static String missingResourceMessage(NativeKernelPlatform platform, String resourceName) {
+    return "no Models native-kernel artifact for "
+        + platform.id()
+        + "; expected classpath resource "
+        + resourceName;
   }
 
   static Path resolve(
@@ -122,11 +158,7 @@ final class BundledNativeKernelLibrary {
         matches.add(resources.nextElement());
       }
       if (matches.isEmpty()) {
-        throw new IllegalStateException(
-            "no Models native-kernel artifact for "
-                + platform.id()
-                + "; expected classpath resource "
-                + resourceName);
+        throw new IllegalStateException(missingResourceMessage(platform, resourceName));
       }
       if (matches.size() != 1) {
         throw new IllegalStateException(

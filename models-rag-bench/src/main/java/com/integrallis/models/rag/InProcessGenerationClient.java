@@ -27,6 +27,7 @@ import com.integrallis.models.api.TokenStream;
 import com.integrallis.models.api.Tokenizer;
 import com.integrallis.models.backend.nativekernel.RustFfmBackend;
 import com.integrallis.models.backend.purejava.PureJavaBackend;
+import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
 import com.integrallis.models.runtime.GenerationLoop;
 import com.integrallis.models.runtime.PromptCacheMetrics;
 import java.nio.file.Path;
@@ -61,7 +62,11 @@ public final class InProcessGenerationClient implements GenerationClient {
   public static InProcessGenerationClient loadPureJava(
       Path model, int contextLength, RagSamplingProfile sampling) {
     Objects.requireNonNull(model, "model");
-    return load("pure-java", contextLength, sampling, () -> PureJavaBackend.load(model));
+    return load(
+        "pure-java",
+        contextLength,
+        sampling,
+        () -> PureJavaBackend.load(model, GgufBatchedMatrixKernel.none()));
   }
 
   public static InProcessGenerationClient loadRustFfm(

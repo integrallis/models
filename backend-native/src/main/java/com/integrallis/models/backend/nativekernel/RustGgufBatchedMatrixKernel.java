@@ -15,6 +15,7 @@
  */
 package com.integrallis.models.backend.nativekernel;
 
+import com.integrallis.models.api.PortablePrefixCapabilities;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import com.integrallis.models.backend.purejava.plan.PureJavaPlanConfiguration;
 import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
@@ -25,6 +26,7 @@ import java.lang.foreign.ValueLayout;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Reusable off-heap workspace for Models-owned Rust quantized projection kernels. */
 public final class RustGgufBatchedMatrixKernel implements GgufBatchedMatrixKernel {
@@ -42,7 +44,12 @@ public final class RustGgufBatchedMatrixKernel implements GgufBatchedMatrixKerne
           "false");
 
   private final NativeKernelLibrary library;
-  private final Path portableLibrary;
+
+  /**
+   * Content SHA-256 of the loaded library (see {@link NativeLibraryIdentity}); empty when it could
+   * not be established, and the kernel then refuses portable prefixes.
+   */
+  private final Optional<String> librarySha256;
 
   /**
    * Whether a Q8_0 projection keeps its activations in F32.
@@ -79,12 +86,12 @@ public final class RustGgufBatchedMatrixKernel implements GgufBatchedMatrixKerne
     Path path = BundledNativeKernelLibrary.resolve();
     NativeKernelLibrary library = NativeKernelLibrary.open(path, recommendedThreads);
     parkJavaExecutor();
-    return new RustGgufBatchedMatrixKernel(library, true, path);
+    return new RustGgufBatchedMatrixKernel(library, true, library.contentSha256());
   }
 
   private RustGgufBatchedMatrixKernel(
-      NativeKernelLibrary library, boolean exactActivations, Path portableLibrary) {
-    this.portableLibrary = Objects.requireNonNull(portableLibrary, "portableLibrary");
+      NativeKernelLibrary library, boolean exactActivations, Optional<String> librarySha256) {
+    this.librarySha256 = Objects.requireNonNull(librarySha256, "librarySha256");
     this.exactActivations = exactActivations;
     this.library = Objects.requireNonNull(library, "library");
     // Runtime arithmetic capabilities and the loaded native ABI are immutable for this provider.
@@ -115,7 +122,7 @@ public final class RustGgufBatchedMatrixKernel implements GgufBatchedMatrixKerne
       Path libraryPath, int recommendedThreads) {
     NativeKernelLibrary library = NativeKernelLibrary.open(libraryPath, recommendedThreads);
     parkJavaExecutor();
-    return new RustGgufBatchedMatrixKernel(library, true, libraryPath);
+    return new RustGgufBatchedMatrixKernel(library, true, library.contentSha256());
   }
 
   /** Opens an explicit platform library with a model-specific worker recommendation. */
@@ -141,21 +148,61 @@ public final class RustGgufBatchedMatrixKernel implements GgufBatchedMatrixKerne
     Objects.requireNonNull(settings, "settings");
     NativeKernelLibrary library = NativeKernelLibrary.open(libraryPath, settings.threadCount());
     parkJavaExecutor();
-    return new RustGgufBatchedMatrixKernel(library, false, libraryPath);
+    return new RustGgufBatchedMatrixKernel(library, false, library.contentSha256());
+  }
+
+  /**
+   * Opens a library whose identity the caller states instead of the one read at load. Empty is a
+   * library whose identity could not be established: the kernel runs, and refuses portable prefixes
+   * with {@code NATIVE_IDENTITY_UNAVAILABLE}.
+   */
+  static RustGgufBatchedMatrixKernel open(
+      Path libraryPath, NativeKernelSettings settings, Optional<String> librarySha256) {
+    Objects.requireNonNull(settings, "settings");
+    NativeKernelLibrary library = NativeKernelLibrary.open(libraryPath, settings.threadCount());
+    parkJavaExecutor();
+    return new RustGgufBatchedMatrixKernel(library, false, librarySha256);
   }
 
   @Override
   public boolean supportsPortablePrefixes() {
-    return !imagePrefill && !sequentialQ4KReduction;
+    return portablePrefixBlocker().isEmpty();
   }
 
+  /**
+   * The image-prefill and ordered-Q4_K policies have no qualified prefix transfer; every other
+   * policy transfers exactly between kernels with one library content identity and one set of
+   * arithmetic settings (see {@link #portablePrefixFingerprint()}).
+   */
+  @Override
+  public Optional<PortablePrefixCapabilities.Status> portablePrefixBlocker() {
+    if (imagePrefill || sequentialQ4KReduction) {
+      return Optional.of(PortablePrefixCapabilities.Status.MATRIX_KERNEL_UNSUPPORTED);
+    }
+    if (librarySha256.isEmpty()) {
+      return Optional.of(PortablePrefixCapabilities.Status.NATIVE_IDENTITY_UNAVAILABLE);
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * SHA-256 over the loaded library's content digest, this kernel's arithmetic identity and this
+   * class's own bytes. The arithmetic identity is the implementation level (which names the
+   * capability set the library reported), the ABI version, the Q8_0 activation mode, the worker and
+   * decode-worker counts, the poll budget, and the runtime vector capabilities that choose the BF16
+   * and DeltaNet routes. The library path is not part of it.
+   */
   @Override
   public String portablePrefixFingerprint() throws java.io.IOException {
-    if (!supportsPortablePrefixes())
-      throw new UnsupportedOperationException("vision kernel cache transfer is not qualified");
-    return com.integrallis.models.backend.purejava.cache.PrefixFingerprint.of(
-        portableLibrary,
+    var blocker = portablePrefixBlocker();
+    if (blocker.isPresent())
+      throw new UnsupportedOperationException(
+          "native kernel cannot transfer portable prefixes: " + blocker.orElseThrow());
+    return com.integrallis.models.backend.purejava.cache.PrefixFingerprint.ofArtifactDigest(
+        librarySha256.orElseThrow(),
         implementation()
+            + ";abi="
+            + NativeKernelLibrary.ABI_VERSION
             + ";exactActivations="
             + exactActivations
             + ";threads="
@@ -163,7 +210,13 @@ public final class RustGgufBatchedMatrixKernel implements GgufBatchedMatrixKerne
             + ";decodeThreads="
             + decodeThreadCount()
             + ";poll="
-            + pollMillis(),
+            + pollMillis()
+            + ";bf16Lanes="
+            + bfloat16Lanes
+            + ";bf16Fused="
+            + bfloat16Fused
+            + ";gatedDeltaNet="
+            + gatedDeltaNetSupported,
         getClass());
   }
 

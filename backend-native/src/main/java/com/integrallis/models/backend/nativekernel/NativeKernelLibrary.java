@@ -30,6 +30,7 @@ import java.lang.invoke.MethodType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Versioned FFM access to Models-owned native inference kernels. */
 @SuppressWarnings("restricted")
@@ -334,7 +335,26 @@ public final class NativeKernelLibrary implements AutoCloseable {
   /** Callers still holding a shared instance. Guarded by {@code SHARED_LIBRARIES}. */
   private int holders;
 
+  /**
+   * SHA-256 of the library bytes, read immediately before they were loaded; empty when they could
+   * not be read. Set once by {@link #openIdentified} before the instance is published.
+   */
+  private Optional<String> contentSha256 = Optional.empty();
+
   private boolean closed;
+
+  /** Hashes the library, then loads it, so the identity describes the bytes this instance runs. */
+  private static NativeKernelLibrary openIdentified(Path normalized, int threadCount) {
+    Optional<String> identity = NativeLibraryIdentity.sha256(normalized);
+    NativeKernelLibrary opened = openExclusively(normalized, threadCount);
+    opened.contentSha256 = identity;
+    return opened;
+  }
+
+  /** The loaded library's content SHA-256, or empty when its identity was not established. */
+  Optional<String> contentSha256() {
+    return contentSha256;
+  }
 
   private NativeKernelLibrary(
       Arena libraryArena,
@@ -391,7 +411,7 @@ public final class NativeKernelLibrary implements AutoCloseable {
       throw new IllegalArgumentException("native kernel library does not exist: " + normalized);
     }
     if (!sharedLibraryRequested()) {
-      return openExclusively(normalized, threadCount);
+      return openIdentified(normalized, threadCount);
     }
     // Everything that shapes the pool is in the key, so two models only share a library when they
     // would have configured it identically. Computed before any native work, so an impossible
@@ -408,7 +428,7 @@ public final class NativeKernelLibrary implements AutoCloseable {
         shared.holders++;
         return shared;
       }
-      NativeKernelLibrary opened = openExclusively(normalized, threadCount);
+      NativeKernelLibrary opened = openIdentified(normalized, threadCount);
       opened.sharedKey = key;
       opened.holders = 1;
       SHARED_LIBRARIES.put(key, opened);

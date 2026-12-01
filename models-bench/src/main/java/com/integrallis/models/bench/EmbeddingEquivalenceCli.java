@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.integrallis.models.api.Pooling;
 import com.integrallis.models.backend.purejava.GgufEmbeddingBackend;
 import com.integrallis.models.backend.purejava.PureJavaBackend;
+import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -140,7 +141,7 @@ public final class EmbeddingEquivalenceCli {
     List<Double> millis = new ArrayList<>(probes.size());
     List<int[]> tokenIds = new ArrayList<>(probes.size());
     long start = System.nanoTime();
-    try (PureJavaBackend backend = PureJavaBackend.load(artifact);
+    try (PureJavaBackend backend = PureJavaBackend.load(artifact, GgufBatchedMatrixKernel.none());
         GgufEmbeddingBackend embedding =
             requestedPooling(GgufEmbeddingBackend.builder(backend), backend, reference)
                 .normalize(reference.normalized())

@@ -214,14 +214,20 @@ This API intentionally accepts a filesystem path because Models cannot verify
 an unmanaged GGUF, supported Safetensors bundle, or CACT artifact against
 ModelJars metadata.
 
-The two loaders take different prefill routes:
+The two loaders take these prefill routes:
 
-* `PureJavaBackend.load(artifact)` runs every kernel in Java with the Vector
-  API and installs no native batched kernel.
+* `PureJavaBackend.load(artifact)` installs the bundled Rust projection kernel
+  where the artifact and graph support it when `backend-native` and the matching
+  `models-kernels-<platform>` jar are on the runtime classpath, and otherwise
+  runs every kernel in Java with the Vector API. Setting
+  `-Dmodels.purejava.nativeKernels=false` keeps it on the Vector API, and so
+  does passing `GgufBatchedMatrixKernel.none()` to a kernel-taking `load`
+  overload.
 * `RustFfmBackend.load(artifact)`, from `backend-native` with the matching
   `models-kernels-<platform>` jar on the runtime classpath, installs the bundled
-  Rust projection kernel where the artifact and graph support it. ModelJars
-  loads artifacts qualified on `backend-native` through this loader.
+  Rust projection kernel where the artifact and graph support it, and fails when
+  the library is missing. ModelJars loads artifacts qualified on
+  `backend-native` through this loader.
 
 `pipeline.diagnostics()` reports the route in its
 `native-batched-matrix-kernel` and `native-batched-attention-kernel` decisions.

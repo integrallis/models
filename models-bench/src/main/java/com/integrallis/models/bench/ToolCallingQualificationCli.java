@@ -25,6 +25,7 @@ import com.integrallis.models.api.SamplingOptions;
 import com.integrallis.models.api.ToolCall;
 import com.integrallis.models.api.ToolSpec;
 import com.integrallis.models.backend.purejava.PureJavaBackend;
+import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
 import com.integrallis.models.runtime.ActivatedToolCallingModel;
 import com.integrallis.models.runtime.ActivatedToolTurn;
 import com.integrallis.models.runtime.GenerationLoop;
@@ -236,7 +237,7 @@ final class ToolCallingQualificationCli {
 
   private static InferenceBackend loadBackend(Configuration configuration) {
     if ("pure-java".equals(configuration.backend())) {
-      return PureJavaBackend.load(configuration.model());
+      return PureJavaBackend.load(configuration.model(), GgufBatchedMatrixKernel.none());
     }
     try {
       Class<?> backendClass =
