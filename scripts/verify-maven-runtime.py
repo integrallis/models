@@ -33,6 +33,11 @@ version = receipt['versions'][receipt['family']]
 publications = {m['publication']['artifact']: m['publication'] for m in receipt['modules']}
 modules = list(publications)
 repository = args.repository.resolve().as_uri() if args.repository else 'https://repo.maven.apache.org/maven2'
+# Google's mirror of Maven Central (#517): hosted runners are rate-limited by Central itself with 429s,
+# which Maven caches as failures. Listed before Central, a mirror miss is a 404 and falls through.
+# Plugins are tooling, not the subject, so they take it in both modes; dependencies take it only for
+# staging, because --central verifies what Central itself serves.
+CENTRAL_MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
 
 
 def expected(group, artifact):
@@ -84,9 +89,17 @@ with tempfile.TemporaryDirectory(prefix='published-consumers-') as temporary:
         for key, value in [('modelVersion', '4.0.0'), ('groupId', 'release.consumer'),
                            ('artifactId', artifact + '-consumer'), ('version', '1')]:
             ET.SubElement(project, key).text = value
-        repo = ET.SubElement(ET.SubElement(project, 'repositories'), 'repository')
+        repositories = ET.SubElement(project, 'repositories')
+        repo = ET.SubElement(repositories, 'repository')
         ET.SubElement(repo, 'id').text = 'candidate'
         ET.SubElement(repo, 'url').text = repository
+        if args.repository:
+            mirror = ET.SubElement(repositories, 'repository')
+            ET.SubElement(mirror, 'id').text = 'central-mirror'
+            ET.SubElement(mirror, 'url').text = CENTRAL_MIRROR
+        plugin_mirror = ET.SubElement(ET.SubElement(project, 'pluginRepositories'), 'pluginRepository')
+        ET.SubElement(plugin_mirror, 'id').text = 'central-mirror'
+        ET.SubElement(plugin_mirror, 'url').text = CENTRAL_MIRROR
         dep = ET.SubElement(ET.SubElement(project, 'dependencies'), 'dependency')
         for key, value in [('groupId', publications[artifact]['group']), ('artifactId', artifact), ('version', version)]:
             ET.SubElement(dep, key).text = value
@@ -119,6 +132,7 @@ with tempfile.TemporaryDirectory(prefix='published-consumers-') as temporary:
     (consumer / 'settings.gradle').write_text("rootProject.name = 'published-consumers'\n" +
         '\n'.join(f"include '{module}'" for module in modules) + '\n')
     (consumer / 'build.gradle').write_text('')
+    mirror_repository = f"maven {{ url = uri('{CENTRAL_MIRROR}') }}" if args.repository else ''
     exclusive_modules = '; '.join(f"includeModule('{publications[module]['group']}', '{module}')" for module in modules)
     for artifact in modules:
         case = consumer / artifact
@@ -130,6 +144,7 @@ plugins {{ id 'java' }}
 repositories {{
     exclusiveContent {{ forRepository {{ maven {{ url = uri('{repository}') }} }}
         filter {{ {exclusive_modules} }} }}
+    {mirror_repository}
     mavenCentral()
 }}
 dependencies {{ implementation '{publications[artifact]['group']}:{artifact}:{version}' }}
