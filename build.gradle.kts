@@ -39,11 +39,15 @@ allprojects {
         }
         // See settings.gradle.kts (#517): the mirror answers most requests; artifacts it has not
         // mirrored yet (a release from the last hours) 404 there and resolve from Central.
+        // Node.js distributions come only from the node plugin's own repository (nodejs.org). On
+        // 2026-12-01 Deploy Docs asked Central for org.nodejs:node first; the mirror 404 fell
+        // through to Central, whose 429 is fatal, so the docs build failed before reaching it.
         maven {
             name = "mavenCentralMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            content { excludeGroup("org.nodejs") }
         }
-        mavenCentral()
+        mavenCentral { content { excludeGroup("org.nodejs") } }
     }
 }
 
