@@ -4,6 +4,49 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+## [0.5.24] - 2026-12-01
+
+Fixes Qwen3.5 dropping standalone double quotes when decoding (#493), and pins Vectors 0.1.46 for
+its Q5_0 fix on 128-bit hosts such as Apple Silicon. Every architecture in the architecture-parity
+results now matches llama.cpp, after tokenizer and graph fixes for USER_DEFINED tokens, Qwen3.5
+multi-token-prediction blocks and Qwen3-Next. `PureJavaBackend.load(Path)` takes the bundled native
+kernel by default. Adds GLiNER2 entity extraction, fitted decision artifacts to the Spring AI
+`DecisionModel`, packed multi-document embedding on every encoder route, and opt-in KV-aware
+routing. Read the compatibility notes before upgrading.
+
+**Compatibility:**
+
+- `PureJavaBackend.load(Path)` and every route through it, including `loadAutomatic`,
+  `CatalogBackends` and the Spring Boot starter, use the native kernel when `backend-native` and
+  its platform jar are on the classpath. A library that is present but fails to open now fails the
+  load. `-Dmodels.purejava.nativeKernels=false` restores the Vector API route.
+- Portable prefixes exported from a native kernel by earlier releases are refused on import.
+- The encoder (`models.encoder.threads`) and GLiNER (`models.deberta.threads`) pool defaults follow
+  the performance-core rule, and `models.deberta.threads` set to a non-integer is rejected.
+- Portable prefixes exported by 0.5.23 are refused on import. The prefix fingerprint now covers
+  the decoder's implementation classes, so the refusal fails closed.
+- `RoutingContinuity`, `RoutingDecision`, `GenerationMetrics`, `VirtualChatModel.Turn`,
+  `MemberState` and `Response` gained record components. The previous constructors remain, so
+  compiled callers keep linking. Source that deconstructs these records needs updating, and
+  `equals` compares the new fields.
+- `models-spring-ai` exposes `models-decisions` as an API dependency.
+- `embedAll` on BERT, `gemma-embedding` and EmbeddingGemma 2 now packs documents into one pass by
+  default. Each row is bit-identical to embedding the text alone on the synthetic models CI runs.
+  The real-weight checks are integration tests outside `check`.
+- Qwen3.5 backends now report shared prefixes, so multi-question decisions and the pipeline fork
+  a shared prefix on Qwen3.5 where they previously read each prompt whole.
+
+**Not covered by CI:** fitted decisions on a real model (`decisionCalibrationIntegrationTest`), the
+starter end to end, `FusedInferenceBackend` beyond a toy backend, and real-weight LLaVA
+portable-prefix and bge-m3 parity tests. Fitted artifacts need a backend that exposes hidden
+states; `RustFfmBackend` and Qwen3.5 refuse a registration when the adapter is built.
+
+**Qualification:** the published Qwen3.5 qualification records were measured with the tokenizer
+that dropped quotes, so they describe output this release no longer produces.
+
+**`backend-cuda`:** remains opt-in and unchanged since 0.5.23. Its last recorded G1 result is
+exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.00x gate.
+
 ### Added
 
 - **Frozen protocol and runner for qualifying KV-aware routing on real multi-turn traffic (part of
@@ -35,84 +78,6 @@ All notable changes to models are documented here.
   media, pins the session for the whole request so eviction or reset never release it, and
   publishes the events. Default routing is unchanged; nothing creates these types by default.
 - **`PreparedPrompt.tokenIds()`** returns a copy of the prepared token IDs.
-
-### Changed
-
-- Size the embedding encoder (`models.encoder.threads`) and GLiNER (`models.deberta.threads`)
-  pools, a bare `NativeKernelLibrary.open(Path)` and Soprano's native pool from the 0.5.13
-  performance-core rule instead of `availableProcessors()` (#481). Explicit properties still win
-  and now parse the same way everywhere: `models.deberta.threads` set to a non-integer is rejected
-  for GLiNER instead of being silently ignored. A source sentinel test fails on any new
-  `availableProcessors()` read in `backend-java`, `backend-native` or `models-audio`. The timing
-  gate on a dedicated CCX33 (8 logical processors; `benchmark-results/2026-12-dedicated-box/raw/q481/`)
-  found no loss for the encoder and GLiNER pools. The DeBERTa reranker lost with the rule's 4
-  threads against its old 6 (pair 24.11 against 21.26 ms, batch of six 171.12 against 138.00 ms),
-  so it keeps its old default of two fewer than the logical processors above four. A hybrid host
-  was not measured.
-- **`PureJavaBackend.load(Path)` and `load(Path, BackendConfiguration)` take the bundled native
-  batched-matrix kernel by default (#482).** When `backend-native` and its
-  `models-kernels-<platform>` jar are on the runtime classpath, or `models.native.kernels.library`
-  names a library, these loaders open the Rust projection kernel that `RustFfmBackend.load(Path)`
-  opens, with the same library lookup and settings. Every route that ends in them takes it too,
-  including `PureJavaBackend.loadAutomatic` and `CatalogBackends`, and with them the Spring Boot
-  starter. When the library is absent they fall back to the Vector API kernels. The
-  `native-batched-matrix-kernel` diagnostic reports `ENABLED` with `source=discovered`, or
-  `DISABLED` with `source=unavailable` or `switched-off` and the reason. A library that is present
-  but fails to open fails the load. Opt out with `-Dmodels.purejava.nativeKernels=false` (any value
-  other than `true` or `false` fails the load), or pass `GgufBatchedMatrixKernel.none()` to a
-  kernel-taking `load` overload. `models-bench --backend pure-java` and the other bench arms named
-  `pure-java` pass `none()`, so they still measure the Vector API route. Measured in the q482 timing
-  gate on a dedicated Hetzner CCX33 with Qwen2.5-1.5B Q4_K_M and 8 threads, `load(Path)` without
-  the kernel against `RustFfmBackend.load(Path)`: prefill 27.9 s against 2.47 s (11.3x and 11.8x in
-  the two ABBA blocks), time per decoded token 78% lower, noise at most 2.5%. Raw data:
-  `benchmark-results/2026-12-dedicated-box/raw/q482/`; protocol: the q482 section of
-  `benchmark-results/2026-12-dedicated-box/README.md`.
-- **Portable prefixes work on the native matrix-kernel route (#482).** The kernel's prefix identity
-  is now the SHA-256 of the library bytes read when it opened, rather than of whatever the path
-  holds when a prefix is exported, plus the native ABI version, the Q8_0 activation mode, the
-  worker and decode-worker counts, the poll budget and the vector capabilities that select its BF16
-  and DeltaNet routes. A kernel whose library bytes could not be read reports
-  `NATIVE_IDENTITY_UNAVAILABLE`, through the new `GgufBatchedMatrixKernel.portablePrefixBlocker()`.
-  Prefixes move between backends on the same library and settings, and are refused between
-  different libraries, different settings, and the native and Vector API routes in either
-  direction. The LLaVA image-prefill kernel still reports `MATRIX_KERNEL_UNSUPPORTED`. Prefixes
-  exported by earlier releases from a native kernel are refused on import.
-
-## [0.5.24] - 2026-11-30
-
-Fixes Qwen3.5 dropping standalone double quotes when decoding (#493), and pins Vectors 0.1.46 for
-its Q5_0 fix on 128-bit hosts such as Apple Silicon. Adds fitted decision artifacts to the Spring
-AI `DecisionModel`, packed multi-document embedding on every encoder route, and opt-in KV-aware
-routing. Read the compatibility notes before upgrading.
-
-**Compatibility:**
-
-- Portable prefixes exported by 0.5.23 are refused on import. The prefix fingerprint now covers
-  the decoder's implementation classes, so the refusal fails closed.
-- `RoutingContinuity`, `RoutingDecision`, `GenerationMetrics`, `VirtualChatModel.Turn`,
-  `MemberState` and `Response` gained record components. The previous constructors remain, so
-  compiled callers keep linking. Source that deconstructs these records needs updating, and
-  `equals` compares the new fields.
-- `models-spring-ai` exposes `models-decisions` as an API dependency.
-- `embedAll` on BERT, `gemma-embedding` and EmbeddingGemma 2 now packs documents into one pass by
-  default. Each row is bit-identical to embedding the text alone on the synthetic models CI runs.
-  The real-weight checks are integration tests outside `check`.
-- Qwen3.5 backends now report shared prefixes, so multi-question decisions and the pipeline fork
-  a shared prefix on Qwen3.5 where they previously read each prompt whole.
-
-**Not covered by CI:** fitted decisions on a real model (`decisionCalibrationIntegrationTest`), the
-starter end to end, `FusedInferenceBackend` beyond a toy backend, and real-weight LLaVA
-portable-prefix and bge-m3 parity tests. Fitted artifacts need a backend that exposes hidden
-states; `RustFfmBackend` and Qwen3.5 refuse a registration when the adapter is built.
-
-**Qualification:** the published Qwen3.5 qualification records were measured with the tokenizer
-that dropped quotes, so they describe output this release no longer produces.
-
-**`backend-cuda`:** remains opt-in and unchanged since 0.5.23. Its last recorded G1 result is
-exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.00x gate.
-
-### Added
-
 - **GLiNER2 entity extraction (`EntityExtractionModel`).** New `models-api` interface:
   `extract(Request)` takes a text, caller-declared `EntityType`s (name, optional description) and
   a threshold, and returns `Entity` spans (label, text, `char` offsets, score) grouped by type in
@@ -385,6 +350,45 @@ exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.0
 
 ### Changed
 
+- Size the embedding encoder (`models.encoder.threads`) and GLiNER (`models.deberta.threads`)
+  pools, a bare `NativeKernelLibrary.open(Path)` and Soprano's native pool from the 0.5.13
+  performance-core rule instead of `availableProcessors()` (#481). Explicit properties still win
+  and now parse the same way everywhere: `models.deberta.threads` set to a non-integer is rejected
+  for GLiNER instead of being silently ignored. A source sentinel test fails on any new
+  `availableProcessors()` read in `backend-java`, `backend-native` or `models-audio`. The timing
+  gate on a dedicated CCX33 (8 logical processors; `benchmark-results/2026-12-dedicated-box/raw/q481/`)
+  found no loss for the encoder and GLiNER pools. The DeBERTa reranker lost with the rule's 4
+  threads against its old 6 (pair 24.11 against 21.26 ms, batch of six 171.12 against 138.00 ms),
+  so it keeps its old default of two fewer than the logical processors above four. A hybrid host
+  was not measured.
+- **`PureJavaBackend.load(Path)` and `load(Path, BackendConfiguration)` take the bundled native
+  batched-matrix kernel by default (#482).** When `backend-native` and its
+  `models-kernels-<platform>` jar are on the runtime classpath, or `models.native.kernels.library`
+  names a library, these loaders open the Rust projection kernel that `RustFfmBackend.load(Path)`
+  opens, with the same library lookup and settings. Every route that ends in them takes it too,
+  including `PureJavaBackend.loadAutomatic` and `CatalogBackends`, and with them the Spring Boot
+  starter. When the library is absent they fall back to the Vector API kernels. The
+  `native-batched-matrix-kernel` diagnostic reports `ENABLED` with `source=discovered`, or
+  `DISABLED` with `source=unavailable` or `switched-off` and the reason. A library that is present
+  but fails to open fails the load. Opt out with `-Dmodels.purejava.nativeKernels=false` (any value
+  other than `true` or `false` fails the load), or pass `GgufBatchedMatrixKernel.none()` to a
+  kernel-taking `load` overload. `models-bench --backend pure-java` and the other bench arms named
+  `pure-java` pass `none()`, so they still measure the Vector API route. Measured in the q482 timing
+  gate on a dedicated Hetzner CCX33 with Qwen2.5-1.5B Q4_K_M and 8 threads, `load(Path)` without
+  the kernel against `RustFfmBackend.load(Path)`: prefill 27.9 s against 2.47 s (11.3x and 11.8x in
+  the two ABBA blocks), time per decoded token 78% lower, noise at most 2.5%. Raw data:
+  `benchmark-results/2026-12-dedicated-box/raw/q482/`; protocol: the q482 section of
+  `benchmark-results/2026-12-dedicated-box/README.md`.
+- **Portable prefixes work on the native matrix-kernel route (#482).** The kernel's prefix identity
+  is now the SHA-256 of the library bytes read when it opened, rather than of whatever the path
+  holds when a prefix is exported, plus the native ABI version, the Q8_0 activation mode, the
+  worker and decode-worker counts, the poll budget and the vector capabilities that select its BF16
+  and DeltaNet routes. A kernel whose library bytes could not be read reports
+  `NATIVE_IDENTITY_UNAVAILABLE`, through the new `GgufBatchedMatrixKernel.portablePrefixBlocker()`.
+  Prefixes move between backends on the same library and settings, and are refused between
+  different libraries, different settings, and the native and Vector API routes in either
+  direction. The LLaVA image-prefill kernel still reports `MATRIX_KERNEL_UNSUPPORTED`. Prefixes
+  exported by earlier releases from a native kernel are refused on import.
 - **`embedAll` embeds independent documents together on every encoder route, in bounded batches
   (#390).** `GgufEmbeddingBackend.embedAll` called `embed` once per text on every model that pools
   internally (BERT, `gemma-embedding` such as EmbeddingGemma 300M, EmbeddingGemma 2), and a decoder
