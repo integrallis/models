@@ -110,7 +110,11 @@ class NativeDefaultKernelTest {
         var fromOriginal = RustGgufBatchedMatrixKernel.open(library, 2)) {
       String pinned = fromCopy.portablePrefixFingerprint();
       assertThat(pinned).isEqualTo(fromOriginal.portablePrefixFingerprint());
-      Files.delete(copy);
+      // Different bytes now sit at the path the kernel was opened from. Windows refuses to delete
+      // or overwrite a loaded library but allows renaming it, so the loaded copy is moved aside
+      // first; on every platform the path then holds content the kernel never loaded.
+      Files.move(copy, dir.resolve("moved-" + library.getFileName()));
+      Files.write(copy, new byte[] {1, 2, 3, 4, 5, 6});
       assertThat(fromCopy.portablePrefixBlocker()).isEmpty();
       assertThat(fromCopy.portablePrefixFingerprint()).isEqualTo(pinned);
     }
