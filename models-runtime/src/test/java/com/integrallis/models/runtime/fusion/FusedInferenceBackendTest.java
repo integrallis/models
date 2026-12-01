@@ -228,6 +228,63 @@ class FusedInferenceBackendTest {
   }
 
   @Test
+  void rejectsAMemberWhoseTokensDifferAtTheSameVocabularySize() {
+    // Same size, digits 1 and 2 swapped: fusing by id would add the probability of "1" to "2".
+    com.integrallis.models.api.Tokenizer swapped =
+        new com.integrallis.models.api.Tokenizer() {
+          private final ToyBackend.ToyTokenizer toy = ToyBackend.ToyTokenizer.INSTANCE;
+
+          @Override
+          public int[] encode(String text) {
+            return toy.encode(text);
+          }
+
+          @Override
+          public String decode(int[] tokens) {
+            StringBuilder text = new StringBuilder();
+            for (int token : tokens) {
+              text.append(decode(token));
+            }
+            return text.toString();
+          }
+
+          @Override
+          public String decode(int token) {
+            return toy.decode(token == 1 ? 2 : token == 2 ? 1 : token);
+          }
+
+          @Override
+          public int vocabSize() {
+            return toy.vocabSize();
+          }
+
+          @Override
+          public int bosToken() {
+            return toy.bosToken();
+          }
+
+          @Override
+          public int eosToken() {
+            return toy.eosToken();
+          }
+        };
+    ToyBackend other =
+        new ToyBackend("other", 1.0, 0.0) {
+          @Override
+          public com.integrallis.models.api.Tokenizer tokenizer() {
+            return swapped;
+          }
+        };
+
+    assertThatThrownBy(
+            () ->
+                new FusedInferenceBackend(
+                    List.of(lead(), other), FusionRecipe.uniform(2, EnsembleGate.always())))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("token 1 decodes differently in other");
+  }
+
+  @Test
   void rejectsMismatchedVocabulariesWeightsAndNonRewindableMembers() {
     ToyBackend other =
         new ToyBackend("other", 1.0, 0.0) {

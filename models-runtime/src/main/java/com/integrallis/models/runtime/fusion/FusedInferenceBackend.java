@@ -108,6 +108,9 @@ public final class FusedInferenceBackend implements RewindableInferenceBackend {
                 + " has "
                 + size);
       }
+      if (member != lead) {
+        requireSameTokens(lead.tokenizer(), member);
+      }
     }
     this.synced = new int[auxiliaries.size()];
     StringBuilder label = new StringBuilder("fused(");
@@ -154,6 +157,27 @@ public final class FusedInferenceBackend implements RewindableInferenceBackend {
       capacity = Math.min(capacity, member.contextCapacity());
     }
     return capacity;
+  }
+
+  /**
+   * Equal vocabulary sizes are not one tokenizer: every token id must decode to the same text, and
+   * the members must agree on BOS and EOS, or fusing their logits by id mixes unrelated tokens.
+   */
+  private static void requireSameTokens(Tokenizer lead, InferenceBackend member) {
+    Tokenizer other = member.tokenizer();
+    if (other.bosToken() != lead.bosToken() || other.eosToken() != lead.eosToken()) {
+      throw new IllegalArgumentException(
+          "members must share one tokenizer: " + member.name() + " has other BOS or EOS ids");
+    }
+    for (int token = 0; token < lead.vocabSize(); token++) {
+      if (!lead.decode(token).equals(other.decode(token))) {
+        throw new IllegalArgumentException(
+            "members must share one tokenizer: token "
+                + token
+                + " decodes differently in "
+                + member.name());
+      }
+    }
   }
 
   @Override

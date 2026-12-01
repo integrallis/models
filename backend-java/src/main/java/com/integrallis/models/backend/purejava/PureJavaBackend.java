@@ -341,7 +341,18 @@ public final class PureJavaBackend
       for (GgufMatrixKernelProvider provider :
           ServiceLoader.load(
               GgufMatrixKernelProvider.class, PureJavaBackend.class.getClassLoader())) {
-        GgufMatrixKernelProvider.DefaultKernel found = provider.openDefault(configuration);
+        GgufMatrixKernelProvider.DefaultKernel found;
+        try {
+          found = provider.openDefault(configuration);
+        } catch (RuntimeException | LinkageError failure) {
+          throw new IllegalStateException(
+              "A native kernel library is present but failed to open ("
+                  + failure
+                  + "); fix or remove it, or set -D"
+                  + NATIVE_KERNELS_PROPERTY
+                  + "=false to load on the Vector API kernels",
+              failure);
+        }
         if (found.kernel().isPresent()) {
           return new MatrixKernelSelection(
               found.kernel().orElseThrow(), MatrixKernelRoute.DISCOVERED);

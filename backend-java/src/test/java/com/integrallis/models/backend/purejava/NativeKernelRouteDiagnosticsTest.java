@@ -101,6 +101,23 @@ class NativeKernelRouteDiagnosticsTest {
     }
   }
 
+  /** A library that is present but cannot open fails the load and names the opt-out. */
+  @Test
+  void aPresentLibraryThatFailsToOpenNamesTheOptOut(@TempDir Path dir) throws Exception {
+    assumeTrue(nativeLibraryConfigured(), "no native kernel library is discoverable in this JVM");
+    Path broken = Files.write(dir.resolve("broken-kernels.lib"), new byte[] {1, 2, 3, 4});
+    String previous = System.getProperty("models.native.kernels.library");
+    System.setProperty("models.native.kernels.library", broken.toString());
+    try {
+      assertThatThrownBy(() -> PureJavaBackend.load(model(dir)))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining(PureJavaBackend.NATIVE_KERNELS_PROPERTY + "=false")
+          .hasCauseInstanceOf(Throwable.class);
+    } finally {
+      System.setProperty("models.native.kernels.library", previous);
+    }
+  }
+
   /** Without the library the load falls back to the Vector API and says why. */
   @Test
   void theFileOnlyLoadFallsBackAndSaysWhyWhenNoLibraryIsPresent(@TempDir Path dir)
