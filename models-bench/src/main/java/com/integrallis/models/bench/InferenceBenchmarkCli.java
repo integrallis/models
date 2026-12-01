@@ -105,6 +105,7 @@ public final class InferenceBenchmarkCli {
    */
   static final Set<String> MEASURING_COMMANDS =
       Set.of(
+          "kv-routing-qualification",
           "profile-prefill",
           "profile-decode",
           "profile-sessions",
@@ -147,6 +148,7 @@ public final class InferenceBenchmarkCli {
    */
   static final Set<String> NON_MEASURING_COMMANDS =
       Set.of(
+          "kv-routing-compare",
           "compare",
           "compare-builds",
           "logit-prompts",

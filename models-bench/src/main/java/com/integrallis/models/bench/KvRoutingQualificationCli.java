@@ -313,8 +313,8 @@ final class KvRoutingQualificationCli {
 
   static int run(String[] args) throws Exception {
     RunProvenance.Arguments arguments = RunProvenance.arguments(args);
-    Configuration configuration = parse(arguments.array());
     RunProvenance.Source source = RunProvenance.requireMeasurable(arguments.allowDirty());
+    Configuration configuration = parse(arguments.array());
     KvRoutingWorkload.Trace trace =
         KvRoutingWorkload.load(
             configuration.workload(),
