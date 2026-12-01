@@ -1,0 +1,41 @@
+{
+  "schemaVersion" : 1,
+  "createdAt" : "2026-12-01T06:02:30.666789007Z",
+  "command" : "logit-dump",
+  "arguments" : [ "--model", "/root/.jvllm/models/tencent_Hunyuan-0.5B-Instruct-Q4_0.gguf", "--backend", "pure-java", "--reference", "/root/parity-final/hunyuan-dense/llama.cpp", "--prompts", "/root/parity-final/hunyuan-dense/prompts", "--context", "4096", "--output", "/root/parity-final/hunyuan-dense/models" ],
+  "allowDirty" : false,
+  "source" : {
+    "workTree" : "/root/models-userdef",
+    "revision" : "c2bc7dd2f080909d87c2d5653881e7a7e01cb3e4",
+    "dirty" : false,
+    "changes" : [ ]
+  },
+  "environment" : {
+    "host" : "models-parity-2026-12",
+    "osName" : "Linux",
+    "osVersion" : "6.8.0-151-generic",
+    "architecture" : "amd64",
+    "cpuModel" : "AMD EPYC-Genoa Processor",
+    "processors" : 16,
+    "physicalMemoryBytes" : 32853483520,
+    "maxHeapBytes" : 8216641536,
+    "javaVersion" : "25.0.3",
+    "javaVendor" : "Eclipse Adoptium",
+    "vmName" : "OpenJDK 64-Bit Server VM"
+  },
+  "machine" : {
+    "osBuild" : "Ubuntu 24.04.5 LTS",
+    "physicalCores" : 16,
+    "logicalProcessors" : 16,
+    "cpuFlags" : "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm rep_good nopl cpuid extd_apicid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext perfctr_core ssbd ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx512_bf16 clzero xsaveerptr wbnoinvd arat avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq la57 rdpid fsrm",
+    "loadAverageAtStart" : 7.666015625,
+    "javaRuntimeVersion" : "25.0.3+9-LTS",
+    "javaVmVersion" : "25.0.3+9-LTS",
+    "jvmArguments" : [ "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-XX:NativeMemoryTracking=summary" ]
+  },
+  "models" : [ {
+    "path" : "/root/.jvllm/models/tencent_Hunyuan-0.5B-Instruct-Q4_0.gguf",
+    "sha256" : "c60e1323d67f82c6d65e79454dc4ecd0f5891da38d7becd3146648ac01550234",
+    "sizeBytes" : 341060448
+  } ]
+}

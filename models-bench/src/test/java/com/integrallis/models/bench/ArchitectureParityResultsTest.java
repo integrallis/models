@@ -62,6 +62,32 @@ class ArchitectureParityResultsTest {
   }
 
   @Test
+  void theCommittedPassingArchitecturesAreExactlyTheReplayableOnes() throws IOException {
+    List<ArchitectureParityResults.Case> cases =
+        ArchitectureParityResults.discover(ArchitectureParityResults.root());
+
+    // Evidence-only subdirectories (mistral3/c2bc7dd2, mellum/mellum2-converted) are not cases:
+    // discovery lists only the direct children of results/.
+    assertThat(cases)
+        .filteredOn(ArchitectureParityResults.Case::replayable)
+        .extracting(ArchitectureParityResults.Case::architecture)
+        .containsExactly(
+            "deepseek2",
+            "gemma",
+            "gemma2",
+            "gemma3n",
+            "gpt-oss",
+            "hunyuan-dense",
+            "lfm2",
+            "lfm2moe",
+            "mellum",
+            "mistral3",
+            "phi3",
+            "qwen35moe",
+            "qwen3moe");
+  }
+
+  @Test
   void committedMistral3RunIsReplayableOnItsPinnedFixtureUnderTheIntegrationTag()
       throws IOException {
     ArchitectureParityResults.Case mistral3 = ArchitectureParityResults.read(MISTRAL3);
