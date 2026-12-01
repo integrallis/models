@@ -60,7 +60,9 @@ public final class EmbeddingEquivalenceCli {
    * @return zero when the runtime reproduced the reference, non-zero otherwise
    * @throws IOException if the artifact or report path cannot be read or written
    */
-  public static int run(String[] args) throws IOException {
+  public static int run(String[] arguments) throws IOException {
+    RunProvenance.Run provenance = RunProvenance.begin("embedding-equivalence", arguments);
+    String[] args = provenance.arguments();
     Path artifact = null;
     Path report = null;
     Path probeFile = null;
@@ -168,6 +170,7 @@ public final class EmbeddingEquivalenceCli {
           buildReport(
               reference, probes, result, artifact, artifactSha256, millis, measured, tokenIds));
       System.out.println("report: " + report.toAbsolutePath());
+      provenance.record(report, List.of(artifact));
     }
     return result.passed() ? PASS : FAIL;
   }

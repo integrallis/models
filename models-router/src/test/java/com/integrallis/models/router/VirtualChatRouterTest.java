@@ -92,6 +92,40 @@ class VirtualChatRouterTest {
     assertThat(router.activeSessionCount()).isZero();
   }
 
+  @Test
+  void theCacheCreditControlReportsNoCacheReadsThatWouldBecomeASessionHint() {
+    for (VirtualChatRouter.CacheEvidence evidence :
+        List.of(
+            VirtualChatRouter.CacheEvidence.PRIOR_PROMPT_LENGTH,
+            VirtualChatRouter.CacheEvidence.NONE)) {
+      ModelRouter router =
+          ModelRouter.builder()
+              .candidates(List.of(candidate("a", "chat"), candidate("b", "chat")))
+              .build();
+      VirtualChatRouter selector = new VirtualChatRouter(router, evidence);
+      VirtualChatModel.Turn turn = turn("session", "chat", ChatMessage.user("hi"), "", 0, 0);
+      VirtualChatModel.Selection first = selector.select(turn);
+      selector.recordSuccess(
+          turn,
+          new VirtualChatModel.Response(
+              first.memberId(),
+              "fixture",
+              VirtualChatModel.Boundary.COLD,
+              "ok",
+              "ok",
+              List.of(),
+              metrics()));
+
+      VirtualChatModel.Selection second = selector.select(turn);
+
+      if (evidence == VirtualChatRouter.CacheEvidence.NONE) {
+        assertThat(second.reason()).doesNotContain("cache-affinity");
+      } else {
+        assertThat(second.reason()).contains("cache-affinity");
+      }
+    }
+  }
+
   private static GenerationMetrics metrics() {
     return new GenerationMetrics(
         true,

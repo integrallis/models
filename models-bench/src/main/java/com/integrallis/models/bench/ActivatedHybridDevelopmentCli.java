@@ -163,7 +163,8 @@ final class ActivatedHybridDevelopmentCli {
   }
 
   static int run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-hybrid-development", args);
+    Configuration configuration = parse(provenance.arguments());
     requireDigest(configuration.records(), SOURCE_SHA256, "exposed development records");
     requireDigest(configuration.model(), MODEL_SHA256, "Qwen3 1.7B Q4_K_M model");
 
@@ -263,6 +264,7 @@ final class ActivatedHybridDevelopmentCli {
       Files.createDirectories(parent);
     }
     mapper.writeValue(configuration.output().toFile(), report);
+    provenance.record(configuration.output(), List.of(configuration.model()));
     System.out.printf(
         "%s calls=%d/%d no-calls=%d/%d exact=%d/%d syntax=%d/%d schema=%d/%d shared=%d/%d report=%s%n",
         summary.verdict(),

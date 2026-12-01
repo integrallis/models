@@ -330,6 +330,26 @@ final class BpePreTokenizer {
                   Pattern.UNICODE_CHARACTER_CLASS)),
           false);
 
+  /**
+   * llama.cpp's DEEPSEEK3_LLM / HUNYUAN_DENSE / JOYAI_LLM / HY_V4 group: digits in runs of at most
+   * three, then CJK and kana runs, then words and punctuation. Transcribed from src/llama-vocab.cpp
+   * at the revision in experiments/architecture-parity/oracle-build.txt; the architecture parity
+   * run of 2026-11-30 found {@code hunyuan-dense} falling back to no pre-splitting and splitting a
+   * number differently from llama.cpp.
+   */
+  private static final BpePreTokenizer DEEPSEEK3_GROUP =
+      new BpePreTokenizer(
+          List.of(
+              Pattern.compile("\\p{N}{1,3}", Pattern.UNICODE_CHARACTER_CLASS),
+              Pattern.compile("[一-龥぀-ゟ゠-ヿ]+", Pattern.UNICODE_CHARACTER_CLASS),
+              Pattern.compile(
+                  "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+|[^\\r\\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+                  Pattern.UNICODE_CHARACTER_CLASS)),
+          false);
+
+  private static final java.util.Set<String> DEEPSEEK3_GROUP_NAMES =
+      java.util.Set.of("deepseek-v3", "hunyuan-dense", "hy_v4", "joyai-llm");
+
   private final List<Pattern> patterns;
   private final boolean ignoreMerges;
   private final String declaredName;
@@ -412,6 +432,9 @@ final class BpePreTokenizer {
     }
     if ("deepseek-llm".equals(name)) {
       return DEEPSEEK_LLM.named(name, true);
+    }
+    if (DEEPSEEK3_GROUP_NAMES.contains(name)) {
+      return DEEPSEEK3_GROUP.named(name, true);
     }
     // An unrecognised NAME falls back to no pre-splitting. That is correct for the models that
     // genuinely have none -- an absent key, and every SentencePiece model, which never consults

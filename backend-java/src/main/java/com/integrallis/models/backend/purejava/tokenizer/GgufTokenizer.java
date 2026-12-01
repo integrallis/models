@@ -18,6 +18,8 @@ package com.integrallis.models.backend.purejava.tokenizer;
 import com.integrallis.models.api.ModelPrompt;
 import com.integrallis.models.api.Tokenizer;
 import com.integrallis.models.backend.purejava.gguf.GgufMetadata;
+import com.integrallis.models.backend.purejava.gguf.GgufMetadataValue;
+import com.integrallis.models.backend.purejava.gguf.GgufValueType;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
@@ -115,6 +117,90 @@ public final class GgufTokenizer implements Tokenizer {
           "<|tool_response>",
           "<｜end▁of▁sentence｜>");
 
+  /**
+   * Token texts llama.cpp forces to CONTROL whatever type the file declares, so that parse_special
+   * splits them out of template text: its end-of-turn, end-of-message, fill-in-the-middle and
+   * end-of-generation text lists (src/llama-vocab.cpp:3066-3318 at 7dfa2410). Gemma 1.1 types
+   * {@code <end_of_turn>} NORMAL and llama.cpp still emits it as one token.
+   *
+   * <p>Approximation: for the end-of-turn, end-of-message and fill-in-the-middle categories
+   * llama.cpp forces only the first match it meets while iterating an unordered map, or none when
+   * the id is declared in metadata. A vocabulary carrying two spellings of one category is not
+   * reproduced exactly; no published artifact in the parity table does.
+   */
+  private static final Set<String> LLAMA_CPP_FORCED_CONTROL_TEXTS =
+      Set.of(
+          "</s>",
+          "<EOT>",
+          "<MID>",
+          "<PAD>",
+          "<PRE>",
+          "<REPO>",
+          "<SUF>",
+          "<end_of_turn>",
+          "<end_of_utterance>",
+          "<eos>",
+          "<fim-middle>",
+          "<fim-pad>",
+          "<fim-prefix>",
+          "<fim-repo>",
+          "<fim-suffix>",
+          "<fim_middle>",
+          "<fim_pad>",
+          "<fim_prefix>",
+          "<fim_suffix>",
+          "<reponame>",
+          "<turn|>",
+          "<|calls|>",
+          "<|call|>",
+          "<|code_middle|>",
+          "<|code_prefix|>",
+          "<|code_suffix|>",
+          "<|end_of_text|>",
+          "<|endoftext|>",
+          "<|end|>",
+          "<|eom_id|>",
+          "<|eot_id|>",
+          "<|eot|>",
+          "<|file_sep|>",
+          "<|fim_middle|>",
+          "<|fim_pad|>",
+          "<|fim_prefix|>",
+          "<|fim_repo|>",
+          "<|fim_suffix|>",
+          "<|flush|>",
+          "<|ifm|im_end|>",
+          "<|im_end|>",
+          "<|middle|>",
+          "<|plamo:file_separator|>",
+          "<|plamo:fim_middle|>",
+          "<|plamo:fim_prefix|>",
+          "<|plamo:fim_suffix|>",
+          "<|prefix|>",
+          "<|repo_name|>",
+          "<|return|>",
+          "<|suffix|>",
+          "<|tool_response>",
+          "<\uFF5Cend\u2581of\u2581sentence\uFF5C>",
+          "<\uFF5Cfim\u2581begin\uFF5C>",
+          "<\uFF5Cfim\u2581end\uFF5C>",
+          "<\uFF5Cfim\u2581hole\uFF5C>",
+          "[EOS]",
+          "[EOT]",
+          "[PAD]",
+          "[e~[",
+          "_<EOT>",
+          "\u2581<MID>",
+          "\u2581<PRE>",
+          "\u2581<SUF>");
+
+  /**
+   * Vocabulary entries whose presence makes llama.cpp demote {@code </s>} to NORMAL (gemma4, plamo,
+   * beam; src/llama-vocab.cpp:3394-3424 at 7dfa2410).
+   */
+  private static final List<String> NORMAL_CLOSING_S_MARKERS =
+      List.of("<rfl:parameter name=\"", "<|tool_response>", "<|plamo:eos|>");
+
   /** Provenance of a terminator matched by its vocabulary text. */
   public static final String SOURCE_VOCABULARY_TEXT = "vocabulary-text";
 
@@ -200,6 +286,27 @@ public final class GgufTokenizer implements Tokenizer {
   private final boolean useWordPiece;
   private final UnigramTokenizer unigramTokenizer;
   private final boolean addBosToken;
+  private final boolean templateOwnsBos;
+
+  /**
+   * Byte-level BPE pre-tokenizer types for which llama.cpp sets add_bos when no flag is declared.
+   */
+  private static final java.util.Set<String> LLAMA_CPP_BOS_PRE_TOKENIZERS =
+      java.util.Set.of(
+          "llama3",
+          "llama-v3",
+          "llama-bpe",
+          "falcon3",
+          "falcon-h1",
+          "midm-2.0",
+          "jina-v5-nano",
+          "lfm2",
+          "tekken",
+          "pixtral",
+          "tekken-num3",
+          "chameleon",
+          "nemotron-3.5-embed");
+
   private final boolean addEosToken;
   private final boolean addSpacePrefix;
   private final BpePreTokenizer bpePreTokenizer;
@@ -258,7 +365,8 @@ public final class GgufTokenizer implements Tokenizer {
       boolean addSpacePrefix,
       BpePreTokenizer bpePreTokenizer,
       int unknownTokenId,
-      boolean normalizeNfc) {
+      boolean normalizeNfc,
+      boolean templateOwnsBos) {
     this.vocab = vocab;
     this.scores = scores;
     this.tokenToId = tokenToId;
@@ -289,6 +397,7 @@ public final class GgufTokenizer implements Tokenizer {
     this.useWordPiece = useWordPiece;
     this.unigramTokenizer = unigramTokenizer;
     this.addBosToken = addBosToken;
+    this.templateOwnsBos = templateOwnsBos;
     this.addEosToken = addEosToken;
     this.addSpacePrefix = addSpacePrefix;
     this.bpePreTokenizer = bpePreTokenizer;
@@ -371,8 +480,10 @@ public final class GgufTokenizer implements Tokenizer {
     // A file that declares neither id has no BOS unless token 1 is a control token, as <s> is in
     // SentencePiece vocabularies. Qwen3.5's GGUF declares neither and has an ordinary double quote
     // at id 1; assuming 1 there made every decode path drop that quote (#493).
-    List<Integer> declaredTokenTypes =
-        metadata.getInt32Array("tokenizer.ggml.token_type").orElse(List.of());
+    // Decoded once per load and shared by every reader below. Each getInt32Array call materializes
+    // a boxed list of the whole vocabulary; the 0.5.24 BOS rule added a fourth such copy, which the
+    // reranker canary read as a 2.7% cold-load regression against 0.5.23.
+    int[] declaredTokenTypes = tokenTypes(metadata);
     int bosTokenId =
         metadata
             .getUint32("tokenizer.ggml.bos_token_id")
@@ -404,8 +515,10 @@ public final class GgufTokenizer implements Tokenizer {
             || metadata.getUint32("tokenizer.ggml.seperator_token_id").isPresent()
             || metadata.getUint32("tokenizer.ggml.separator_token_id").isPresent();
     Terminators endOfGenerationTokens =
-        buildEndOfGenerationTokens(metadata, vocab, tokenToId, eosTokenId, eosDeclared);
-    List<SpecialToken> specialTokens = buildSpecialTokens(metadata, vocab);
+        buildEndOfGenerationTokens(
+            metadata, vocab, tokenToId, eosTokenId, eosDeclared, declaredTokenTypes);
+    List<SpecialToken> specialTokens =
+        buildSpecialTokens(metadata, vocab, tokenToId, declaredTokenTypes);
 
     // Detect GPT-2 style byte-level BPE: check if the model uses "gpt2" or "bpe" tokenizer type,
     // or if the vocabulary contains the characteristic Ġ (U+0120) characters that indicate
@@ -421,39 +534,30 @@ public final class GgufTokenizer implements Tokenizer {
             && !useWordPiece
             && !useUnigram
             && detectByteLevel(tokenizerModel, vocab, tokenToId);
-    // add_bos_token when declared; otherwise SentencePiece and WordPiece add one and byte-level BPE
-    // does not -- EXCEPT for two cases, each measured separately and each independently sufficient.
+    // Raw text takes llama.cpp's BOS rule (src/llama-vocab.cpp, llama_vocab::impl::load): a
+    // declared
+    // tokenizer.ggml.add_bos_token wins; otherwise SentencePiece and WordPiece add one, and
+    // byte-level BPE adds one only for the pre-tokenizer types listed below (and Gemma 4, which
+    // llama.cpp forces on). The architecture parity run of 2026-11-30 found the earlier rule, which
+    // also added a BOS whenever the chat template mentions bos_token, encoding every raw Hunyuan
+    // prompt with a BOS llama.cpp does not add.
     //
-    // 1. Llama-3 BPE defaults to a leading BOS even when the optional GGUF flag is absent. The chat
-    //    envelope does not own BOS: omitting it changes every subsequent position. All three
-    //    locally cached catalog models qualified under the llama3 prompt template declare
-    //    `tokenizer.ggml.pre = llama-bpe` with no `add_bos_token`.
-    //
-    // 2. The model's own chat template emits it. MEASURED 2026-11-01: lfm2moe is byte-level BPE,
-    //    declares no add_bos_token, and its chat template opens with `{{- bos_token -}}`.
-    //    llama.cpp renders that template, so its prompt carries the BOS id; ours did not, and every
-    //    case in a qualification ran with exactly one fewer input token than the comparator -- 189
-    //    against 190, 175 against 176, on all nine. The model answered 2 of 9 where llama.cpp
-    //    answered 4 of 9, and a local greedy continuation without the BOS degenerated to
-    //    " France is France is" where with it the output matched the oracle byte for byte.
-    //
-    // Reading the template is how case 2 is decided rather than naming the architecture, because
-    // the template is the model's own statement about its envelope -- the same source this class
-    // already uses to resolve the assistant end-of-turn marker. The two cases are a union and not
-    // an either/or: a llama-bpe file whose template is absent still needs the BOS, and a non-llama
-    // file whose template emits one still needs it.
+    // The template rule still holds for what it was measured on, a prompt rendered from the
+    // model's envelope: lfm2moe's template opens with {{- bos_token -}}, and without that BOS a
+    // qualification ran one input token short on all nine cases (2026-11-01). Models' chat
+    // templates do not emit BOS themselves, so templateOwnsBos adds it to template-rendered
+    // prompts (those with control segments), and never a second one when the rendered text
+    // already opens with it.
     String preTokenizer = metadata.getString("tokenizer.ggml.pre").orElse("");
-    boolean llama3Bos =
-        "llama3".equals(preTokenizer)
-            || "llama-v3".equals(preTokenizer)
-            || "llama-bpe".equals(preTokenizer);
+    boolean preTokenizerAddsBos =
+        LLAMA_CPP_BOS_PRE_TOKENIZERS.contains(preTokenizer) || useGemma4Bpe;
     String declaredChatTemplate = metadata.getString("tokenizer.chat_template").orElse(null);
     boolean templateEmitsBos =
         declaredChatTemplate != null && declaredChatTemplate.contains("bos_token");
+    var declaredAddBos = metadata.getBool("tokenizer.ggml.add_bos_token");
     boolean addBosToken =
-        metadata
-            .getBool("tokenizer.ggml.add_bos_token")
-            .orElse(useSentencePiece || useWordPiece || llama3Bos || templateEmitsBos);
+        declaredAddBos.orElse(useSentencePiece || useWordPiece || preTokenizerAddsBos);
+    boolean templateOwnsBos = declaredAddBos.isEmpty() && !addBosToken && templateEmitsBos;
     boolean addEosToken =
         metadata.getBool("tokenizer.ggml.add_eos_token").orElse(useWordPiece || useUnigram);
     boolean addSpacePrefix =
@@ -492,7 +596,8 @@ public final class GgufTokenizer implements Tokenizer {
         addSpacePrefix,
         bpePreTokenizer,
         unknownTokenId,
-        false);
+        false,
+        templateOwnsBos);
   }
 
   static GgufTokenizer fromByteLevelBpe(
@@ -643,7 +748,8 @@ public final class GgufTokenizer implements Tokenizer {
         false,
         BpePreTokenizer.forName(Objects.requireNonNull(preTokenizerName, "preTokenizerName")),
         unknownTokenId,
-        normalizeNfc);
+        normalizeNfc,
+        false);
   }
 
   private static Terminators buildEndOfGenerationTokens(
@@ -651,7 +757,8 @@ public final class GgufTokenizer implements Tokenizer {
       String[] vocab,
       Map<String, Integer> tokenToId,
       int eosTokenId,
-      boolean eosDeclared) {
+      boolean eosDeclared,
+      int[] tokenTypes) {
     Terminators result = new Terminators(vocab.length);
     if (!eosDeclared) {
       result.mark(eosTokenId, SOURCE_DEFAULT_EOS);
@@ -662,8 +769,6 @@ public final class GgufTokenizer implements Tokenizer {
     if (eosDeclared && metadata.getUint32("tokenizer.ggml.eos_token_id").isEmpty()) {
       result.mark(eosTokenId, SOURCE_SEPARATOR_EOS);
     }
-    List<Integer> tokenTypes =
-        metadata.getInt32Array("tokenizer.ggml.token_type").orElse(List.of());
     for (int token = 0; token < vocab.length; token++) {
       if (isVocabularyTerminator(vocab[token], tokenType(tokenTypes, token))) {
         result.mark(token, SOURCE_VOCABULARY_TEXT);
@@ -733,38 +838,98 @@ public final class GgufTokenizer implements Tokenizer {
     return tokenType == TOKEN_TYPE_NORMAL || tokenType == 4 || tokenType == 5 || tokenType == 6;
   }
 
-  private static int tokenType(List<Integer> tokenTypes, int token) {
-    return token < tokenTypes.size() ? tokenTypes.get(token) : TOKEN_TYPE_UNKNOWN;
+  private static int tokenType(int[] tokenTypes, int token) {
+    return token >= 0 && token < tokenTypes.length ? tokenTypes[token] : TOKEN_TYPE_UNKNOWN;
   }
 
-  private static List<SpecialToken> buildSpecialTokens(GgufMetadata metadata, String[] vocab) {
-    boolean[] special = new boolean[vocab.length];
-    List<Integer> declaredTypes =
-        metadata.getInt32Array("tokenizer.ggml.token_type").orElse(List.of());
-    for (int token = 0; token < vocab.length; token++) {
-      special[token] = isVocabularyTerminator(vocab[token], tokenType(declaredTypes, token));
-    }
-    metadata
-        .getInt32Array("tokenizer.ggml.token_type")
-        .ifPresent(
-            tokenTypes -> {
-              int count = Math.min(tokenTypes.size(), special.length);
-              for (int token = 0; token < count; token++) {
-                int type = tokenTypes.get(token);
-                if (type == 2 || type == 3 || type == 4) {
-                  special[token] = true;
-                }
+  /**
+   * {@code tokenizer.ggml.token_type} as a primitive array, without a boxed copy; empty if absent.
+   */
+  private static int[] tokenTypes(GgufMetadata metadata) {
+    return metadata
+        .get("tokenizer.ggml.token_type")
+        .filter(value -> value instanceof GgufMetadataValue.ArrayValue)
+        .map(value -> (GgufMetadataValue.ArrayValue) value)
+        .filter(array -> array.elementType() == GgufValueType.INT32)
+        .map(
+            array -> {
+              var elements = array.elements();
+              int[] types = new int[elements.size()];
+              for (int i = 0; i < types.length; i++) {
+                types[i] = ((GgufMetadataValue.Int32Value) elements.get(i)).value();
               }
-            });
+              return types;
+            })
+        .orElse(new int[0]);
+  }
 
+  private static List<SpecialToken> buildSpecialTokens(
+      GgufMetadata metadata, String[] vocab, Map<String, Integer> tokenToId, int[] declaredTypes) {
+    // llama.cpp ORs CONTROL into these by text, whatever the declared type, and its parse_special
+    // split runs on CONTROL | USER_DEFINED | UNKNOWN (src/llama-vocab.cpp:3430).
+    boolean flint =
+        metadata.getString("tokenizer.ggml.pre").orElse("").equals("flint")
+            || metadata.getString("general.architecture").orElse("").equals("flint");
+    // Presence only, so a map lookup per marker answers it; a vocabulary scan here cost cold load.
+    boolean normalClosingS = false;
+    for (String marker : NORMAL_CLOSING_S_MARKERS) {
+      if (tokenToId.containsKey(marker)) {
+        normalClosingS = true;
+        break;
+      }
+    }
+    // One pass over the vocabulary, applying the rules in the order llama.cpp does: terminator
+    // text, declared control/user/unknown types, forced control texts, then the closing-tag
+    // exception. Separate passes measured +4.6% on the reranker canary's cold load (#527).
+    boolean[] special = new boolean[vocab.length];
+    for (int token = 0; token < vocab.length; token++) {
+      String text = vocab[token];
+      int type = tokenType(declaredTypes, token);
+      boolean marked =
+          isVocabularyTerminator(text, type)
+              || (token < declaredTypes.length && (type == 2 || type == 3 || type == 4))
+              || LLAMA_CPP_FORCED_CONTROL_TEXTS.contains(text)
+              || (flint && (text.equals("<|user|>") || text.equals("<|observation|>")));
+      if (normalClosingS && CLOSING_STRIKETHROUGH_TAG.equals(text)) {
+        marked = false;
+      }
+      special[token] = marked;
+    }
+
+    boolean phi3 = isPhi3ModelName(metadata.getString("general.name").orElse(""));
     List<SpecialToken> result = new ArrayList<>();
     for (int token = 0; token < special.length; token++) {
       if (special[token] && !vocab[token].isEmpty()) {
-        result.add(new SpecialToken(vocab[token], token));
+        result.add(new SpecialToken(vocab[token], token, phi3 && phi3StripsAfter(vocab[token])));
       }
     }
     result.sort(Comparator.comparingInt((SpecialToken token) -> token.text().length()).reversed());
     return List.copyOf(result);
+  }
+
+  /**
+   * Whether llama.cpp gives this file Phi-3's token attributes. It decides by the lowercased {@code
+   * general.name} containing "phi-3" or "phi3" (src/llama-vocab.cpp:3510 at 7dfa2410), not by the
+   * architecture, so this mirrors that test exactly.
+   */
+  private static boolean isPhi3ModelName(String name) {
+    String lower = name.toLowerCase(Locale.ROOT);
+    return lower.contains("phi-3") || lower.contains("phi3");
+  }
+
+  /**
+   * Phi-3's right-strip rule (src/llama-vocab.cpp:3510-3519 at 7dfa2410): every special token
+   * strips the whitespace after it, and so does {@code </s>}, except {@code <unk>}, {@code <s>} and
+   * {@code <|endoftext|>}. Without it the chat prompt {@code <|user|>\nWhy} encodes the newline and
+   * a dummy-prefix space that llama.cpp, and the model's training, never saw.
+   */
+  private static boolean phi3StripsAfter(String text) {
+    return !text.equals("<unk>") && !text.equals("<s>") && !text.equals("<|endoftext|>");
+  }
+
+  /** llama.cpp's {@code isspace} in the C locale, which is what its right-strip tests. */
+  private static boolean isCSpace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
   }
 
   /** The end-of-generation set under construction, with the rules that marked each id. */
@@ -826,15 +991,32 @@ public final class GgufTokenizer implements Tokenizer {
     Objects.requireNonNull(prompt, "prompt");
     List<Integer> encoded = new ArrayList<>();
     StringBuilder ordinaryText = new StringBuilder();
+    // Whether the last token emitted strips the whitespace that follows it. llama.cpp sees the
+    // prompt as one string, so the strip runs on into the next segment when a control segment ends
+    // on such a token.
+    boolean stripPending = false;
     for (ModelPrompt.Segment segment : prompt.segments()) {
       if (segment.kind() == ModelPrompt.SegmentKind.CONTROL) {
-        appendTrustedControl(encoded, ordinaryText, segment.text());
+        stripPending = appendTrustedControl(encoded, ordinaryText, segment.text(), stripPending);
       } else {
-        ordinaryText.append(segment.text());
+        stripPending = appendOrdinary(ordinaryText, segment.text(), 0, stripPending);
       }
     }
     flushOrdinaryText(encoded, ordinaryText);
-    return addConfiguredBoundaryTokens(encoded.stream().mapToInt(Integer::intValue).toArray());
+    int[] tokens =
+        addConfiguredBoundaryTokens(encoded.stream().mapToInt(Integer::intValue).toArray());
+    boolean rendered =
+        prompt.segments().stream().anyMatch(s -> s.kind() == ModelPrompt.SegmentKind.CONTROL);
+    if (templateOwnsBos
+        && rendered
+        && bosTokenId >= 0
+        && (tokens.length == 0 || tokens[0] != bosTokenId)) {
+      int[] withBos = new int[tokens.length + 1];
+      withBos[0] = bosTokenId;
+      System.arraycopy(tokens, 0, withBos, 1, tokens.length);
+      return withBos;
+    }
+    return tokens;
   }
 
   /**
@@ -894,8 +1076,34 @@ public final class GgufTokenizer implements Tokenizer {
     return new TokenizedPair(tokens, tokenTypes, dropped);
   }
 
-  private void appendTrustedControl(
-      List<Integer> encoded, StringBuilder ordinaryText, String controlText) {
+  /**
+   * Appends {@code text} from {@code start} to the pending ordinary text, first dropping leading
+   * whitespace when the preceding token right-strips.
+   *
+   * @return whether a strip is still pending, which is when the text was all whitespace
+   */
+  private static boolean appendOrdinary(
+      StringBuilder ordinaryText, String text, int start, boolean stripPending) {
+    return appendOrdinary(ordinaryText, text, start, text.length(), stripPending);
+  }
+
+  private static boolean appendOrdinary(
+      StringBuilder ordinaryText, String text, int start, int end, boolean stripPending) {
+    int from = start;
+    if (stripPending) {
+      while (from < end && isCSpace(text.charAt(from))) {
+        from++;
+      }
+      if (from == end) {
+        return true;
+      }
+    }
+    ordinaryText.append(text, from, end);
+    return false;
+  }
+
+  private boolean appendTrustedControl(
+      List<Integer> encoded, StringBuilder ordinaryText, String controlText, boolean stripPending) {
     int position = 0;
     while (position < controlText.length()) {
       SpecialToken nextSpecial = null;
@@ -909,16 +1117,19 @@ public final class GgufTokenizer implements Tokenizer {
       }
 
       if (nextSpecial == null) {
-        ordinaryText.append(controlText, position, controlText.length());
-        break;
+        return appendOrdinary(
+            ordinaryText, controlText, position, controlText.length(), stripPending);
       }
       if (nextSpecialIndex > position) {
-        ordinaryText.append(controlText, position, nextSpecialIndex);
+        // The special token below sets the strip state afresh, so only the text is kept here.
+        appendOrdinary(ordinaryText, controlText, position, nextSpecialIndex, stripPending);
       }
       flushOrdinaryText(encoded, ordinaryText);
       encoded.add(nextSpecial.id());
+      stripPending = nextSpecial.rstrip();
       position = nextSpecialIndex + nextSpecial.text().length();
     }
+    return stripPending;
   }
 
   private void flushOrdinaryText(List<Integer> encoded, StringBuilder ordinaryText) {
@@ -1682,7 +1893,17 @@ public final class GgufTokenizer implements Tokenizer {
   private record BpeMerge(
       int left, int right, int rank, int mergedToken, int leftVersion, int rightVersion) {}
 
-  private record SpecialToken(String text, int id) {}
+  /**
+   * A token recognized in control text.
+   *
+   * @param rstrip whether whitespace after the token is dropped before the following text is
+   *     tokenized, as llama.cpp's {@code LLAMA_TOKEN_ATTR_RSTRIP} does
+   */
+  private record SpecialToken(String text, int id, boolean rstrip) {
+    SpecialToken(String text, int id) {
+      this(text, id, false);
+    }
+  }
 
   @Override
   public int tokenId(String text) {

@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -73,7 +74,8 @@ final class SessionBatchProfileCli {
   }
 
   static void run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("profile-sessions", args);
+    Configuration configuration = parse(provenance.arguments());
     String previousContext = System.getProperty(PureJavaBackend.MAX_CONTEXT_LENGTH_PROPERTY);
     System.setProperty(
         PureJavaBackend.MAX_CONTEXT_LENGTH_PROPERTY,
@@ -81,6 +83,7 @@ final class SessionBatchProfileCli {
     try (PureJavaBackend backend = configuration.model().load()) {
       Result result = profile(backend, configuration, System::nanoTime);
       write(configuration.output(), result);
+      provenance.record(configuration.output(), List.of(configuration.model().artifact()));
       System.out.printf(
           Locale.ROOT,
           "session batch: mode=%s concurrency=%d tokens=%d aggregate=%.2f tok/s "

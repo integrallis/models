@@ -120,7 +120,8 @@ final class ActivatedQ4CalibrationCli {
       List<Observation> observations) {}
 
   static int runCalibration(String[] args) throws IOException {
-    Configuration configuration = parse(args, CALIBRATION_OPTIONS);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-hidden-calibrate", args);
+    Configuration configuration = parse(provenance.arguments(), CALIBRATION_OPTIONS);
     ObjectMapper mapper = ActivatedDecisionProfileCli.mapper();
     Inputs inputs = loadInputs(configuration, mapper);
     ScoredRun run = scoreCases(configuration, inputs, "calibration", Double.NaN);
@@ -148,6 +149,7 @@ final class ActivatedQ4CalibrationCli {
             passed ? "PASS" : "FAIL",
             observations);
     write(mapper, configuration.output(), report);
+    provenance.record(configuration.output(), List.of(configuration.model()));
     System.out.printf(
         "%s threshold=%.8f balanced=%.6f calls=%d/%d no-calls=%d/%d physical=%d/%d report=%s%n",
         report.verdict(),
@@ -164,7 +166,9 @@ final class ActivatedQ4CalibrationCli {
   }
 
   static int runScreen(String[] args) throws IOException {
-    Map<String, String> values = BenchmarkCliArguments.parse(args, SCREEN_OPTIONS);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-hidden-screen", args);
+    Map<String, String> values =
+        BenchmarkCliArguments.parse(provenance.arguments(), SCREEN_OPTIONS);
     Configuration configuration = parse(values);
     Path calibrationPath = requiredFile(values, "calibration");
     String calibrationSha256 = requiredSha256(values, "calibration-sha256");
@@ -204,6 +208,7 @@ final class ActivatedQ4CalibrationCli {
             passed ? "PASS" : "FAIL",
             observations);
     write(mapper, configuration.output(), report);
+    provenance.record(configuration.output(), List.of(configuration.model()));
     System.out.printf(
         "%s threshold=%.8f screen=%.6f screen-calls=%d/%d screen-no-calls=%d/%d "
             + "combined-calls=%d/%d combined-no-calls=%d/%d physical=%d/%d report=%s%n",

@@ -65,7 +65,15 @@ final class Gemma3nToyModel {
   static final int SLIDING_WINDOW = 2;
   static final float SPARSITY = 1.0f;
   static final float EPSILON = 1.0e-6f;
-  static final float ROPE_THETA = 10_000.0f;
+
+  /**
+   * The full-attention rope base. Deliberately different from {@link #SLIDING_ROPE_THETA}, as on
+   * the published file (1000000 vs 10000): when both were 10000 here, a decoder that rotated the
+   * sliding layers with the full base agreed with the reference exactly.
+   */
+  static final float ROPE_THETA = 1_000_000.0f;
+
+  static final float SLIDING_ROPE_THETA = 10_000.0f;
 
   /** Sliding on 0, 1 and 3; full attention on 2. Layer 3 shares, and reads layer 1. */
   static final List<Boolean> SLIDING = List.of(true, true, false, true);
@@ -116,6 +124,7 @@ final class Gemma3nToyModel {
         PER_LAYER_DIM,
         SHARED_KV_LAYERS,
         ROPE_THETA,
+        SLIDING_ROPE_THETA,
         EPSILON,
         SLIDING_WINDOW,
         SLIDING,

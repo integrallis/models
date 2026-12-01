@@ -116,7 +116,8 @@ final class ActivatedQ4TransferCli {
       List<ActivatedQ4CalibrationCli.Observation> observations) {}
 
   static int runCalibration(String[] args) throws IOException {
-    Configuration configuration = parse(args, CALIBRATION_OPTIONS);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-transfer-calibrate", args);
+    Configuration configuration = parse(provenance.arguments(), CALIBRATION_OPTIONS);
     requireCommonHashes(configuration);
     requireHash(
         configuration.records(), ActivatedDecisionProfileCli.SOURCE_SHA256, "calibration records");
@@ -154,6 +155,7 @@ final class ActivatedQ4TransferCli {
             passed ? "PASS" : "FAIL",
             observations);
     write(mapper, configuration.output(), report);
+    provenance.record(configuration.output(), List.of(configuration.model()));
     printResult(
         report.verdict(),
         report.threshold(),
@@ -165,7 +167,9 @@ final class ActivatedQ4TransferCli {
   }
 
   static int runScreen(String[] args) throws IOException {
-    Map<String, String> values = BenchmarkCliArguments.parse(args, SCREEN_OPTIONS);
+    RunProvenance.Run provenance = RunProvenance.begin("activated-transfer-screen", args);
+    Map<String, String> values =
+        BenchmarkCliArguments.parse(provenance.arguments(), SCREEN_OPTIONS);
     Configuration configuration = parse(values);
     requireCommonHashes(configuration);
     requireHash(configuration.records(), LIVE_RECORDS_SHA256, "live records");
@@ -227,6 +231,7 @@ final class ActivatedQ4TransferCli {
             passed ? "PASS" : "FAIL",
             observations);
     write(mapper, configuration.output(), report);
+    provenance.record(configuration.output(), List.of(configuration.model()));
     printResult(
         report.verdict(),
         report.threshold(),

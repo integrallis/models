@@ -312,11 +312,25 @@ final class Gemma3nWeights {
     GgufTensorValues.dequantizeRow(tokenEmbedding, tokenEmbeddingType, token, embeddingDim, output);
   }
 
-  /** One token's row of the second embedding table: every layer's slice, end to end. */
+  /**
+   * One token's row of the second embedding table, every layer's slice end to end, <b>scaled by
+   * sqrt(per-layer width)</b>.
+   *
+   * <p>The reference multiplies the looked-up row by {@code sqrtf(n_embd_altup)} (16 on E2B) in
+   * {@code build_inp_per_layer} (llama.cpp {@code src/models/gemma3n.cpp}), the upstream {@code
+   * Gemma3nTextScaledWordEmbedding}. Without it the table's share of every per-layer input was 1/16
+   * of what the model was trained with, against a projection share that an RMS norm holds at unit
+   * scale -- fluent-looking but corrupted text on the published weights.
+   */
   void embedPerLayerToken(int token, float[] output) {
     requireToken(token);
     GgufTensorValues.dequantizeRow(
         perLayerTokenEmbedding, perLayerTokenEmbeddingType, token, perLayerTotalDim, output);
+    int perLayerWidth = perLayerTotalDim / layers.length; // exact: total = layers x width
+    float scale = (float) Math.sqrt((double) perLayerWidth);
+    for (int index = 0; index < perLayerTotalDim; index++) {
+      output[index] *= scale;
+    }
   }
 
   private void requireToken(int token) {

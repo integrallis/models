@@ -618,6 +618,11 @@ final class ContinuousBatchingScheduler implements AutoCloseable {
           tokenization);
     }
 
+    int retainedPromptTokenCount() {
+      int[] retained = cachedPromptTokens;
+      return retained == null ? 0 : retained.length;
+    }
+
     private void retainPromptTokens(int[] promptTokens) {
       cachedPromptTokens = promptTokens;
       promptLineageEpoch.incrementAndGet();

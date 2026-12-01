@@ -23,6 +23,18 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class BpePreTokenizerTest {
 
+  /** llama.cpp's DEEPSEEK3_LLM group (deepseek-v3, hunyuan-dense, hy_v4, joyai-llm). */
+  @Test
+  void deepseek3GroupSplitsDigitsInThreesThenCjkThenWords() {
+    for (String name : java.util.List.of("deepseek-v3", "hunyuan-dense", "hy_v4", "joyai-llm")) {
+      BpePreTokenizer pre = BpePreTokenizer.forName(name);
+      assertThat(pre.isImplemented()).as(name).isTrue();
+      assertThat(pre.split("12345 天气 hello"))
+          .as(name)
+          .containsExactly("123", "45", " ", "天气", " hello");
+    }
+  }
+
   @Test
   void appliesGpt2WordBoundaries() {
     assertThat(BpePreTokenizer.forName("gpt-2").split("2024 code::foo"))

@@ -229,7 +229,8 @@ final class VirtualModelQualificationCli {
   }
 
   static int run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("virtual-model-qualification", args);
+    Configuration configuration = parse(provenance.arguments());
     String chatSha = Hashing.sha256(configuration.chatModel());
     String toolSha = Hashing.sha256(configuration.toolModel());
     requireDigest("chat", CHAT_SHA256, chatSha);
@@ -275,6 +276,8 @@ final class VirtualModelQualificationCli {
       }
     }
     write(configuration.report(), report);
+    provenance.record(
+        configuration.report(), List.of(configuration.chatModel(), configuration.toolModel()));
     printSummary(report, configuration.report());
     return report.passed() ? PASS : FAIL;
   }

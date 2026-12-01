@@ -250,12 +250,27 @@ public final class TaskIndexCli {
           """);
       return 2;
     }
+    // evaluate measures the index's accuracy, so it carries run provenance; build makes an
+    // artifact.
+    RunProvenance.Run provenance = null;
+    if ("evaluate".equals(args[0])) {
+      provenance = RunProvenance.begin("task-index evaluate", args);
+      args = provenance.arguments();
+    }
     int status;
     try {
       status =
           switch (args[0]) {
             case "build" -> build(parse(args, 1));
-            case "evaluate" -> evaluate(parse(args, 1));
+            case "evaluate" -> {
+              Map<String, String> options = parse(args, 1);
+              int evaluated = evaluate(options);
+              String perItem = options.get("per-item");
+              if (perItem != null && Files.exists(Path.of(perItem))) {
+                provenance.record(Path.of(perItem), List.of(Path.of(required(options, "model"))));
+              }
+              yield evaluated;
+            }
             default -> {
               System.err.println("unknown command: " + args[0]);
               yield 2;

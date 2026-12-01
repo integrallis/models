@@ -56,7 +56,8 @@ final class DeterminismAuditCli {
   private DeterminismAuditCli() {}
 
   static void run(String[] args) throws IOException {
-    Configuration configuration = parse(args);
+    RunProvenance.Run provenance = RunProvenance.begin("determinism", args);
+    Configuration configuration = parse(provenance.arguments());
     System.setProperty(CONTEXT_LENGTH_PROPERTY, Integer.toString(configuration.contextLength()));
 
     long loadStart = System.nanoTime();
@@ -74,6 +75,7 @@ final class DeterminismAuditCli {
     }
 
     write(configuration.output(), report);
+    provenance.record(configuration.output(), List.of(configuration.model().artifact()));
     printSummary(report, configuration.output());
 
     String exemption = ACTIVATION_EXEMPT.get(configuration.modelId());

@@ -1,0 +1,23 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: Using incubator modules: jdk.incubator.vector
+Nov 30, 2026 1:42:08 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 30, 2026 1:42:08 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=6 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+BGE-M3 GGUF Q8_0 vs pytorch sentence-transformers (BAAI/bge-m3 float32, CPU) BAAI/bge-m3@5617a9f61b028005a4858fdac845db406aefb181 | 8 probes | cls pooling, dim 1024
+  0.9994662  The cat sat on the mat.
+  0.9996474  How do I reset my password?
+  0.9993819  Quantum chromodynamics describes the strong interaction.
+  0.9995610  a
+  0.9993672  The quick brown fox jumps over the lazy dog near the ...
+  0.9995452  Database backups are retained for 30 days.
+  0.9995264  def add(a, b): return a + b
+  0.9995908  ¿Dónde está la biblioteca?
+min 0.9993672  mean 0.9995108  max component delta 0.004215  floor 0.9990
+unit length: held (max deviation 4.23e-09, floor 1e-03)
+REPRODUCED in 39.0s
+report: /Users/briansam-bodden/Code/java-ai/projects/models-483/benchmark-results/2026-11-28-bge-m3-intake/java-vs-pytorch-standard8.json
