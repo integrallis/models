@@ -117,6 +117,10 @@ public final class GgufTokenizer implements Tokenizer {
           "<|tool_response>",
           "<｜end▁of▁sentence｜>");
 
+  /** Texts llama.cpp sets to USER_DEFINED whatever the file declares (src/llama-vocab.cpp:3320). */
+  private static final Set<String> LLAMA_CPP_RAW_USER_DEFINED_TEXTS =
+      Set.of("<|channel|>", "<|message|>", "<|start|>", "<|constrain|>");
+
   /**
    * Token texts llama.cpp forces to CONTROL whatever type the file declares, so that parse_special
    * splits them out of template text: its end-of-turn, end-of-message, fill-in-the-middle and
@@ -280,6 +284,8 @@ public final class GgufTokenizer implements Tokenizer {
   private final Map<Integer, List<String>> endOfGenerationSources;
   private final String chatTemplateEndOfTurnResolution;
   private final List<SpecialToken> specialTokens;
+  // The subset llama.cpp also splits out of ordinary text, longest first; empty for most files.
+  private final List<SpecialToken> rawTextSpecialTokens;
   private final boolean useByteLevel;
   private final boolean useSentencePiece;
   private final boolean useGemma4Bpe;
@@ -391,6 +397,7 @@ public final class GgufTokenizer implements Tokenizer {
         java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(terminators.sources()));
     this.chatTemplateEndOfTurnResolution = terminators.chatTemplateResolution;
     this.specialTokens = specialTokens;
+    this.rawTextSpecialTokens = specialTokens.stream().filter(SpecialToken::rawText).toList();
     this.useByteLevel = useByteLevel;
     this.useSentencePiece = useSentencePiece;
     this.useGemma4Bpe = useGemma4Bpe;
@@ -897,14 +904,55 @@ public final class GgufTokenizer implements Tokenizer {
     }
 
     boolean phi3 = isPhi3ModelName(metadata.getString("general.name").orElse(""));
+    boolean harmonyOrSolar =
+        (tokenToId.containsKey("<|return|>") && tokenToId.containsKey("<|call|>"))
+            || (tokenToId.containsKey("<|calls|>") && tokenToId.containsKey("<|flush|>"));
     List<SpecialToken> result = new ArrayList<>();
     for (int token = 0; token < special.length; token++) {
       if (special[token] && !vocab[token].isEmpty()) {
-        result.add(new SpecialToken(vocab[token], token, phi3 && phi3StripsAfter(vocab[token])));
+        String text = vocab[token];
+        result.add(
+            new SpecialToken(
+                text,
+                token,
+                phi3 && phi3StripsAfter(text),
+                matchesInRawText(
+                    text,
+                    tokenType(declaredTypes, token),
+                    token,
+                    declaredTypes,
+                    flint,
+                    harmonyOrSolar)));
       }
     }
     result.sort(Comparator.comparingInt((SpecialToken token) -> token.text().length()).reversed());
     return List.copyOf(result);
+  }
+
+  /**
+   * Whether llama.cpp ends with this token's attribute as USER_DEFINED alone, so that it is split
+   * out of ordinary text too. The declared type starts it; every rule that ORs in CONTROL takes it
+   * away (end-of-generation and forced control texts, Flint's turn markers); and two rules assign
+   * USER_DEFINED outright afterwards: gpt-oss's {@code <|channel|>}, {@code <|message|>}, {@code
+   * <|start|>} and {@code <|constrain|>} (src/llama-vocab.cpp:3320-3328 at 7dfa2410), and {@code
+   * <|end|>} in a Harmony or Solar vocabulary (src/llama-vocab.cpp:3384-3389).
+   */
+  private static boolean matchesInRawText(
+      String text,
+      int type,
+      int token,
+      int[] declaredTypes,
+      boolean flint,
+      boolean harmonyOrSolar) {
+    if (LLAMA_CPP_RAW_USER_DEFINED_TEXTS.contains(text)
+        || (harmonyOrSolar && text.equals("<|end|>"))) {
+      return true;
+    }
+    return token < declaredTypes.length
+        && type == 4
+        && !END_OF_GENERATION_TOKEN_TEXTS.contains(text)
+        && !LLAMA_CPP_FORCED_CONTROL_TEXTS.contains(text)
+        && !(flint && (text.equals("<|user|>") || text.equals("<|observation|>")));
   }
 
   /**
@@ -999,7 +1047,7 @@ public final class GgufTokenizer implements Tokenizer {
       if (segment.kind() == ModelPrompt.SegmentKind.CONTROL) {
         stripPending = appendTrustedControl(encoded, ordinaryText, segment.text(), stripPending);
       } else {
-        stripPending = appendOrdinary(ordinaryText, segment.text(), 0, stripPending);
+        stripPending = appendOrdinarySegment(encoded, ordinaryText, segment.text(), stripPending);
       }
     }
     flushOrdinaryText(encoded, ordinaryText);
@@ -1100,6 +1148,64 @@ public final class GgufTokenizer implements Tokenizer {
     }
     ordinaryText.append(text, from, end);
     return false;
+  }
+
+  /**
+   * Appends ordinary text, first splitting out the tokens llama.cpp matches even when special
+   * tokens are not parsed. This is llama.cpp's {@code tokenizer_st_partition} with {@code
+   * parse_special} off (src/llama-vocab.cpp:3651 at 7dfa2410): each such token, longest first, is
+   * cut out of every remaining text fragment in turn, so a longer token wins over a shorter one
+   * that starts earlier. Gemma vocabularies type their runs of 2 to 31 spaces, tabs and newlines
+   * USER_DEFINED, which is how llama.cpp encodes a five-space indent as one token.
+   */
+  private boolean appendOrdinarySegment(
+      List<Integer> encoded, StringBuilder ordinaryText, String text, boolean stripPending) {
+    if (rawTextSpecialTokens.isEmpty()) {
+      return appendOrdinary(ordinaryText, text, 0, stripPending);
+    }
+    // A fragment is either an int[] {start, end} of unprocessed text or a matched SpecialToken.
+    List<Object> fragments = new ArrayList<>();
+    fragments.add(new int[] {0, text.length()});
+    for (SpecialToken special : rawTextSpecialTokens) {
+      String needle = special.text();
+      for (int index = 0; index < fragments.size(); index++) {
+        if (!(fragments.get(index) instanceof int[] range)) {
+          continue;
+        }
+        int match = text.indexOf(needle, range[0]);
+        if (match < 0 || match + needle.length() > range[1]) {
+          continue;
+        }
+        int rightStart = match + needle.length();
+        if (special.rstrip()) {
+          while (rightStart < range[1] && isCSpace(text.charAt(rightStart))) {
+            rightStart++;
+          }
+        }
+        fragments.remove(index);
+        int insert = index;
+        if (match > range[0]) {
+          fragments.add(insert++, new int[] {range[0], match});
+        }
+        fragments.add(insert++, special);
+        if (rightStart < range[1]) {
+          fragments.add(insert, new int[] {rightStart, range[1]});
+        }
+        // The next fragment examined is the right remainder, which may hold more occurrences.
+        index = insert - 1;
+      }
+    }
+    for (Object fragment : fragments) {
+      if (fragment instanceof int[] range) {
+        stripPending = appendOrdinary(ordinaryText, text, range[0], range[1], stripPending);
+      } else {
+        SpecialToken special = (SpecialToken) fragment;
+        flushOrdinaryText(encoded, ordinaryText);
+        encoded.add(special.id());
+        stripPending = special.rstrip();
+      }
+    }
+    return stripPending;
   }
 
   private boolean appendTrustedControl(
@@ -1898,10 +2004,13 @@ public final class GgufTokenizer implements Tokenizer {
    *
    * @param rstrip whether whitespace after the token is dropped before the following text is
    *     tokenized, as llama.cpp's {@code LLAMA_TOKEN_ATTR_RSTRIP} does
+   * @param rawText whether llama.cpp also matches the token in ordinary text: its final attribute
+   *     is USER_DEFINED without CONTROL or UNKNOWN, which {@code tokenizer_st_partition} does not
+   *     skip when {@code parse_special} is off (src/llama-vocab.cpp:3657 at 7dfa2410)
    */
-  private record SpecialToken(String text, int id, boolean rstrip) {
+  private record SpecialToken(String text, int id, boolean rstrip, boolean rawText) {
     SpecialToken(String text, int id) {
-      this(text, id, false);
+      this(text, id, false, false);
     }
   }
 

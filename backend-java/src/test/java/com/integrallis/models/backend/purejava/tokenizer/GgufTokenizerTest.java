@@ -1079,6 +1079,100 @@ class GgufTokenizerTest {
     }
   }
 
+  /**
+   * A Gemma-3-shaped SentencePiece vocabulary. embeddinggemma-300M-Q8_0.gguf types runs of 2 to 31
+   * spaces USER_DEFINED (4) with literal spaces, e.g. id 141 is five spaces, and {@code
+   * <end_of_turn>} USER_DEFINED too; header read on 2026-12-01.
+   */
+  private GgufMetadata createGemma3StyleMetadata() {
+    List<String> tokens =
+        List.of(
+            "<pad>", // 0, control
+            "<eos>", // 1, control
+            "<bos>", // 2, control
+            "<unk>", // 3, unknown
+            "\u2581", // 4
+            "{", // 5
+            "\u2581{", // 6
+            "/", // 7
+            "//", // 8
+            "\u2581//", // 9
+            "  ", // 10, user-defined
+            "     ", // 11, user-defined
+            "<end_of_turn>", // 12, user-defined but forced control by llama.cpp
+            "<b>"); // 13, user-defined
+    List<Integer> types = List.of(3, 3, 3, 2, 1, 1, 1, 1, 1, 1, 4, 4, 4, 4);
+    List<Float> scores =
+        List.of(
+            0.0f, 0.0f, 0.0f, 0.0f, -10.0f, -5.0f, -2.0f, -5.0f, -3.0f, -1.0f, -1000.0f, -1000.0f,
+            0.0f, 0.0f);
+    Map<String, GgufMetadataValue> entries = new LinkedHashMap<>();
+    entries.put("general.name", new GgufMetadataValue.StringValue("embeddinggemma-300m"));
+    entries.put(
+        "tokenizer.ggml.tokens",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.STRING,
+            tokens.stream()
+                .map(token -> (GgufMetadataValue) new GgufMetadataValue.StringValue(token))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.scores",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.FLOAT32,
+            scores.stream()
+                .map(score -> (GgufMetadataValue) new GgufMetadataValue.Float32Value(score))
+                .toList()));
+    entries.put(
+        "tokenizer.ggml.token_type",
+        new GgufMetadataValue.ArrayValue(
+            GgufValueType.INT32,
+            types.stream()
+                .map(type -> (GgufMetadataValue) new GgufMetadataValue.Int32Value(type))
+                .toList()));
+    entries.put("tokenizer.ggml.model", new GgufMetadataValue.StringValue("llama"));
+    entries.put("tokenizer.ggml.add_space_prefix", new GgufMetadataValue.BoolValue(false));
+    entries.put("tokenizer.ggml.bos_token_id", new GgufMetadataValue.Uint32Value(2));
+    entries.put("tokenizer.ggml.eos_token_id", new GgufMetadataValue.Uint32Value(1));
+    entries.put("tokenizer.ggml.unknown_token_id", new GgufMetadataValue.Uint32Value(3));
+    entries.put("tokenizer.ggml.add_bos_token", new GgufMetadataValue.BoolValue(true));
+    return new GgufMetadata(entries);
+  }
+
+  /**
+   * llama.cpp splits USER_DEFINED tokens out of ordinary text before SentencePiece runs, whether or
+   * not special tokens are parsed (src/llama-vocab.cpp:3657 at 7dfa2410). Models only did so for
+   * template text, so EmbeddingGemma encoded a five-space indent as four single-space pieces and
+   * {@code ▁//}, and its embedding of the parity code prompt reached cosine 0.985 against llama.cpp
+   * (2026-12-01).
+   */
+  @Nested
+  class UserDefinedTokensInRawText {
+
+    @Test
+    void aWhitespaceRunIsOneToken() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma3StyleMetadata());
+
+      assertThat(tokenizer.encode(" {     //")).containsExactly(2, 6, 11, 8);
+    }
+
+    @Test
+    void theLongestTokenIsCutFirst() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma3StyleMetadata());
+
+      // Seven spaces: the five-space token first, then the two-space token from what remains.
+      assertThat(tokenizer.encode("{       {")).containsExactly(2, 5, 11, 10, 5);
+    }
+
+    @Test
+    void userDefinedTagsSplitButForcedControlTextsDoNot() {
+      GgufTokenizer tokenizer = GgufTokenizer.fromMetadata(createGemma3StyleMetadata());
+
+      assertThat(tokenizer.encode("{<b>{")).containsExactly(2, 5, 13, 5);
+      assertThat(tokenizer.encode("{<end_of_turn>")).doesNotContain(12);
+      assertThat(tokenizer.encodeControl("{<end_of_turn>")).containsExactly(2, 5, 12);
+    }
+  }
+
   @Nested
   class SpecialTokens {
 
