@@ -90,7 +90,12 @@ class GlinerEntityExtractionIntegrationTest {
     assertThat(cases).hasSize(10);
     assertThat(expected.keySet())
         .containsExactlyInAnyOrderElementsOf(cases.stream().map(Case::id).toList());
-    try (var model = RustGlinerClassificationModel.load(snapshot)) {
+    // The Gradle task points this at the host library it just built; otherwise the bundled one.
+    String library = System.getProperty("models.native.kernels.library");
+    try (var model =
+        library == null
+            ? RustGlinerClassificationModel.load(snapshot)
+            : RustGlinerClassificationModel.load(snapshot, Path.of(library))) {
       for (Case c : cases) {
         var request =
             new EntityExtractionModel.Request(

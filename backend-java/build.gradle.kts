@@ -1363,6 +1363,10 @@ tasks.register<Test>("glinerEntityExtractionIntegrationTest") {
     val parity = rootProject.layout.projectDirectory.dir("experiments/architecture-parity/results/gliner2")
     systemProperty("models.gliner2.parity.cases", parity.file("cases.jsonl").asFile.absolutePath)
     systemProperty("models.gliner2.parity.reference", parity.file("reference.jsonl").asFile.absolutePath)
+    doFirst {
+        systemProperty("models.native.kernels.library",
+            project(":backend-native").tasks.named("cargoBuildRelease").get().outputs.files.singleFile.absolutePath)
+    }
     extensions.configure<JacocoTaskExtension> { isEnabled = false }
     outputs.upToDateWhen { false }
     maxParallelForks = 1
