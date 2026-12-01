@@ -1,0 +1,15 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 01, 2026 5:17:05 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 01, 2026 5:17:05 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+EmbeddingGemma-300M GGUF Q8_0 vs llama.cpp 7dfa2410 | 4 probes | cls pooling, dim 768
+  0.9996565  You are reviewing a local inference system intended f...
+  0.9849158  public static int fibonacci(int n) {     // Iterative...
+  0.9996996  Why does the sky look blue during the day but red at ...
+  0.9996092  Warum sieht der Himmel tagsüber blau, aber bei Sonnen...
+min 0.9849158  mean 0.9959702  max component delta 0.020085  floor 0.9990
+unit length: held (max deviation 1.93e-09, floor 1e-03)
+NOT REPRODUCED in 3.3s
+report: /root/eg1/report.json
+meta: /root/eg1/report.meta.json

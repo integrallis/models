@@ -1,0 +1,18 @@
+warning: no usable GPU found, --gpu-layers option will be ignored
+warning: one possible reason is that llama.cpp was compiled without GPU support
+warning: consult docs/build.md for compilation instructions
+0.00.002.898 I main: n_parallel == 1 -> unified KV cache is enabled
+0.00.619.053 W load: control-looking token:    212 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.00.873.507 I cmn          init: llama threadpool init, n_threads = 16
+0.00.873.664 W init: embeddings required but some input tokens were not marked as outputs -> overriding
+0.00.937.074 I 
+0.00.937.216 I system_info: n_threads = 16 (n_threads_batch = 16) / 16 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | AVX512_BF16 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+0.00.938.972 I main: prompt 0: 'You are reviewing a local inference system intended for production Java applications. Explain how to make a benchmark reproducible and useful. Address exact model bytes, quantization, prompt and sampling controls, model load time, time to first token, prompt processing throughput, generated token throughput, time per output token, memory high-water mark, CPU consumption, warmup, repeated trials, percentile reporting, failures, hardware identity, operating system, JDK version, and backend version. Distinguish interactive use from offline batch processing. End with a concise recommendation for deciding whether an implementation is viable. Do not use headings or bullet points, and produce at least one hundred words.'
+0.00.938.984 I main: number of tokens in prompt = 129
+0.00.939.035 I main: prompt 1: 'public static int fibonacci(int n) {     // Iterative, O(n) time and O(1) space.'
+0.00.939.035 I main: number of tokens in prompt = 29
+0.00.939.042 I main: prompt 2: 'Why does the sky look blue during the day but red at sunset? Answer in three sentences.'
+0.00.939.043 I main: number of tokens in prompt = 21
+0.00.939.049 I main: prompt 3: 'Warum sieht der Himmel tagsüber blau, aber bei Sonnenuntergang rot aus? Antworte in drei Sätzen.'
+0.00.939.049 I main: number of tokens in prompt = 26
+0.00.939.073 I batch_decode: n_tokens = 205, n_seq = 4
