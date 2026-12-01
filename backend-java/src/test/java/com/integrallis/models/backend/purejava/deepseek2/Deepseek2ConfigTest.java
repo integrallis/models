@@ -31,9 +31,9 @@ import org.junit.jupiter.api.Test;
  * header is -- every value below was read out of that file on 2026-09-29.
  *
  * <p>The two derived scalars are what this mostly exists for. YaRN makes the attention softmax
- * scale 1.59 times the plain {@code 1/sqrt(keyLength)} and the rotary magnitude 0.73 of unity, and
- * both are arrived at by an indirect route in the reference. Getting either wrong produces a model
- * that runs.
+ * scale 1.59 times the plain {@code 1/sqrt(keyLength)} and leaves the rotary magnitude at unity,
+ * and both are arrived at by an indirect route in the reference. Getting either wrong produces a
+ * model that runs.
  */
 @Tag("unit")
 class Deepseek2ConfigTest {
@@ -94,17 +94,62 @@ class Deepseek2ConfigTest {
   }
 
   /**
-   * And the rotary magnitude, which is below one because the reference moves the rest into the
-   * scale.
+   * The rotary magnitude is the one ggml's rope actually multiplies cosine and sine by, which for
+   * the published Lite header is exactly one.
+   *
+   * <p>Re-derived from llama.cpp 7dfa2410 rather than from the attention factor it passes: {@code
+   * llama_model_deepseek2::get_yarn_attn_factor} returns 1.0 for a non-zero, non-one {@code
+   * mscale_all_dim} (deepseek2.cpp:3-13), {@code llama_context} then multiplies by {@code 1 / (1 +
+   * 0.1 ln(factor))} (llama-context.cpp:271-276), and ggml's {@code rope_yarn} multiplies by {@code
+   * 1 + 0.1 ln(factor)} again whenever {@code ext_factor != 0} (ggml-cpu/ops.cpp:6329). The two
+   * cancel. The earlier assertion here was 0.730520 -- the factor <i>passed to</i> ggml, mistaken
+   * for the magnitude ggml <i>applies</i> -- which shrank every rope-part dot product to 0.53 of
+   * the reference's.
    */
   @Test
-  void theRotaryMagnitudeIsTheReciprocalOfTheGenericYarnTerm() {
+  void theRotaryMagnitudeIsWhatGgmlAppliesNotWhatItIsPassed() {
     Deepseek2Config config = Deepseek2Config.fromMetadata(new GgufMetadata(entries()));
 
-    assertThat(config.ropeAttentionFactor()).isEqualTo(0.730520f, within(1.0e-6f));
-    assertThat(config.ropeAttentionFactor())
-        .describedAs("the generic YaRN magnitude 1 + 0.1*ln(factor) is its reciprocal")
-        .isLessThan(1.0f);
+    assertThat(config.ropeAttentionFactor()).isEqualTo(referenceRopeMagnitude(40.0, 0.0707f));
+    assertThat(config.ropeAttentionFactor()).isEqualTo(1.0f, within(1.0e-6f));
+  }
+
+  /**
+   * Without {@code yarn_log_multiplier} the reference keeps the generic YaRN magnitude on the
+   * rotation and does <i>not</i> fold it out of the softmax scale: {@code get_yarn_attn_factor}
+   * falls back to {@code 1 + 0.1 ln(factor)} (llama-model.cpp:2985), so the rotation carries {@code
+   * 1 + 0.1 ln(factor)} and {@code attn_factor_org} -- hence {@code kq_scale} -- carries its square
+   * (deepseek2.cpp:435-439).
+   */
+  @Test
+  void yarnWithoutALogMultiplierKeepsTheGenericMagnitude() {
+    Map<String, GgufMetadataValue> entries = entries();
+    entries.remove("deepseek2.rope.scaling.yarn_log_multiplier");
+    Deepseek2Config config = Deepseek2Config.fromMetadata(new GgufMetadata(entries));
+
+    float generic = (float) (1.0 + 0.1 * Math.log(40.0));
+    assertThat(config.ropeAttentionFactor()).isEqualTo(referenceRopeMagnitude(40.0, 0.0f));
+    assertThat(config.ropeAttentionFactor()).isEqualTo(generic, within(1.0e-6f));
+    assertThat(config.attentionScale())
+        .isEqualTo((float) (generic * generic / Math.sqrt(192)), within(1.0e-6f));
+  }
+
+  /**
+   * llama.cpp's chain for the cosine/sine magnitude, step by step and in single precision as the
+   * reference computes it.
+   */
+  private static float referenceRopeMagnitude(double factor, float publishedLogMultiplier) {
+    float logMul = publishedLogMultiplier / 0.1f; // deepseek2.cpp:49
+    float base;
+    if (logMul == 0.0f || logMul == 1.0f) {
+      // llama_model::get_yarn_attn_factor, llama-model.cpp:2961-2992
+      float generic = 0.1f * (float) Math.log(factor) + 1.0f;
+      base = logMul == 0.0f ? generic : generic / (0.1f * logMul * (float) Math.log(factor) + 1.0f);
+    } else {
+      base = 1.0f; // deepseek2.cpp:3-13
+    }
+    float passed = base * (1.0f / (1.0f + 0.1f * (float) Math.log(factor))); // context.cpp:276
+    return passed * (1.0f + 0.1f * (float) Math.log(factor)); // ggml-cpu/ops.cpp:6329
   }
 
   /**

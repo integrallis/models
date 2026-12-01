@@ -204,40 +204,56 @@ public record Deepseek2Config(
   }
 
   /**
-   * The multiplier YaRN applies to the rotation's cosine and sine.
+   * The magnitude the rotation's cosine and sine carry -- what ggml's rope <i>applies</i>, not the
+   * attention factor llama.cpp <i>passes</i> it.
    *
-   * <p>{@code 1 / (1 + 0.1 * ln(factor))}, which is below one. The reference arrives at it by
-   * pre-dividing the rotary magnitude so that the magnitude YaRN would otherwise contribute is
-   * moved into {@link #attentionScale()} instead -- see the comment at {@code deepseek2.cpp:162},
-   * "we have to pre-scale kq_scale and attn_factor to make the YaRN RoPE work correctly". Taking
-   * the generic YaRN magnitude here and the generic softmax scale there would be wrong twice over.
+   * <p>llama.cpp 7dfa2410 follows three steps. {@code llama_model_deepseek2::get_yarn_attn_factor}
+   * returns 1.0 when {@code mscale_all_dim} is published and is neither 0 nor 1
+   * (deepseek2.cpp:3-13) and otherwise falls back to the generic {@code 1 + 0.1 ln(factor)}
+   * (llama-model.cpp:2985). {@code llama_context} divides that by {@code 1 + 0.1 ln(factor)}
+   * (llama-context.cpp:271-276). ggml's {@code rope_yarn} multiplies by {@code 1 + 0.1 ln(factor)}
+   * again whenever {@code ext_factor != 0} (ggml-cpu/ops.cpp:6329). The last two cancel, so for the
+   * published V2-Lite header the rotation is unscaled. This method used to return the
+   * divided-but-not-remultiplied 0.7305, which shrank every rope-part dot product to 0.53 of the
+   * reference's.
    */
   public float ropeAttentionFactor() {
     if (ropeScalingFactor <= 1.0f) {
       return 1.0f;
     }
-    return (float) (1.0 / (1.0 + 0.1 * Math.log(ropeScalingFactor)));
+    return foldsYarnMagnitudeIntoScale() ? 1.0f : (float) (1.0 + 0.1 * Math.log(ropeScalingFactor));
   }
 
   /**
    * The attention softmax scale, which YaRN makes substantially larger than {@code
    * 1/sqrt(keyLength)}.
    *
-   * <p>{@code mscale^2 / sqrt(keyLength)} where {@code mscale = 1 + yarnLogMultiplier *
-   * ln(factor)}. For the published DeepSeek-Coder-V2-Lite -- factor 40, multiplier 0.0707, key
-   * length 192 -- that is 0.114721, where the plain scale would be 0.072169: a factor of 1.59.
-   * Using the plain scale would narrow every attention distribution.
+   * <p>{@code (r * (1 + yarnLogMultiplier * ln(factor)))^2 / sqrt(keyLength)} with {@code r} the
+   * {@link #ropeAttentionFactor() rotary magnitude}: the reference's {@code attn_factor_org} is the
+   * passed attention factor times {@code 1 + 0.1 ln(factor)}, which is exactly that magnitude
+   * (deepseek2.cpp:435-439). For the published V2-Lite -- factor 40, multiplier 0.0707, key length
+   * 192 -- that is 0.114721, where the plain scale would be 0.072169.
    *
    * <p>The reference computes the multiplier as {@code 0.1 * rope_yarn_log_mul} after having
    * divided the published value by 0.1, so the two cancel and the published number is used
    * directly.
    */
   public float attentionScale() {
-    double mscale = 1.0;
+    double mscale = ropeAttentionFactor();
     if (ropeScalingFactor > 1.0f) {
-      mscale = 1.0 + yarnLogMultiplier * Math.log(ropeScalingFactor);
+      mscale *= 1.0 + yarnLogMultiplier * Math.log(ropeScalingFactor);
     }
     return (float) (mscale * mscale / Math.sqrt(keyLength));
+  }
+
+  /**
+   * Whether the reference leaves the rotation unscaled: any published {@code mscale_all_dim}
+   * ({@code yarnLogMultiplier / 0.1}) does. Other than 0 and 1 the DeepSeek-V2 override returns 1.0
+   * (deepseek2.cpp:3-13); at exactly 1 the generic path computes {@code mscale(f, 1) / mscale(f,
+   * 1)}, also 1.0 (llama-model.cpp:2973-2980). Only an absent multiplier keeps the generic term.
+   */
+  private boolean foldsYarnMagnitudeIntoScale() {
+    return yarnLogMultiplier != 0.0f;
   }
 
   private void requireLayer(int layer) {

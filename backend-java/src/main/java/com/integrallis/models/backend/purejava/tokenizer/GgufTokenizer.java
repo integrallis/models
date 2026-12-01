@@ -517,7 +517,8 @@ public final class GgufTokenizer implements Tokenizer {
     Terminators endOfGenerationTokens =
         buildEndOfGenerationTokens(
             metadata, vocab, tokenToId, eosTokenId, eosDeclared, declaredTokenTypes);
-    List<SpecialToken> specialTokens = buildSpecialTokens(metadata, vocab, declaredTokenTypes);
+    List<SpecialToken> specialTokens =
+        buildSpecialTokens(metadata, vocab, tokenToId, declaredTokenTypes);
 
     // Detect GPT-2 style byte-level BPE: check if the model uses "gpt2" or "bpe" tokenizer type,
     // or if the vocabulary contains the characteristic Ġ (U+0120) characters that indicate
@@ -863,40 +864,36 @@ public final class GgufTokenizer implements Tokenizer {
   }
 
   private static List<SpecialToken> buildSpecialTokens(
-      GgufMetadata metadata, String[] vocab, int[] declaredTypes) {
-    boolean[] special = new boolean[vocab.length];
-    for (int token = 0; token < vocab.length; token++) {
-      special[token] = isVocabularyTerminator(vocab[token], tokenType(declaredTypes, token));
-    }
-    int count = Math.min(declaredTypes.length, special.length);
-    for (int token = 0; token < count; token++) {
-      int type = declaredTypes[token];
-      if (type == 2 || type == 3 || type == 4) {
-        special[token] = true;
-      }
-    }
-
+      GgufMetadata metadata, String[] vocab, Map<String, Integer> tokenToId, int[] declaredTypes) {
     // llama.cpp ORs CONTROL into these by text, whatever the declared type, and its parse_special
     // split runs on CONTROL | USER_DEFINED | UNKNOWN (src/llama-vocab.cpp:3430).
     boolean flint =
         metadata.getString("tokenizer.ggml.pre").orElse("").equals("flint")
             || metadata.getString("general.architecture").orElse("").equals("flint");
+    // Presence only, so a map lookup per marker answers it; a vocabulary scan here cost cold load.
     boolean normalClosingS = false;
-    for (String entry : vocab) {
-      if (NORMAL_CLOSING_S_MARKERS.contains(entry)) {
+    for (String marker : NORMAL_CLOSING_S_MARKERS) {
+      if (tokenToId.containsKey(marker)) {
         normalClosingS = true;
         break;
       }
     }
+    // One pass over the vocabulary, applying the rules in the order llama.cpp does: terminator
+    // text, declared control/user/unknown types, forced control texts, then the closing-tag
+    // exception. Separate passes measured +4.6% on the reranker canary's cold load (#527).
+    boolean[] special = new boolean[vocab.length];
     for (int token = 0; token < vocab.length; token++) {
       String text = vocab[token];
-      if (LLAMA_CPP_FORCED_CONTROL_TEXTS.contains(text)
-          || (flint && (text.equals("<|user|>") || text.equals("<|observation|>")))) {
-        special[token] = true;
-      }
+      int type = tokenType(declaredTypes, token);
+      boolean marked =
+          isVocabularyTerminator(text, type)
+              || (token < declaredTypes.length && (type == 2 || type == 3 || type == 4))
+              || LLAMA_CPP_FORCED_CONTROL_TEXTS.contains(text)
+              || (flint && (text.equals("<|user|>") || text.equals("<|observation|>")));
       if (normalClosingS && CLOSING_STRIKETHROUGH_TAG.equals(text)) {
-        special[token] = false;
+        marked = false;
       }
+      special[token] = marked;
     }
 
     boolean phi3 = isPhi3ModelName(metadata.getString("general.name").orElse(""));
