@@ -661,7 +661,7 @@ public record LlamaConfig(
 
   /** Whether Llama-only staged/pruned layer implementations preserve this architecture. */
   public boolean usesStandardLlamaLayerSemantics() {
-    return !isGemmaFamily() && !usesGraniteScaling();
+    return architecture.usesStandardLlamaLayerSemantics();
   }
 
   private void requireLayer(int layer) {

@@ -4,6 +4,24 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Replica cache index with lifecycle events for KV-aware placement (#397), opt-in.** New package
+  `com.integrallis.models.router.cache`: `CacheCompatibility` (exact model artifact, tokenizer,
+  template, adapters, positional configuration, cache layout, tenant) with a deterministic
+  fingerprint; `PrefixBlockKeys`, chained SHA-256 keys over rendered token blocks that include
+  media content digests, so equal placeholder tokens for different images never match;
+  `CacheEvent` (stored, removed, cleared, heartbeat, snapshot) carrying replica, worker epoch and
+  sequence; `ReplicaCacheIndex`, a bounded location index that ignores duplicates and old epochs,
+  reorders within a window, treats lost events, overflow and silence as stale or expired, and
+  gives unknown state no credit until a snapshot; `ReplicaPlacement`, which ranks replicas of an
+  already chosen model by pending work plus uncached prefill and charges the choice immediately;
+  and `ReplicaCacheWorker`, which serves requests from a bounded session pool, reuses only state
+  of the request's exact compatibility, recomputes when block keys cannot prove reuse across
+  media, pins the session for the whole request so eviction or reset never release it, and
+  publishes the events. Default routing is unchanged; nothing creates these types by default.
+- **`PreparedPrompt.tokenIds()`** returns a copy of the prepared token IDs.
+
 ## [0.5.24] - 2026-11-30
 
 Fixes Qwen3.5 dropping standalone double quotes when decoding (#493), and pins Vectors 0.1.46 for

@@ -57,6 +57,14 @@ public final class PreparedPrompt {
     return tokens.length;
   }
 
+  /**
+   * Returns a copy of the token IDs the session's tokenizer produced, for callers that derive cache
+   * identities from the exact tokens execution will evaluate.
+   */
+  public int[] tokenIds() {
+    return tokens.clone();
+  }
+
   /** Returns the reuse observation taken when this prompt was prepared. */
   public PromptReuseObservation observation() {
     return observation;
