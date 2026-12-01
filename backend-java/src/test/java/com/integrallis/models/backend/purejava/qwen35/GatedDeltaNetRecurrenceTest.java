@@ -216,6 +216,32 @@ class GatedDeltaNetRecurrenceTest {
             within(2.0e-6f));
   }
 
+  /**
+   * Qwen3-Next's grouped order repeats each key head for its value heads in turn, as llama.cpp's
+   * {@code ggml_repeat_4d} over {@code [head_dim, 1, num_k_heads]} does (src/models/qwen3next.cpp:
+   * 510-521 at 7dfa2410): {@code [k0, k1]} becomes {@code [k0, k0, k1, k1]}, per token, in place.
+   */
+  @Test
+  void repeatInterleavesKeyHeadsInPlaceForEveryToken() {
+    // Two tokens, two key heads of width 2, expanded to four heads; the tail is capacity.
+    float[] values = new float[2 * 4 * 2];
+    float[] packed = {1, 2, 3, 4, 5, 6, 7, 8};
+    System.arraycopy(packed, 0, values, 0, packed.length);
+
+    GatedDeltaNetRecurrence.repeatInterleaveKeyHeads(values, 2, 2, 4, 2);
+
+    assertThat(values).containsExactly(1, 2, 1, 2, 3, 4, 3, 4, 5, 6, 5, 6, 7, 8, 7, 8);
+  }
+
+  @Test
+  void repeatInterleaveIsANoOpWhenEveryValueHeadHasItsOwnKeyHead() {
+    float[] values = {1, 2, 3, 4};
+
+    GatedDeltaNetRecurrence.repeatInterleaveKeyHeads(values, 1, 2, 2, 2);
+
+    assertThat(values).containsExactly(1, 2, 3, 4);
+  }
+
   private static float[] firstTokens(float[] values, int dimension, int tokenCount) {
     return Arrays.copyOf(values, tokenCount * HEADS * dimension);
   }
