@@ -1,0 +1,8 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 01, 2026 1:30:07 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 01, 2026 1:30:07 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+static VALID on bfcl-multi-turn-base: 130/130 turns, 0 errors (0 context), TTFT p50/p90/p99 = 4306.257636/90431.853903/105800.006088 ms, reused 342997, computed 159670 (inactive 0)
+report: /opt/models-campaign/kv-routing-local-v1-20261201T124921Z/bfcl-multi-turn-base/block-1/r1-static/report.json
+meta: /opt/models-campaign/kv-routing-local-v1-20261201T124921Z/bfcl-multi-turn-base/block-1/r1-static/report.meta.json
