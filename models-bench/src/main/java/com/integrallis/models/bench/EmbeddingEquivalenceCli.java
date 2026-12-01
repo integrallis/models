@@ -54,9 +54,9 @@ public final class EmbeddingEquivalenceCli {
   /**
    * Runs the gate.
    *
-   * @param args {@code --model <path>}, optionally {@code --report <path>}, and optionally {@code
-   *     --probes <path> --reference <path>} to compare a caller's probe file against the reference
-   *     generated from it instead of the committed pair
+   * @param arguments {@code --model <path>}, optionally {@code --report <path>}, and optionally
+   *     {@code --probes <path> --reference <path>} to compare a caller's probe file against the
+   *     reference generated from it instead of the committed pair
    * @return zero when the runtime reproduced the reference, non-zero otherwise
    * @throws IOException if the artifact or report path cannot be read or written
    */

@@ -18,7 +18,7 @@ package com.integrallis.models.bench.fusion;
 /**
  * Teacher-forced scores of one continuation under one member.
  *
- * @param tokenLogProbabilities log p(token_i | prompt, token_<i) at T = 1
+ * @param tokenLogProbabilities {@code log p(token_i | prompt, token_<i)} at T = 1
  * @param tokenRawLogits the raw logit of each continuation token (for the article rule)
  * @param usedVerify whether one multi-position backend call produced the logits
  */
