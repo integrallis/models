@@ -11,6 +11,10 @@ dependencies {
     // remains free to implement the catalog SPI without inverting the tiers.
     api(project(":models-runtime"))
 
+    // The nano GGUF on the real pure-Java backend, so the replica cache worker is tested on actual
+    // generation sessions rather than a stand-in.
+    testImplementation(project(":backend-java"))
+    testImplementation(project(":models-test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testImplementation("org.assertj:assertj-core:3.27.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
