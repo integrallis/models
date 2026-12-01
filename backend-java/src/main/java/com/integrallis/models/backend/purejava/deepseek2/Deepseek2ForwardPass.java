@@ -92,8 +92,8 @@ public final class Deepseek2ForwardPass {
       throw new IllegalArgumentException("capacity must be > 0: " + capacity);
     }
     this.capacity = capacity;
-    // YaRN with the rotary magnitude supplied: this family moves the rest of it into the softmax
-    // scale. See Deepseek2Config.ropeAttentionFactor and attentionScale.
+    // YaRN with the rotary magnitude ggml applies, which for this family is supplied rather than
+    // the generic one. See Deepseek2Config.ropeAttentionFactor and attentionScale.
     this.rotary =
         config.ropeScalingFactor() > 1.0f
             ? RotaryTable.yarnWithAttentionFactor(
@@ -103,7 +103,9 @@ public final class Deepseek2ForwardPass {
                 Deepseek2Config.BETA_FAST,
                 Deepseek2Config.BETA_SLOW,
                 config.ropeOriginalContext(),
-                false,
+                // ggml rounds the correction bounds outward (ggml.c:4494-4497) unless a graph calls
+                // ggml_rope_set_truncate(false); the DeepSeek-V2 graph does not.
+                true,
                 config.ropeAttentionFactor())
             : new RotaryTable(config.ropeDimension(), config.ropeTheta(), 1.0f);
 
