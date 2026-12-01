@@ -588,3 +588,17 @@ the file plumbing work end to end. They are not committed and are not results.
    (forks, warm-up, measurement) and the same fixture arguments. Only the launcher changed. That
    first run's log is kept as `raw/q481/EmbeddingEncoderPoolBenchmark.gradle-hang.log`. Its
    numbers are not used; all three benchmarks are re-run with the jar.
+
+2. **q398 trace fetch, 2026-12-01.** `run.sh` fetched the pinned traces (`fetch-workloads.sh`)
+   only on the smoke path, so the smoke passed and the full run stopped at the runner's first line:
+   `cd: /opt/models-campaign/kv-routing-workloads: No such file or directory`. No arm ran and no
+   measurement was taken (`raw/q398/runner.log`, `runner-exit.txt`). Both paths now fetch before
+   the runner starts, and the copy step refuses a run that left no output directory. q398 is then
+   run once, as frozen.
+
+3. **q490 host, 2026-12-01.** q490 measures calibration (ECE), not time. It ran on the parity host
+   (Hetzner cpx62) from the frozen campaign checkout at 9bcfa995, while the dedicated box ran the
+   timing questions. Its frozen-path guard had refused the dedicated box's checkout, which carried
+   main's later `.github/workflows/model-integration.yml` change (#537). The quiet-host wait
+   records the load at start in `raw/q490/`; the metric does not depend on it.
+

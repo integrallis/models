@@ -937,10 +937,13 @@ q398() {
   [ -z "$(git -C "$arm_dir" status --porcelain --untracked-files=normal)" ] || die "build dirtied $arm_dir"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   result="$WORK/kv-routing-local-v1-$stamp"
+  # Both paths need the pinned traces. On 2026-12-01 only the smoke fetched them, so the full run
+  # stopped at the runner's first line with no workload directory (deviation 2 in README.md).
+  bash "$arm_dir/$Q398_DIR/fetch-workloads.sh" "$WORK/kv-routing-workloads" > "$out/fetch.log" 2>&1 \
+    || die "q398 trace fetch failed; see $out/fetch.log"
   if [ "$SMOKE" = "1" ]; then
     # The runner's constants are frozen (5 blocks, 14 h cap) and it needs bash >= 4, so the smoke
-    # fetches the traces through its own script and runs one debug arm, as its README allows.
-    bash "$arm_dir/$Q398_DIR/fetch-workloads.sh" "$WORK/kv-routing-workloads" > /dev/null
+    # runs one debug arm, as its README allows.
     mkdir -p "$result"
     (cd "$arm_dir" && models-bench/build/install/models-bench/bin/models-bench kv-routing-qualification \
       --workload mt-bench --workload-dir "$WORK/kv-routing-workloads" --policy kv-aware \
@@ -954,7 +957,9 @@ q398() {
       > "$out/runner.log" 2>&1 || status=$?
   fi
   echo "exit=$status" > "$out/runner-exit.txt"
-  rm -rf "$out/run" && cp -R "$result" "$out/run"
+  rm -rf "$out/run"
+  [ -d "$result" ] || die "q398 runner exited $status without an output directory; see $out/runner.log"
+  cp -R "$result" "$out/run"
   [ "$status" = "0" ] || die "q398 runner exited $status; its output is in $out/run (a stop is the result)"
   [ "$SMOKE" = "1" ] || jq -r '.verdict // .' "$out/run/verdict.json" | tee "$out/verdict.txt"
 }
