@@ -1,0 +1,8 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 02, 2026 7:47:06 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 02, 2026 7:47:06 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+static VALID on bfcl-multi-turn-miss-func: 170/170 turns, 0 errors (0 context), TTFT p50/p90/p99 = 5017.697312/83248.404601/139255.209233 ms, reused 388734, computed 259584 (inactive 0)
+report: /opt/models-campaign/kv-routing-local-v1-20261201T182620Z/bfcl-multi-turn-miss-func/block-1/r4-static/report.json
+meta: /opt/models-campaign/kv-routing-local-v1-20261201T182620Z/bfcl-multi-turn-miss-func/block-1/r4-static/report.meta.json

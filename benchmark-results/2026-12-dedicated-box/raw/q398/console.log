@@ -1,0 +1,32 @@
+Hit:1 https://mirror.hetzner.com/ubuntu/packages noble InRelease
+Get:2 https://mirror.hetzner.com/ubuntu/packages noble-updates InRelease [126 kB]
+Get:3 https://mirror.hetzner.com/ubuntu/packages noble-backports InRelease [126 kB]
+Get:4 https://mirror.hetzner.com/ubuntu/security noble-security InRelease [126 kB]
+Get:5 https://mirror.hetzner.com/ubuntu/packages noble-updates/main amd64 Packages [1,507 kB]
+Get:6 https://mirror.hetzner.com/ubuntu/packages noble-updates/main Translation-en [322 kB]
+Get:7 https://mirror.hetzner.com/ubuntu/packages noble-updates/universe amd64 Packages [1,726 kB]
+Get:8 https://mirror.hetzner.com/ubuntu/packages noble-updates/universe Translation-en [347 kB]
+Fetched 4,280 kB in 1s (4,385 kB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+build-essential is already the newest version (12.10ubuntu1).
+git is already the newest version (1:2.43.0-1ubuntu7.4).
+jq is already the newest version (1.7.1-3ubuntu0.24.04.2).
+curl is already the newest version (8.5.0-2ubuntu10.16).
+zstd is already the newest version (1.5.5+dfsg2-2build1.1).
+python3 is already the newest version (3.12.3-0ubuntu2.1).
+ca-certificates is already the newest version (20261130ubuntu0.24.04.1).
+procps is already the newest version (2:4.0.4-4ubuntu3.3).
+libfreetype6 is already the newest version (2.13.2+dfsg-1ubuntu0.2).
+fontconfig is already the newest version (2.15.0-1.1ubuntu2).
+0 upgraded, 0 newly installed, 0 to remove and 9 not upgraded.
+info: syncing channel updates for '1.96.0-x86_64-unknown-linux-gnu'
+
+  1.96.0-x86_64-unknown-linux-gnu unchanged - rustc 1.96.0 (ac68faa20 2026-05-25)
+
+[2026-12-01T18:26:05Z] q398: fixture and native distribution in /opt/models-campaign/arms/q398
+[2026-12-01T18:26:50Z] q398: run-local-phase.sh (its own stop rules: first failed arm, or MAX_HOURS=14)
+[2026-12-02T09:13:44Z] FATAL: q398 runner exited 1; its output is in /root/models/benchmark-results/2026-12-dedicated-box/raw/q398/run (a stop is the result)
+q398 EXIT=1
