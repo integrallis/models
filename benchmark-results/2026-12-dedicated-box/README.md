@@ -613,3 +613,14 @@ the file plumbing work end to end. They are not committed and are not results.
    `raw/q398/jvm.txt`. Code (`Q398_REF`), runner, constants, traces and decision rule are
    unchanged. Revision 1 is kept and reported; it is not discarded as a retry.
 
+5. **q398 revision 2 result, 2026-12-02: `INVALID` (cap reached).** The runner started at
+   2026-12-01T18:26:51Z and wrote `STOPPED` at 2026-12-02T09:13Z ("stopped before
+   bfcl-multi-turn-miss-func/block-1/c1-no-cache-credit: past 14 h"), exit status 1. 18 of the
+   105 arms completed, all in block 1: the seven MT-Bench arms, the seven
+   `bfcl-multi-turn-base` arms, and r1 to r4 of `bfcl-multi-turn-miss-func`. The heap change held:
+   no arm failed. Under the frozen rule a run that reaches the cap is `INVALID`; no `verdict.json`
+   was written and nothing is concluded about kv-aware routing. Per the kill criterion,
+   `prefillTimeWeight` and `OBSERVED_CURRENT_PROMPT` stay opt-in and the default route is
+   unchanged. Raw outputs, logs, `RUN.txt` and `STOPPED` are in `raw/q398/`, the box console in
+   `raw/q398/console.log`.
+
