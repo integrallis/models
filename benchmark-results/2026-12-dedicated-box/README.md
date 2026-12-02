@@ -624,3 +624,11 @@ the file plumbing work end to end. They are not committed and are not results.
    unchanged. Raw outputs, logs, `RUN.txt` and `STOPPED` are in `raw/q398/`, the box console in
    `raw/q398/console.log`.
 
+6. **q490 result, 2026-12-02: stopped by the budget cap, no measurement.** q490 ran on the
+   parity box (cpx62, shared vCPU) and started TREC at 2026-12-01T12:38:33Z. The box's EUR 8
+   watchdog deleted it at 2026-12-02T14:27:14Z, 25.8 h into TREC and before TREC's frozen 30 h
+   timeout. The test writes `items.tsv` only at the end, so no item was recorded, and the box-side
+   logs were lost with it. SNIPS never started. Nothing is concluded about the fitted path versus
+   the letter path on either corpus. For comparison, the protocol estimated TREC at 1.5 to 4 h; the
+   only direct measurement was a loaded laptop, 50 items in 15,841 s.
+
