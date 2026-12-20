@@ -4,6 +4,22 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+## [0.5.25] - 2026-12-20
+
+Maintenance release aligning the runtime with Vectors 0.1.47. That release supplies opt-in
+incremental object-store replication, verified descriptor-pinned restore, coordinated retention,
+and fixes for persistent mutations, top-k underfill and restored-producer generation allocation.
+Full-generation shipping remains the default; incremental transport requires explicit setup and
+a new empty remote prefix. Local vector generation rewriting is unchanged.
+
+No Models inference algorithm or default changes in this release. The model qualification limits
+and compatibility notes stated for 0.5.24 still apply. The retained q398/q490 campaign records added
+since that release are incomplete or budget-stopped runs, not new performance evidence.
+
+**`backend-cuda`:** remains opt-in and unchanged since 0.5.24. Its last recorded G1 result is
+exact-token parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.00x gate. These are
+historical results, not a new qualification of this maintenance release.
+
 ## [0.5.24] - 2026-12-01
 
 Fixes Qwen3.5 dropping standalone double quotes when decoding (#493), and pins Vectors 0.1.46 for
