@@ -4,6 +4,21 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+## [0.5.26] - 2026-12-22
+
+Maintenance release aligning the family with Vectors 0.1.48. Its persistent unquantized
+FLAT/HNSW collections reuse durable payloads for deletion-only commits, with copy-and-fsync
+fallback where hard links are unavailable. Append and replacement commits retain their
+existing rewrite behavior. The original filtered-search underfill was already corrected
+in Vectors 0.1.47; 0.1.48 adds the original downstream workload to upstream regression tests.
+
+No Models inference algorithm or default changes in this release. The model qualification
+limits and compatibility notes for 0.5.24 still apply.
+
+**`backend-cuda`:** remains opt-in and unchanged. Its last recorded G1 result is exact-token
+parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.00x gate. These are historical
+results, not a new qualification of this maintenance release.
+
 ## [0.5.25] - 2026-12-20
 
 Maintenance release aligning the runtime with Vectors 0.1.47. That release supplies opt-in
