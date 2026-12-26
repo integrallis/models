@@ -4,6 +4,22 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+## [0.5.27] - 2026-12-26
+
+### Changed
+
+- Align the dependency chain with Vectors 0.1.50: conditional generation publication,
+  producer-owned shipping confirmation, persistent IVF segment scoring without a full heap
+  copy, and opt-in partial-distance pruning with conservative numerical bounds.
+  Pruning remains disabled by default; retained measurements show its overhead exceeded the
+  saved distance work. Mapped IVF-flat reduced retained heap but increased local query latency;
+  see the [upstream measurements](https://github.com/integrallis/vectors/blob/v0.1.50/scripts/ivf-qualification/RESULTS.md).
+  No inference algorithm or model qualification changes in this release.
+
+**`backend-cuda`:** remains opt-in and unchanged. Its last recorded G1 result is exact-token
+parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.00x gate. These are historical
+results, not a new qualification of this maintenance release.
+
 ## [0.5.26] - 2026-12-22
 
 Maintenance release aligning the family with Vectors 0.1.48. Its persistent unquantized
