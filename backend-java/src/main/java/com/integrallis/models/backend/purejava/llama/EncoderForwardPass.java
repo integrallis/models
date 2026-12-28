@@ -15,9 +15,11 @@
  */
 package com.integrallis.models.backend.purejava.llama;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.backend.purejava.SequenceEncoder;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import com.integrallis.models.backend.purejava.internal.ComputeThreads;
+import com.integrallis.models.backend.purejava.internal.Workers;
 import com.integrallis.models.backend.purejava.ops.RotaryTable;
 import com.integrallis.models.backend.purejava.ops.TensorOps;
 import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
@@ -252,14 +254,7 @@ public final class EncoderForwardPass implements SequenceEncoder {
                     }
                   });
     }
-    for (Thread thread : threads) {
-      try {
-        thread.join();
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("interrupted while encoding", e);
-      }
-    }
+    Workers.join(threads);
     RuntimeException thrown = failure.get();
     if (thrown != null) {
       throw thrown;
@@ -292,7 +287,8 @@ public final class EncoderForwardPass implements SequenceEncoder {
    * @param tokens the tokenized text, including whatever prefix and suffix tokens the tokenizer
    *     adds
    * @return a newly allocated pooled embedding, not normalized
-   * @throws IllegalArgumentException if the sequence is empty or longer than the trained context
+   * @throws InputTooLongException if the sequence is longer than the trained context
+   * @throws IllegalArgumentException if the sequence is empty
    */
   @Override
   public float[] encode(int[] tokens) {
@@ -309,7 +305,8 @@ public final class EncoderForwardPass implements SequenceEncoder {
    * pooling covers only its rows, so each vector equals the one-sequence result. A single sequence
    * is a packed batch of one.
    *
-   * @throws IllegalArgumentException if any sequence is empty or longer than the trained context
+   * @throws InputTooLongException if any sequence is longer than the trained context
+   * @throws IllegalArgumentException if any sequence is empty
    */
   @Override
   public float[][] encodeAll(int[][] sequences) {
@@ -326,11 +323,7 @@ public final class EncoderForwardPass implements SequenceEncoder {
         throw new IllegalArgumentException("tokens must not be empty");
       }
       if (tokens.length > maxSequenceLength) {
-        throw new IllegalArgumentException(
-            "sequence of "
-                + tokens.length
-                + " tokens exceeds the model's context length of "
-                + maxSequenceLength);
+        throw new InputTooLongException(tokens.length, maxSequenceLength);
       }
       starts[sequence + 1] = Math.addExact(starts[sequence], tokens.length);
       longest = Math.max(longest, tokens.length);

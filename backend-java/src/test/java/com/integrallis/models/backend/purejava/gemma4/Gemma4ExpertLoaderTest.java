@@ -59,6 +59,38 @@ class Gemma4ExpertLoaderTest {
     }
   }
 
+  /** An interrupt closes the channel of the thread that reads it, for all later reads too. */
+  @Test
+  void anInterruptedLoadIsCompleteAndLeavesTheLoaderUsable(@TempDir Path tempDir)
+      throws IOException {
+    byte[] source = sequence(96);
+    Path file = tempDir.resolve("model.gguf");
+    Files.write(file, source);
+    ExpertWeights weights = weights(17, 11, 43, 13);
+
+    try (Arena arena = Arena.ofConfined();
+        Gemma4ExpertLoader loader = Gemma4ExpertLoader.open(file)) {
+      for (boolean interrupt : new boolean[] {true, false}) {
+        Gemma4ExpertLoader.LoadedExpert loaded;
+        boolean stillInterrupted;
+        if (interrupt) {
+          Thread.currentThread().interrupt();
+        }
+        try {
+          loaded = loader.loadInto(weights, arena.allocate(weights.totalBytes(), 64));
+        } finally {
+          stillInterrupted = Thread.interrupted();
+        }
+
+        assertThat(loaded.gateUp().toArray(java.lang.foreign.ValueLayout.JAVA_BYTE))
+            .containsExactly(Arrays.copyOfRange(source, 17, 28));
+        assertThat(loaded.down().toArray(java.lang.foreign.ValueLayout.JAVA_BYTE))
+            .containsExactly(Arrays.copyOfRange(source, 43, 56));
+        assertThat(stillInterrupted).isEqualTo(interrupt);
+      }
+    }
+  }
+
   @Test
   void retriesShortReadsUntilBothRangesAreComplete() throws IOException {
     byte[] source = sequence(96);

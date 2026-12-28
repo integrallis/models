@@ -18,6 +18,7 @@ package com.integrallis.models.backend.purejava;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.api.Pooling;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import com.integrallis.models.backend.purejava.gguf.SyntheticGgufBuilder;
@@ -239,6 +240,28 @@ class EncoderPathTest {
   }
 
   @Test
+  void anInterruptChangesNoEmbedding(@TempDir Path dir) throws IOException {
+    try (PureJavaBackend backend = PureJavaBackend.load(nanoEncoder(dir));
+        GgufEmbeddingBackend embedding =
+            GgufEmbeddingBackend.builder(backend).normalize(true).build()) {
+      float[] expected = embedding.embed(TEXT);
+
+      float[] interrupted;
+      boolean stillInterrupted;
+      Thread.currentThread().interrupt();
+      try {
+        interrupted = embedding.embed(TEXT);
+      } finally {
+        stillInterrupted = Thread.interrupted();
+      }
+
+      assertThat(interrupted).containsExactly(expected);
+      assertThat(stillInterrupted).isTrue();
+      assertThat(embedding.embed(TEXT)).containsExactly(expected);
+    }
+  }
+
+  @Test
   void truncatesToAMatryoshkaPrefixAndRescalesIt(@TempDir Path dir) throws IOException {
     try (PureJavaBackend backend = PureJavaBackend.load(nanoEncoder(dir));
         GgufEmbeddingBackend full =
@@ -318,7 +341,12 @@ class EncoderPathTest {
       int[] tooLong = new int[CONTEXT + 1];
 
       assertThatThrownBy(() -> backend.embedSequence(tooLong))
-          .isInstanceOf(IllegalArgumentException.class)
+          .isInstanceOfSatisfying(
+              InputTooLongException.class,
+              refused -> {
+                assertThat(refused.inputTokens()).isEqualTo(CONTEXT + 1);
+                assertThat(refused.maxInputTokens()).isEqualTo(CONTEXT);
+              })
           .hasMessageContaining("context length");
     }
   }

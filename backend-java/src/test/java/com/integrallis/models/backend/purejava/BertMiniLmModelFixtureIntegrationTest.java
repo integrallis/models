@@ -17,6 +17,7 @@ package com.integrallis.models.backend.purejava;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.backend.purejava.fixture.ModelFixtureDescriptor;
 import com.integrallis.models.backend.purejava.fixture.ModelFixtureRegistry;
 import com.integrallis.models.backend.purejava.fixture.ModelFixtureRequirement;
@@ -97,7 +98,7 @@ class BertMiniLmModelFixtureIntegrationTest {
     try (PureJavaBackend backend = PureJavaBackend.load(fixture().localPath().orElseThrow());
         GgufEmbeddingBackend embedding = GgufEmbeddingBackend.builder(backend).build()) {
       assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> embedding.embed(text)))
-          .isInstanceOf(IllegalArgumentException.class)
+          .isInstanceOf(InputTooLongException.class)
           .hasMessageContaining("context length of 512");
     }
   }

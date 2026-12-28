@@ -16,6 +16,7 @@
 package com.integrallis.models.backend.purejava;
 
 import com.integrallis.models.api.EmbeddingBackend;
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.api.Pooling;
 import com.integrallis.models.api.Tokenizer;
 import java.util.List;
@@ -321,6 +322,12 @@ public final class GgufEmbeddingBackend implements EmbeddingBackend {
     Tokenizer tokenizer = backend.tokenizer();
     int[] tokens = tokenizer.encode(text);
     if (tokens.length > 0) {
+      // An encoder checks its own window, and CLS pooling evaluates only the first token.
+      if (!modelOwnsPooling
+          && pooling != Pooling.CLS
+          && tokens.length > backend.contextCapacity()) {
+        throw new InputTooLongException(tokens.length, backend.contextCapacity());
+      }
       return tokens;
     }
     int bos = tokenizer.bosToken();

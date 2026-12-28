@@ -93,6 +93,23 @@ ones at 0.66 cosine. Take the pooling the model card specifies.
 `normalize(true)` is also the default. Unit vectors let a bare dot product stand
 in for cosine similarity.
 
+== Input Length
+
+A text with more tokens than the model's window is refused with an
+`InputTooLongException`, which carries `inputTokens()` and `maxInputTokens()`.
+It extends `IllegalArgumentException`. Split the text and embed the parts:
+
+[source,java]
+----
+import com.integrallis.models.api.InputTooLongException;
+
+try {
+    return embeddings.embed(text);
+} catch (InputTooLongException tooLong) {
+    return embedInParts(text, tooLong.maxInputTokens());
+}
+----
+
 == Framework Adapters
 
 For LangChain4j, `ModelsEmbeddingModel` adapts an `EmbeddingBackend` to

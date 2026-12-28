@@ -16,7 +16,9 @@
 package com.integrallis.models.backend.purejava;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import com.integrallis.models.backend.purejava.gguf.SyntheticGgufBuilder;
 import com.integrallis.models.backend.purejava.ops.TensorOps;
@@ -58,6 +60,24 @@ class EmbeddingGemma2BackendRouteTest {
     }
     assertThat(kernel.closed).isTrue();
     assertThat(kernel.closeCalls).isEqualTo(1);
+  }
+
+  @Test
+  void refusesASequenceOverTheContextByType(@TempDir Path directory) throws Exception {
+    try (var backend = PureJavaBackend.load(write(directory))) {
+      int limit = backend.contextCapacity();
+
+      assertThatThrownBy(() -> backend.embedSequence(new int[limit + 1]))
+          .isInstanceOfSatisfying(
+              InputTooLongException.class,
+              refused -> {
+                assertThat(refused.inputTokens()).isEqualTo(limit + 1);
+                assertThat(refused.maxInputTokens()).isEqualTo(limit);
+              });
+      assertThatThrownBy(() -> backend.embedSequence(new int[0]))
+          .isInstanceOf(IllegalArgumentException.class)
+          .isNotInstanceOf(InputTooLongException.class);
+    }
   }
 
   static final class CountingKernel implements GgufBatchedMatrixKernel {

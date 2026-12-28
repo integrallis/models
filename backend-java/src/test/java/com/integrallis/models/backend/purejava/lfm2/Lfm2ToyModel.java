@@ -63,7 +63,19 @@ public final class Lfm2ToyModel {
   }
 
   static GgufFile build(int convKernelSeed, int attentionKeySeed) {
-    byte[] data = builder(convKernelSeed, attentionKeySeed).build();
+    return parse(builder(convKernelSeed, attentionKeySeed));
+  }
+
+  /** The toy model declared bidirectional and CLS-pooled, as LFM2.5-Embedding is. */
+  static GgufFile encoderFile() {
+    return parse(
+        builder(30, 40)
+            .addBool("lfm2.attention.causal", false)
+            .addUint32("lfm2.pooling_type", Lfm2Config.Pooling.CLS.code()));
+  }
+
+  private static GgufFile parse(SyntheticGgufBuilder builder) {
+    byte[] data = builder.build();
     MemorySegment segment = Arena.ofAuto().allocate(data.length);
     MemorySegment.copy(data, 0, segment, ValueLayout.JAVA_BYTE, 0, data.length);
     return GgufParser.parseSegment(segment);

@@ -27,6 +27,10 @@ import java.util.Optional;
  * independent sequence with {@code reset()}, use contiguous zero-based positions, and do not invoke
  * the backend after closing it. Returned metadata, diagnostics, and tokenizer references are
  * non-null.
+ *
+ * <p>An interrupt does not cancel a call. The call runs to its end and returns the same result, the
+ * backend stays usable, and the thread's interrupt status is still set afterwards. A caller that no
+ * longer wants the result must still wait for the call to return before it makes the next one.
  */
 public interface InferenceBackend extends AutoCloseable {
 

@@ -6,6 +6,22 @@ All notable changes to models are documented here.
 
 ## [0.5.28] - 2026-12-28
 
+### Added
+
+- `InputTooLongException` (`models-api`), thrown when an embedding, a contrastive encoding or a
+  GLiNER classification refuses an input over the model's window. It carries the input's token
+  count and the limit, and extends `IllegalArgumentException`, so existing catches still work.
+  Last-token and mean pooling over a decoder now refuse such a text before running the model
+  (#565).
+
+### Fixed
+
+- An interrupt no longer damages a model that is computing. The embedding encoder, the DeBERTa
+  reranker, and the SwiGLU, MXFP4 and PTQ1_0 kernels of `backend-java` threw while their workers still
+  wrote into buffers that the next call uses. The Gemma 4 expert loader lost its file, so every later
+  load failed. Now the call runs to its end, returns the same result, and leaves the thread's
+  interrupt status set. `InferenceBackend` documents it (#564).
+
 ### Changed
 
 - Align the dependency chain with published Vectors 0.1.51, including the batch squared-L2

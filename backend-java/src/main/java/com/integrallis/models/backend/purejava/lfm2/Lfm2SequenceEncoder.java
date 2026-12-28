@@ -15,6 +15,7 @@
  */
 package com.integrallis.models.backend.purejava.lfm2;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.backend.purejava.SequenceEncoder;
 import com.integrallis.models.backend.purejava.gguf.GgufFile;
 import com.integrallis.models.backend.purejava.ops.RotaryTable;
@@ -124,11 +125,7 @@ public final class Lfm2SequenceEncoder implements SequenceEncoder {
       throw new IllegalArgumentException("tokens must not be empty");
     }
     if (tokens.length > config.contextLength()) {
-      throw new IllegalArgumentException(
-          "sequence of "
-              + tokens.length
-              + " tokens exceeds the model's context length of "
-              + config.contextLength());
+      throw new InputTooLongException(tokens.length, config.contextLength());
     }
     int sequenceLength = tokens.length;
     int dim = config.embeddingDim();

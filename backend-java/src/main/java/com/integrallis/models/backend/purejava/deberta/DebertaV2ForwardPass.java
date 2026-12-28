@@ -16,6 +16,7 @@
 package com.integrallis.models.backend.purejava.deberta;
 
 import com.integrallis.models.backend.purejava.internal.ComputeThreads;
+import com.integrallis.models.backend.purejava.internal.Workers;
 import com.integrallis.models.backend.purejava.ops.TensorOps;
 import com.integrallis.vectors.core.VectorUtil;
 import java.util.Arrays;
@@ -454,14 +455,7 @@ final class DebertaV2ForwardPass {
                     }
                   });
     }
-    for (Thread thread : threads) {
-      try {
-        thread.join();
-      } catch (InterruptedException interrupted) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("interrupted while reranking", interrupted);
-      }
-    }
+    Workers.join(threads);
     RuntimeException thrown = failure.get();
     if (thrown != null) {
       throw thrown;

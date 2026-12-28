@@ -17,10 +17,14 @@ package com.integrallis.models.backend.purejava.bert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import java.lang.foreign.MemorySegment;
+import java.util.List;
 import java.util.Random;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -166,6 +170,27 @@ class BertForwardPassRaggedBatchTest {
                 doc, lengths[doc], i, batched[doc][i], alone[i])
             .isEqualTo(Float.floatToIntBits(alone[i]));
       }
+    }
+  }
+
+  @Test
+  void everyRouteRefusesASequenceOverTheContextByType() {
+    BertForwardPass pass = new BertForwardPass(config(), weights(3L));
+    int[] tooLong = new int[CONTEXT + 1];
+    int[] types = new int[CONTEXT + 1];
+    for (ThrowingCallable call :
+        List.<ThrowingCallable>of(
+            () -> pass.encode(tooLong),
+            () -> pass.encodeAll(new int[][] {{1}, tooLong}),
+            () -> pass.encodeCls(tooLong, types),
+            () -> pass.encodeBatchCls(new int[][] {tooLong}, new int[][] {types}))) {
+      assertThatThrownBy(call)
+          .isInstanceOfSatisfying(
+              InputTooLongException.class,
+              refused -> {
+                assertThat(refused.inputTokens()).isEqualTo(CONTEXT + 1);
+                assertThat(refused.maxInputTokens()).isEqualTo(CONTEXT);
+              });
     }
   }
 
