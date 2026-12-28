@@ -4,6 +4,23 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+## [0.5.28] - 2026-12-28
+
+### Changed
+
+- Align the dependency chain with published Vectors 0.1.51, including the batch squared-L2
+  reduction stability correction. No new pruning default or performance claim is introduced.
+- Migrate the bundled router index's manifests to format 6. Corpus, SQ4 codes, document metadata,
+  task prefixes and embedding recipe remain unchanged. The migrated archive opens through the
+  normal packaged-resource path; no automatic migration of arbitrary user indexes is enabled.
+- Existing stored Vectors collections require explicit format migration. Upgrade all readers
+  before publishing format-6 generations; published immutable remote generations must not be
+  rewritten in place. No inference algorithm or model-quality claim changes in this release.
+
+**`backend-cuda`:** remains opt-in and unchanged. Its last recorded G1 result is exact-token
+parity on RTX 4090 at 31.26 tok/s; G4 passed at 6.184x against a 3.00x gate. These are historical
+results, not a new qualification of this maintenance release.
+
 ## [0.5.27] - 2026-12-26
 
 ### Changed
