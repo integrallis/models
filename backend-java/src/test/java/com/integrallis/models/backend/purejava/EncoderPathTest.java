@@ -239,6 +239,28 @@ class EncoderPathTest {
   }
 
   @Test
+  void anInterruptChangesNoEmbedding(@TempDir Path dir) throws IOException {
+    try (PureJavaBackend backend = PureJavaBackend.load(nanoEncoder(dir));
+        GgufEmbeddingBackend embedding =
+            GgufEmbeddingBackend.builder(backend).normalize(true).build()) {
+      float[] expected = embedding.embed(TEXT);
+
+      float[] interrupted;
+      boolean stillInterrupted;
+      Thread.currentThread().interrupt();
+      try {
+        interrupted = embedding.embed(TEXT);
+      } finally {
+        stillInterrupted = Thread.interrupted();
+      }
+
+      assertThat(interrupted).containsExactly(expected);
+      assertThat(stillInterrupted).isTrue();
+      assertThat(embedding.embed(TEXT)).containsExactly(expected);
+    }
+  }
+
+  @Test
   void truncatesToAMatryoshkaPrefixAndRescalesIt(@TempDir Path dir) throws IOException {
     try (PureJavaBackend backend = PureJavaBackend.load(nanoEncoder(dir));
         GgufEmbeddingBackend full =

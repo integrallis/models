@@ -101,6 +101,17 @@ class TensorOpsPtqTest {
       TensorOps.ggufMatmul(expected, input, serial, GgufTensorType.PTQ1_0, rows, columns);
       TensorOps.ggufMatmul(actual, input, parallel, GgufTensorType.PTQ1_0, rows, columns);
       assertThat(actual).containsExactly(expected);
+
+      float[] interrupted = new float[rows];
+      boolean stillInterrupted;
+      Thread.currentThread().interrupt();
+      try {
+        TensorOps.ggufMatmul(interrupted, input, parallel, GgufTensorType.PTQ1_0, rows, columns);
+      } finally {
+        stillInterrupted = Thread.interrupted();
+      }
+      assertThat(interrupted).containsExactly(expected);
+      assertThat(stillInterrupted).isTrue();
     }
   }
 }
