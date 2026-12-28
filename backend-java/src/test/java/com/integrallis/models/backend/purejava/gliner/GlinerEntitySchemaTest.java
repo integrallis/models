@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.integrallis.models.api.EntityExtractionModel.EntityType;
 import com.integrallis.models.api.EntityExtractionModel.Request;
+import com.integrallis.models.api.InputTooLongException;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -99,7 +100,13 @@ class GlinerEntitySchemaTest {
             () ->
                 compiler.compileEntities(
                     new Request("one two three", List.of(new EntityType("x")), .5)))
-        .isInstanceOf(IllegalArgumentException.class)
+        .isInstanceOfSatisfying(
+            InputTooLongException.class,
+            refused -> {
+              // ( [P] entities ( [E] x ) ) [SEP_TEXT] one two three .
+              assertThat(refused.inputTokens()).isEqualTo(13);
+              assertThat(refused.maxInputTokens()).isEqualTo(10);
+            })
         .hasMessageContaining("no truncation");
   }
 }

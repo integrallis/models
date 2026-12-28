@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.integrallis.models.api.InputTooLongException;
 import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -98,6 +99,21 @@ class CactNeedle2LayoutTest {
       assertThat(layout.tensor("confidence_head.probes").info().shape()).containsExactly(8, 512);
       assertThat(layout.tensor("confidence_head.proj").info().shape()).containsExactly(1, 4096);
     }
+  }
+
+  @Test
+  void aProbeHeadRefusesASequenceOverTheModelsLengthByType() {
+    Needle2Weights weights = Needle2Weights.load(CactNeedle2Layout.from(layoutWithHeads(1, 2)));
+    int limit = weights.header.maximumSequenceLength();
+    Needle2ForwardPass pass = new Needle2ForwardPass(weights, 1);
+
+    assertThatThrownBy(() -> pass.encodeContrastive(new int[limit + 1]))
+        .isInstanceOfSatisfying(
+            InputTooLongException.class,
+            refused -> {
+              assertThat(refused.inputTokens()).isEqualTo(limit + 1);
+              assertThat(refused.maxInputTokens()).isEqualTo(limit);
+            });
   }
 
   private static CactFile layoutWithoutHeads() {

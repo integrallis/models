@@ -17,6 +17,7 @@ package com.integrallis.models.backend.purejava.gliner;
 
 import com.integrallis.models.api.EntityExtractionModel;
 import com.integrallis.models.api.EntityExtractionModel.EntityType;
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.api.SchemaClassificationModel.Label;
 import com.integrallis.models.api.SchemaClassificationModel.Request;
 import com.integrallis.models.api.SchemaClassificationModel.Task;
@@ -165,6 +166,7 @@ public final class GlinerSchemaCompiler {
       ends.add(Math.min(words.end(), callerText.length()));
       append(ids, pieces, words.group().toLowerCase(Locale.ROOT));
     }
+    requireWithinLimit(ids);
     if (!positions.isEmpty() && positions.getLast() >= ids.size()) {
       throw new IllegalArgumentException("final text word produced no tokens");
     }
@@ -219,19 +221,24 @@ public final class GlinerSchemaCompiler {
     while (words.find()) {
       append(ids, pieces, words.group().toLowerCase(Locale.ROOT));
     }
+    requireWithinLimit(ids);
     return new Encoded(
         ids.stream().mapToInt(Integer::intValue).toArray(),
         markers.stream().mapToInt(Integer::intValue).toArray());
   }
 
   private void append(List<Integer> ids, Map<String, int[]> pieces, String piece) {
-    int[] tokens = pieces.computeIfAbsent(piece, tokenizer);
-    if ((long) ids.size() + tokens.length > maximumTokens) {
-      throw new IllegalArgumentException(
-          "schema plus text exceeds " + maximumTokens + " tokens; no truncation applied");
-    }
-    for (int token : tokens) {
+    for (int token : pieces.computeIfAbsent(piece, tokenizer)) {
       ids.add(token);
+    }
+  }
+
+  private void requireWithinLimit(List<Integer> ids) {
+    if (ids.size() > maximumTokens) {
+      throw new InputTooLongException(
+          "schema plus text exceeds " + maximumTokens + " tokens; no truncation applied",
+          ids.size(),
+          maximumTokens);
     }
   }
 }

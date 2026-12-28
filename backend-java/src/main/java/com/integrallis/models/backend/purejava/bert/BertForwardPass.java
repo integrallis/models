@@ -15,6 +15,7 @@
  */
 package com.integrallis.models.backend.purejava.bert;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.backend.purejava.SequenceEncoder;
 import com.integrallis.models.backend.purejava.gguf.GgufFile;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
@@ -112,11 +113,7 @@ public final class BertForwardPass implements SequenceEncoder {
         throw new IllegalArgumentException("tokens must not be empty");
       }
       if (tokens.length > config.contextLength()) {
-        throw new IllegalArgumentException(
-            "sequence of "
-                + tokens.length
-                + " tokens exceeds the model's context length of "
-                + config.contextLength());
+        throw new InputTooLongException(tokens.length, config.contextLength());
       }
       lengths[i] = tokens.length;
       tokenTypes[i] = new int[tokens.length];
@@ -194,8 +191,7 @@ public final class BertForwardPass implements SequenceEncoder {
             "lengths[" + i + "] must be in [1, " + tokens[i].length + "]: " + length);
       }
       if (length > config.contextLength()) {
-        throw new IllegalArgumentException(
-            "sequence length " + length + " exceeds context length " + config.contextLength());
+        throw new InputTooLongException(length, config.contextLength());
       }
       resolved[i] = length;
     }
@@ -222,11 +218,7 @@ public final class BertForwardPass implements SequenceEncoder {
           "tokenTypes length must match tokens: " + tokenTypes.length + " != " + tokens.length);
     }
     if (tokens.length > config.contextLength()) {
-      throw new IllegalArgumentException(
-          "sequence of "
-              + tokens.length
-              + " tokens exceeds the model's context length of "
-              + config.contextLength());
+      throw new InputTooLongException(tokens.length, config.contextLength());
     }
 
     // One document is a packed batch of one: a single code path, so the batched and the

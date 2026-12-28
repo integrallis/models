@@ -18,6 +18,7 @@ package com.integrallis.models.backend.purejava;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.api.Pooling;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import com.integrallis.models.backend.purejava.gguf.SyntheticGgufBuilder;
@@ -318,7 +319,12 @@ class EncoderPathTest {
       int[] tooLong = new int[CONTEXT + 1];
 
       assertThatThrownBy(() -> backend.embedSequence(tooLong))
-          .isInstanceOf(IllegalArgumentException.class)
+          .isInstanceOfSatisfying(
+              InputTooLongException.class,
+              refused -> {
+                assertThat(refused.inputTokens()).isEqualTo(CONTEXT + 1);
+                assertThat(refused.maxInputTokens()).isEqualTo(CONTEXT);
+              })
           .hasMessageContaining("context length");
     }
   }

@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.api.Pooling;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Random;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -239,6 +241,42 @@ class GgufEmbeddingBackendTest {
       try (GgufEmbeddingBackend embed = embedding(Pooling.LAST_TOKEN, true)) {
         assertThatThrownBy(() -> embed.embed(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> embed.embedAll(null)).isInstanceOf(NullPointerException.class);
+      }
+    }
+
+    @Test
+    void refusesATextOverTheContextByTypeOnEveryRoute() {
+      for (Pooling pooling : List.of(Pooling.LAST_TOKEN, Pooling.MEAN)) {
+        try (GgufEmbeddingBackend embed = embedding(pooling, true)) {
+          String tooLong = tooLong();
+          for (ThrowingCallable call :
+              List.<ThrowingCallable>of(
+                  () -> embed.embed(tooLong), () -> embed.embedAll(List.of(TEXT, tooLong)))) {
+            assertThatThrownBy(call)
+                .as(pooling.name())
+                .isInstanceOfSatisfying(
+                    InputTooLongException.class,
+                    refused ->
+                        assertThat(refused.inputTokens()).isGreaterThan(refused.maxInputTokens()));
+          }
+          assertThat(embed.embed(TEXT)).hasSize(embed.dimension());
+        }
+      }
+    }
+
+    @Test
+    void clsPoolingStillTakesATextOverTheContext() {
+      // It evaluates the first token only, so the length of the rest does not matter.
+      try (GgufEmbeddingBackend embed = embedding(Pooling.CLS, true)) {
+        assertThat(embed.embed(tooLong())).containsExactly(embed.embed("t5"));
+      }
+    }
+
+    private static String tooLong() {
+      try (PureJavaBackend backend = PureJavaBackend.load(modelPath())) {
+        String text = "t5 ".repeat(backend.contextCapacity() + 1).strip();
+        assertThat(backend.tokenizer().encode(text)).hasSizeGreaterThan(backend.contextCapacity());
+        return text;
       }
     }
 

@@ -15,6 +15,7 @@
  */
 package com.integrallis.models.backend.purejava.gemmaembedding2;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.backend.purejava.SequenceEncoder;
 import com.integrallis.models.backend.purejava.gguf.GgufFile;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorData;
@@ -178,9 +179,11 @@ public final class EmbeddingGemma2Encoder implements SequenceEncoder {
     int[] starts = new int[batch + 1];
     for (int sequence = 0; sequence < batch; sequence++) {
       int[] tokens = Objects.requireNonNull(sequences[sequence], "tokens");
-      if (tokens.length == 0 || tokens.length > contextCapacity) {
-        throw new IllegalArgumentException(
-            "sequence length must be in [1, " + contextCapacity + "]");
+      if (tokens.length == 0) {
+        throw new IllegalArgumentException("tokens must not be empty");
+      }
+      if (tokens.length > contextCapacity) {
+        throw new InputTooLongException(tokens.length, contextCapacity);
       }
       for (int token : tokens) {
         if (token < 0 || token >= config.vocabSize())

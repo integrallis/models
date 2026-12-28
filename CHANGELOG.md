@@ -4,6 +4,14 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `InputTooLongException` (`models-api`), thrown when an embedding, a contrastive encoding or a
+  GLiNER classification refuses an input over the model's window. It carries the input's token
+  count and the limit, and extends `IllegalArgumentException`, so existing catches still work.
+  Last-token and mean pooling over a decoder now refuse such a text before running the model
+  (#565).
+
 ## [0.5.27] - 2026-12-26
 
 ### Changed
