@@ -139,11 +139,16 @@ class Gemma4ExpertCacheTest {
                   return second.expert() == 1 && Thread.currentThread().isInterrupted();
                 }
               });
-      while (cache.stats().waits() == 0) {
-        Thread.sleep(1);
+      try {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (cache.stats().waits() == 0 && !waiting.isDone() && System.nanoTime() < deadline) {
+          Thread.sleep(1);
+        }
+        assertThat(cache.stats().waits()).isPositive();
+      } finally {
+        // Release the slot even if setup fails, so executor.close() cannot wait forever.
+        first.close();
       }
-
-      first.close();
 
       assertThat(waiting.get(10, TimeUnit.SECONDS)).isTrue();
     }
