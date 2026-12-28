@@ -46,6 +46,7 @@ public interface EmbeddingBackend extends AutoCloseable {
    * @return a fresh {@code float[]} of length {@link #dimension()}; the implementation must not
    *     retain or mutate the array after returning
    * @throws NullPointerException if {@code text} is null
+   * @throws InputTooLongException if the model refuses {@code text} for its length
    */
   float[] embed(String text);
 
@@ -58,6 +59,7 @@ public interface EmbeddingBackend extends AutoCloseable {
    * @return a 2-D matrix where row {@code i} corresponds to {@code texts.get(i)}; each row is a
    *     fresh array of length {@link #dimension()}
    * @throws NullPointerException if {@code texts} or any element is null
+   * @throws InputTooLongException if the model refuses any text for its length
    */
   default float[][] embedAll(List<String> texts) {
     Objects.requireNonNull(texts, "texts must not be null");

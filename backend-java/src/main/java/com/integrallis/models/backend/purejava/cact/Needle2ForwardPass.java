@@ -15,6 +15,7 @@
  */
 package com.integrallis.models.backend.purejava.cact;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.backend.purejava.cache.SequenceGrowth;
 import com.integrallis.vectors.core.RotatedCodebookMatrix;
 import java.util.Arrays;
@@ -170,8 +171,7 @@ public final class Needle2ForwardPass {
       throw new IllegalArgumentException("Needle auxiliary head requires at least one token");
     }
     if (tokens.length > config.maximumSequenceLength()) {
-      throw new IllegalArgumentException(
-          "Needle auxiliary-head sequence exceeds " + config.maximumSequenceLength());
+      throw new InputTooLongException(tokens.length, config.maximumSequenceLength());
     }
     Needle2ForwardPass sequence = new Needle2ForwardPass(weights, tokens.length);
     Needle2ProbeHead.Accumulator accumulator = head.newAccumulator();

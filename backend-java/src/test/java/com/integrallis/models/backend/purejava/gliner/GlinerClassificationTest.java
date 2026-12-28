@@ -17,6 +17,7 @@ package com.integrallis.models.backend.purejava.gliner;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.integrallis.models.api.InputTooLongException;
 import com.integrallis.models.api.SchemaClassificationModel.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -84,7 +85,12 @@ class GlinerClassificationTest {
   void overflowAndAmbiguousSchemasAreRejected() {
     var compiler = new GlinerSchemaCompiler(text -> new int[] {1}, 3);
     assertThatThrownBy(() -> compiler.compile(new Request("text", List.of(task(false, .5)))))
-        .isInstanceOf(IllegalArgumentException.class)
+        .isInstanceOfSatisfying(
+            InputTooLongException.class,
+            refused -> {
+              assertThat(refused.inputTokens()).isGreaterThan(3);
+              assertThat(refused.maxInputTokens()).isEqualTo(3);
+            })
         .hasMessageContaining("no truncation");
     assertThatThrownBy(
             () -> new Task("x", List.of(new Label("same"), new Label("same")), false, .5))
