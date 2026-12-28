@@ -35,10 +35,16 @@ can opt into it and read the gates.
 4. **Run the canaries on the release branch and read them.** Pushing `release/<version>` triggers
    the **Reranker canary** workflow: the pinned MiniLM equivalence tests on the release build, and
    the reranker experiment on the release build against the *previous release as published to
-   Maven Central*, interleaved on one runner, gated at a 1.15 ratio on cold load, `score()` and
-   `scoreAll`, with `scoreChecksum` required to equal the released artifact's. A red canary is a
-   release blocker until the regression is measured on the registered host class and either fixed
-   or stated in the CHANGELOG with its number. `./gradlew check` must also be green, which now
+   Maven Central*, interleaved on one runner in released/candidate/candidate/released (ABBA)
+   rounds. `AbbaRule` permits a regression up to `max(2%, 2 × measured noise)`; noise above 5%
+   makes the speed result **INCONCLUSIVE**. The hosted workflow reports inconclusive speed
+   results without failing; this is not a performance qualification. A speed claim requires the
+   registered host class, where inconclusive results fail by default. Reranker scores/ranking and
+   greedy Qwen3 output must repeat within each build and match the published baseline. An intended
+   output change must be declared with `expect-output-change` and described in the CHANGELOG as
+   opt-in or re-qualified. A demonstrated regression or undeclared output mismatch blocks release;
+   investigate and resolve it under the canary policy before proceeding. `./gradlew check` must
+   also be green, which now
    includes `verifyPerformanceClaims` (every Performance bullet cites an artifact measured against
    the previous tag) and `verifyLockfiles` (every lockfile pins `vectorsVersion`). 0.5.21 reached
    this step with a 1.31x `scoreAll` regression described as a speedup, a default-on change that
