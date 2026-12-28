@@ -21,6 +21,7 @@ import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.SplittableRandom;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -50,6 +51,30 @@ class SwiGluSplitTest {
     float[] actual = new float[size];
     TensorOps.swiGlu(actual, 0, gate, 0, up, 0, size);
     assertThat(sha256(actual)).as("size %d", size).isEqualTo(sha256(expected));
+  }
+
+  /**
+   * A caller that leaves early hands its buffers to the next call while workers still write them.
+   */
+  @Test
+  void anInterruptNeitherStopsTheSplitNorIsLost() {
+    int size = 100_003;
+    float[] gate = random(size, 23L);
+    float[] up = random(size, 29L);
+    float[] expected = new float[size];
+    TensorOps.swiGlu(expected, 0, gate, 0, up, 0, size);
+
+    float[] actual = new float[size];
+    boolean stillInterrupted;
+    Thread.currentThread().interrupt();
+    try {
+      TensorOps.swiGlu(actual, 0, gate, 0, up, 0, size);
+    } finally {
+      stillInterrupted = Thread.interrupted();
+    }
+
+    assertThat(actual).containsExactly(expected);
+    assertThat(stillInterrupted).isTrue();
   }
 
   private static float[] random(int n, long seed) {

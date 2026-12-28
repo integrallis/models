@@ -12,6 +12,14 @@ All notable changes to models are documented here.
   Last-token and mean pooling over a decoder now refuse such a text before running the model
   (#565).
 
+### Fixed
+
+- An interrupt no longer damages a model that is computing. The embedding encoder, the DeBERTa
+  reranker, and the SwiGLU, MXFP4 and PTQ1_0 kernels of `backend-java` threw while their workers still
+  wrote into buffers that the next call uses. The Gemma 4 expert loader lost its file, so every later
+  load failed. Now the call runs to its end, returns the same result, and leaves the thread's
+  interrupt status set. `InferenceBackend` documents it (#564).
+
 ## [0.5.27] - 2026-12-26
 
 ### Changed

@@ -2068,6 +2068,17 @@ class TensorOpsTest {
       // And the work was real: an all-zero result would satisfy the comparison above.
       assertThat(threaded[0]).isNotEqualTo(0.0f);
       assertThat(threaded[rows - 1]).isNotEqualTo(0.0f);
+
+      float[] interrupted = new float[rows];
+      boolean stillInterrupted;
+      Thread.currentThread().interrupt();
+      try {
+        TensorOps.ggufMatmul(interrupted, x, weight, GgufTensorType.MXFP4, rows, cols);
+      } finally {
+        stillInterrupted = Thread.interrupted();
+      }
+      assertThat(interrupted).containsExactly(serial);
+      assertThat(stillInterrupted).isTrue();
     }
   }
 
