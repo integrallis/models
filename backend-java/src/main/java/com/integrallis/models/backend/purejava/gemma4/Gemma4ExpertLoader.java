@@ -21,6 +21,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedChannelException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -59,19 +60,63 @@ final class Gemma4ExpertLoader implements AutoCloseable {
 
   static Gemma4ExpertLoader open(Path path) throws IOException {
     Objects.requireNonNull(path, "path");
-    FileChannel channel = FileChannel.open(path, StandardOpenOption.READ);
-    return new Gemma4ExpertLoader(
-        new PositionalReader() {
-          @Override
-          public int read(ByteBuffer destination, long filePosition) throws IOException {
-            return channel.read(destination, filePosition);
-          }
+    return new Gemma4ExpertLoader(new FileReader(path));
+  }
 
-          @Override
-          public void close() throws IOException {
-            channel.close();
+  /**
+   * Reads the model file, and opens it again when an interrupt closed it.
+   *
+   * <p>An interrupt closes the {@link FileChannel} that the thread is reading, for every thread and
+   * for good. The interrupted read is done again, and the thread's interrupt status is kept.
+   */
+  private static final class FileReader implements PositionalReader {
+    private final Path path;
+    private volatile FileChannel channel;
+    private boolean closed;
+
+    FileReader(Path path) throws IOException {
+      this.path = path;
+      this.channel = FileChannel.open(path, StandardOpenOption.READ);
+    }
+
+    @Override
+    public int read(ByteBuffer destination, long filePosition) throws IOException {
+      int start = destination.position();
+      boolean interrupted = false;
+      try {
+        while (true) {
+          FileChannel current = channel;
+          try {
+            return current.read(destination, filePosition);
+          } catch (ClosedChannelException failure) {
+            // The bytes may have arrived before the interrupt was seen.
+            destination.position(start);
+            interrupted |= Thread.interrupted();
+            openAgain(current, failure);
           }
-        });
+        }
+      } finally {
+        if (interrupted) {
+          Thread.currentThread().interrupt();
+        }
+      }
+    }
+
+    private synchronized void openAgain(FileChannel stale, ClosedChannelException failure)
+        throws IOException {
+      if (closed) {
+        throw failure;
+      }
+      if (channel == stale) {
+        channel = FileChannel.open(path, StandardOpenOption.READ);
+      }
+    }
+
+    @Override
+    public synchronized void close() throws IOException {
+      closed = true;
+      channel.close();
+    }
   }
 
   LoadedExpert loadInto(ExpertWeights weights, MemorySegment destination) throws IOException {

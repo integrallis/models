@@ -17,6 +17,7 @@ package com.integrallis.models.backend.purejava.ops;
 
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorValues;
+import com.integrallis.models.backend.purejava.internal.Workers;
 import com.integrallis.models.backend.purejava.quant.Mxfp4Dequantizer;
 import com.integrallis.models.backend.purejava.quant.Q4_1Dequantizer;
 import com.integrallis.models.backend.purejava.quant.Q5_1Dequantizer;
@@ -33,7 +34,6 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -303,23 +303,7 @@ public final class TensorOps {
     // The calling thread takes the first chunk rather than waiting on all of them, so a matmul on a
     // one-core host does the same work with no handoff at all.
     mxfp4Rows(out, x, qWeight, rowBytes, cols, 0, Math.min(rows, chunk));
-    for (Future<?> future : pending) {
-      try {
-        future.get();
-      } catch (InterruptedException interrupted) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("Interrupted during an MXFP4 projection", interrupted);
-      } catch (ExecutionException failed) {
-        Throwable cause = failed.getCause();
-        if (cause instanceof RuntimeException runtime) {
-          throw runtime;
-        }
-        if (cause instanceof Error error) {
-          throw error;
-        }
-        throw new IllegalStateException("MXFP4 projection failed", cause);
-      }
-    }
+    Workers.join(pending);
   }
 
   private static void ptqMatmul(
@@ -351,16 +335,7 @@ public final class TensorOps {
     }
     ptqRows(
         out, quants, scales, weight, rowBytes, batchSize, rows, columns, 0, Math.min(rows, chunk));
-    for (Future<?> future : pending) {
-      try {
-        future.get();
-      } catch (InterruptedException interrupted) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("Interrupted during PTQ1_0 projection", interrupted);
-      } catch (ExecutionException failed) {
-        throw new IllegalStateException("PTQ1_0 projection failed", failed.getCause());
-      }
-    }
+    Workers.join(pending);
   }
 
   private static void ptqRows(
@@ -2158,23 +2133,7 @@ public final class TensorOps {
       }
       // The caller takes the first chunk rather than waiting on the pool for all of it.
       swiGluRange(out, outOffset, gate, gateOffset, up, upOffset, 0, Math.min(size, chunk));
-      for (Future<?> task : pending) {
-        try {
-          task.get();
-        } catch (InterruptedException interrupted) {
-          Thread.currentThread().interrupt();
-          throw new IllegalStateException("interrupted while computing SwiGLU", interrupted);
-        } catch (ExecutionException failure) {
-          Throwable cause = failure.getCause();
-          if (cause instanceof RuntimeException runtime) {
-            throw runtime;
-          }
-          if (cause instanceof Error error) {
-            throw error;
-          }
-          throw new IllegalStateException("SwiGLU worker failed", cause);
-        }
-      }
+      Workers.join(pending);
     }
   }
 

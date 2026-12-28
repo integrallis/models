@@ -126,6 +126,35 @@ class Gemma4ExpertCacheTest {
   }
 
   @Test
+  void anInterruptedWaitForASlotStillGetsTheExpert() throws Exception {
+    CountingReader reader = new CountingReader(sequence(64));
+    try (Gemma4ExpertCache cache = cache(reader, 1, CachePolicy.LFU);
+        var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+      Gemma4ExpertCache.Lease first = cache.acquire(0, 0);
+      Future<Boolean> waiting =
+          executor.submit(
+              () -> {
+                Thread.currentThread().interrupt();
+                try (Gemma4ExpertCache.Lease second = cache.acquire(0, 1)) {
+                  return second.expert() == 1 && Thread.currentThread().isInterrupted();
+                }
+              });
+      try {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (cache.stats().waits() == 0 && !waiting.isDone() && System.nanoTime() < deadline) {
+          Thread.sleep(1);
+        }
+        assertThat(cache.stats().waits()).isPositive();
+      } finally {
+        // Release the slot even if setup fails, so executor.close() cannot wait forever.
+        first.close();
+      }
+
+      assertThat(waiting.get(10, TimeUnit.SECONDS)).isTrue();
+    }
+  }
+
+  @Test
   void aFailedLoadIsNeverPublishedAsACacheHit() throws IOException {
     AtomicInteger attempts = new AtomicInteger();
     byte[] source = sequence(64);

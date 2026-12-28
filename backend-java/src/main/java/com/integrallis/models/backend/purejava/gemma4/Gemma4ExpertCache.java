@@ -19,7 +19,6 @@ import com.integrallis.models.backend.purejava.gemma4.Gemma4ExpertLoader.LoadedE
 import com.integrallis.models.backend.purejava.gemma4.Gemma4TensorLayout.ExpertWeights;
 import com.integrallis.models.backend.purejava.internal.ModelMemoryArena;
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
@@ -205,15 +204,7 @@ final class Gemma4ExpertCache implements Gemma4Experts {
           }
         }
         waits++;
-        try {
-          stateChanged.await();
-        } catch (InterruptedException e) {
-          Thread.currentThread().interrupt();
-          InterruptedIOException interrupted =
-              new InterruptedIOException("Interrupted waiting for a Gemma 4 expert cache slot");
-          interrupted.initCause(e);
-          throw interrupted;
-        }
+        stateChanged.awaitUninterruptibly();
       }
     } finally {
       lock.unlock();

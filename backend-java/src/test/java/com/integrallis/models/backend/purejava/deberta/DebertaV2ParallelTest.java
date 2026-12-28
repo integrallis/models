@@ -47,6 +47,17 @@ class DebertaV2ParallelTest {
         float[][] expected = serial.encode(ids, positions);
         float[][] actual = parallel.encode(ids, positions);
         for (int i = 0; i < count; i++) assertThat(actual[i]).containsExactly(expected[i]);
+
+        float[][] interrupted;
+        boolean stillInterrupted;
+        Thread.currentThread().interrupt();
+        try {
+          interrupted = parallel.encode(ids, positions);
+        } finally {
+          stillInterrupted = Thread.interrupted();
+        }
+        for (int i = 0; i < count; i++) assertThat(interrupted[i]).containsExactly(expected[i]);
+        assertThat(stillInterrupted).isTrue();
       }
     } finally {
       if (previous == null) System.clearProperty(key);
