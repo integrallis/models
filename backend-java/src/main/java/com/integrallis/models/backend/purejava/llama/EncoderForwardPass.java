@@ -18,6 +18,7 @@ package com.integrallis.models.backend.purejava.llama;
 import com.integrallis.models.backend.purejava.SequenceEncoder;
 import com.integrallis.models.backend.purejava.gguf.GgufTensorType;
 import com.integrallis.models.backend.purejava.internal.ComputeThreads;
+import com.integrallis.models.backend.purejava.internal.Workers;
 import com.integrallis.models.backend.purejava.ops.RotaryTable;
 import com.integrallis.models.backend.purejava.ops.TensorOps;
 import com.integrallis.models.backend.purejava.spi.GgufBatchedMatrixKernel;
@@ -252,14 +253,7 @@ public final class EncoderForwardPass implements SequenceEncoder {
                     }
                   });
     }
-    for (Thread thread : threads) {
-      try {
-        thread.join();
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("interrupted while encoding", e);
-      }
-    }
+    Workers.join(threads);
     RuntimeException thrown = failure.get();
     if (thrown != null) {
       throw thrown;
