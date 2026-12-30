@@ -192,7 +192,10 @@ public record ModelTopology(
               value.woType(),
               moe != null ? moe.gateType() : value.ffnGateType(),
               moe != null ? moe.upType() : value.ffnUpType(),
-              moe != null ? moe.downType() : value.ffnDownType()));
+              moe != null ? moe.downType() : value.ffnDownType(),
+              // The attention output gate is a projection like any other: if its type had no
+              // batched kernel the batched route could not run it, so the planner must see it.
+              value.attentionGate() == null ? List.of() : List.of(value.attentionGateType())));
     }
     return new ModelTopology(
         architecture,

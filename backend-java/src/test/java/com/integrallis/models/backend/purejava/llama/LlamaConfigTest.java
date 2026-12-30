@@ -1012,7 +1012,8 @@ class LlamaConfigTest {
               DecoderArchitecture.LLAMA,
               DecoderArchitecture.GRANITE,
               DecoderArchitecture.MISTRAL3,
-              DecoderArchitecture.SMOLLM3)) {
+              DecoderArchitecture.SMOLLM3,
+              DecoderArchitecture.MUSE_GLIMMER)) {
         assertThat(neox(architecture)).describedAs("%s must be NORM", architecture).isFalse();
       }
     }
@@ -1047,7 +1048,8 @@ class LlamaConfigTest {
             DecoderArchitecture.LLAMA,
             DecoderArchitecture.GRANITE,
             DecoderArchitecture.MISTRAL3,
-            DecoderArchitecture.SMOLLM3);
+            DecoderArchitecture.SMOLLM3,
+            DecoderArchitecture.MUSE_GLIMMER);
 
     private boolean neox(DecoderArchitecture architecture) {
       return LlamaConfig.fromMetadata(minimal(architecture.metadataId())).usesNeoxRope();
@@ -1083,6 +1085,10 @@ class LlamaConfigTest {
         entries.put(architecture + ".embedding_scale", new GgufMetadataValue.Float32Value(1.0f));
         entries.put(architecture + ".residual_scale", new GgufMetadataValue.Float32Value(1.0f));
         entries.put(architecture + ".attention.scale", new GgufMetadataValue.Float32Value(1.0f));
+        entries.put(architecture + ".logit_scale", new GgufMetadataValue.Float32Value(1.0f));
+      }
+      if ("muse-glimmer".equals(architecture)) {
+        // Required at load, as upstream requires it; no effect on the rotary layout.
         entries.put(architecture + ".logit_scale", new GgufMetadataValue.Float32Value(1.0f));
       }
       return new GgufMetadata(entries);

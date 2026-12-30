@@ -4,6 +4,17 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `backend-java` loads `general.architecture = muse-glimmer` (Muse Glimmer 1.5 30B, text only) on
+  the Llama graph: unweighted RMS norm on the token embedding, a sigmoid attention output gate
+  (`attn_gate`) before the output projection, QK-norm, post-attention and post-feed-forward norms
+  at a fixed 1e-8 epsilon, three sliding-window (2048) layers with interleaved-pair RoPE to one
+  global layer without RoPE, and a logit multiplier before the tanh softcap. Transcribed from
+  llama.cpp `627e27c65`. The `inkling2` pre-tokenizer is the o200k split with `ignore_merges`.
+  Caller-supplied embedding rows (the vision path) are refused for this architecture, and a file
+  without `attn_gate`, `logit_scale` or an untied `output.weight` is refused at load (#573).
+
 ### Changed
 
 - The documented ModelJars version is 0.1.86, the release Maven Central serves; it was 0.1.85.
