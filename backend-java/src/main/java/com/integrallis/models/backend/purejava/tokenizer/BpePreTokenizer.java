@@ -248,6 +248,19 @@ final class BpePreTokenizer {
       Set.of("gpt-oss", "gpt-4o", "llama4", "kanana2", "talkie");
 
   /**
+   * Names selecting the o200k split with {@code ignore_merges}: Muse Glimmer 1.5's {@code
+   * inkling2}.
+   *
+   * <p>llama.cpp 627e27c65c9c6aa9f737683cecba7d93dff4b99b ({@code src/llama-vocab.cpp}) gives
+   * {@code inkling2} the {@code LLAMA_VOCAB_PRE_TYPE_GPT4O} type that {@link #O200K_NAMES} share,
+   * but sets {@code ignore_merges = true}, which that group does not. The publisher's
+   * tokenizer.json agrees on both counts: the o200k split regex, and {@code "ignore_merges": true}
+   * on its BPE model. Merged into the {@code gpt-4o} group it would tokenize every whole-word
+   * vocabulary entry the merge table cannot rebuild differently from the reference, with no error.
+   */
+  private static final Set<String> O200K_IGNORE_MERGES_NAMES = Set.of("inkling2");
+
+  /**
    * The DeepSeek-LLM split: <b>six expressions applied in sequence</b>.
    *
    * <p>Transcribed in order from llama.cpp's {@code LLAMA_VOCAB_PRE_TYPE_DEEPSEEK_LLM} case. The
@@ -307,6 +320,8 @@ final class BpePreTokenizer {
   private static final BpePreTokenizer QWEN2 = new BpePreTokenizer(QWEN2_PATTERN, false);
   private static final BpePreTokenizer QWEN35 = new BpePreTokenizer(QWEN35_PATTERN, false);
   private static final BpePreTokenizer GPT_OSS = new BpePreTokenizer(GPT_OSS_PATTERN, false);
+  private static final BpePreTokenizer O200K_IGNORE_MERGES =
+      new BpePreTokenizer(GPT_OSS_PATTERN, true);
   // ignoreMerges is true, not a guess: llama.cpp's tokenizer_pre == "tekken" branch sets
   // ignore_merges = true alongside add_bos = true. Our flag has the same meaning -- try the whole
   // pre-tokenized piece as one vocabulary entry before running the merge loop.
@@ -414,6 +429,9 @@ final class BpePreTokenizer {
     }
     if (O200K_NAMES.contains(name)) {
       return GPT_OSS.named(name, true);
+    }
+    if (O200K_IGNORE_MERGES_NAMES.contains(name)) {
+      return O200K_IGNORE_MERGES.named(name, true);
     }
     if ("flint".equals(name)) {
       return FLINT.named(name, true);

@@ -49,7 +49,11 @@ public record LlamaConfig(
     // Per-layer, and null where the artifact declares nothing -- which keeps "absent" distinct
     // from "declared as all-false" or "declared as zero".
     boolean[] slidingWindowLayers,
-    float[] swigluClampExp) {
+    float[] swigluClampExp,
+    // Multiplies the vocabulary projection before any softcap. 1 for every architecture except
+    // muse-glimmer, whose graph does ggml_scale(cur, f_logit_scale) -- the opposite operation to
+    // Granite's divisor of the same key name, which GraniteScalars keeps.
+    float logitMultiplier) {
 
   public LlamaConfig {
     // Arrays on a record: copy on the way in. Order is irrelevant for both, so clone() is right
@@ -99,12 +103,76 @@ public record LlamaConfig(
       throw new IllegalArgumentException(
           "finalLogitSoftcap must be finite and >= 0: " + finalLogitSoftcap);
     }
+    if (!(logitMultiplier > 0.0f) || !Float.isFinite(logitMultiplier)) {
+      throw new IllegalArgumentException(
+          "logitMultiplier must be finite and > 0: " + logitMultiplier);
+    }
     ropeScaling = Objects.requireNonNull(ropeScaling, "ropeScaling");
     graniteScalars = Objects.requireNonNull(graniteScalars, "graniteScalars");
     // The structured scaling contract is authoritative. Canonicalizing the legacy scalar also
     // avoids reciprocal float round-trip differences and correctly handles GGUF files that retain
     // an unused factor while explicitly declaring scaling type "none".
     ropeFrequencyScale = ropeScaling.frequencyScale();
+  }
+
+  /** Every component except the logit multiplier, which is 1: the shape before muse-glimmer. */
+  public LlamaConfig(
+      DecoderArchitecture architecture,
+      int embeddingDim,
+      int numLayers,
+      int numHeads,
+      int numKvHeads,
+      int keyLength,
+      int valueLength,
+      int vocabSize,
+      int contextLength,
+      int hiddenDim,
+      float ropeTheta,
+      float ropeFrequencyScale,
+      float slidingWindowRopeTheta,
+      float rmsNormEps,
+      int slidingWindow,
+      int slidingWindowPattern,
+      float finalLogitSoftcap,
+      float attnLogitSoftcap,
+      float attnTempScale,
+      int ropeDimensions,
+      int numExperts,
+      int numExpertsUsed,
+      int expertHiddenDim,
+      RopeScaling ropeScaling,
+      GraniteScalars graniteScalars,
+      boolean[] slidingWindowLayers,
+      float[] swigluClampExp) {
+    this(
+        architecture,
+        embeddingDim,
+        numLayers,
+        numHeads,
+        numKvHeads,
+        keyLength,
+        valueLength,
+        vocabSize,
+        contextLength,
+        hiddenDim,
+        ropeTheta,
+        ropeFrequencyScale,
+        slidingWindowRopeTheta,
+        rmsNormEps,
+        slidingWindow,
+        slidingWindowPattern,
+        finalLogitSoftcap,
+        attnLogitSoftcap,
+        attnTempScale,
+        ropeDimensions,
+        numExperts,
+        numExpertsUsed,
+        expertHiddenDim,
+        ropeScaling,
+        graniteScalars,
+        slidingWindowLayers,
+        swigluClampExp,
+        1.0f);
   }
 
   /** Compatibility constructor for ordinary or linearly scaled checkpoints. */
@@ -394,6 +462,9 @@ public record LlamaConfig(
       case QWEN2, QWEN3, QWEN3MOE, MAPLE, MELLUM, PHI3, HUNYUAN_DENSE -> true;
       case GEMMA, GEMMA2, GEMMA3, GEMMA_EMBEDDING -> true;
       case LLAMA, GRANITE, MISTRAL3, SMOLLM3 -> false;
+      // llama_model_rope_type lists LLM_ARCH_MUSE_GLIMMER under LLAMA_ROPE_TYPE_NORM, beside
+      // DEEPSEEK2 and MUSE_SPARK (src/llama-model.cpp at 627e27c65).
+      case MUSE_GLIMMER -> false;
     };
   }
 
@@ -425,7 +496,12 @@ public record LlamaConfig(
     if (layer < 0 || layer >= numLayers) {
       throw new IllegalArgumentException("layer out of range: " + layer);
     }
-    if (architecture == DecoderArchitecture.MAPLE) {
+    // muse-glimmer as well: `hparams.rope_pattern = hparams.is_swa_impl` in
+    // src/models/muse-glimmer.cpp at 627e27c65, so build_rope is a no-op (n_rot 0) on its global
+    // layers. The base config publishes the same thing as layer_rope_theta 0 on every
+    // full_attention layer.
+    if (architecture == DecoderArchitecture.MAPLE
+        || architecture == DecoderArchitecture.MUSE_GLIMMER) {
       return usesSlidingWindow(layer);
     }
     return architecture != DecoderArchitecture.SMOLLM3 || (layer + 1) % 4 != 0;
@@ -468,12 +544,48 @@ public record LlamaConfig(
 
   /** Whether attention output is normalized before its residual addition. */
   public boolean usesPostAttentionNorm() {
-    return isGemmaFamily() && !isGemma1();
+    return (isGemmaFamily() && !isGemma1()) || architecture == DecoderArchitecture.MUSE_GLIMMER;
   }
 
   /** Whether feed-forward output is normalized before its residual addition. */
   public boolean usesPostFfnNorm() {
-    return isGemmaFamily() && !isGemma1();
+    return (isGemmaFamily() && !isGemma1()) || architecture == DecoderArchitecture.MUSE_GLIMMER;
+  }
+
+  /**
+   * The epsilon of the post-attention and post-feed-forward norms.
+   *
+   * <p>The model's {@code rms_norm_eps} everywhere except muse-glimmer, whose graph declares {@code
+   * const float post_norm_eps = 1e-8f} and applies it to both post-norms
+   * (src/models/muse-glimmer.cpp at 627e27c65; the base config's {@code post_norm_eps} is 1e-08).
+   * The GGUF carries no key for it, so it is a property of the architecture. At 1e-5 instead, a
+   * sublayer output whose mean square is near 1e-5 is shrunk by about 30% before it reaches the
+   * residual.
+   */
+  public float postNormEps() {
+    return architecture == DecoderArchitecture.MUSE_GLIMMER ? 1e-8f : rmsNormEps;
+  }
+
+  /**
+   * Whether the token embedding passes through an unweighted RMS norm before the first layer.
+   *
+   * <p>muse-glimmer only: {@code inpL = build_norm(inpL, nullptr, nullptr, LLM_NORM_RMS, -1)}
+   * immediately after {@code build_inp_embd}, at the model's own {@code rms_norm_eps}.
+   */
+  public boolean usesEmbeddingNorm() {
+    return architecture == DecoderArchitecture.MUSE_GLIMMER;
+  }
+
+  /**
+   * Whether attention output is multiplied elementwise by {@code sigmoid(attn_gate @ x)} before the
+   * output projection, where {@code x} is the attention norm's output.
+   *
+   * <p>muse-glimmer only, from a separate {@code attn_gate.weight} of the query projection's width
+   * (src/models/muse-glimmer.cpp at 627e27c65, the afmoe form). Qwen3-Next and Qwen3.5 fuse their
+   * gate into the query projection and run on their own decoder.
+   */
+  public boolean usesAttentionOutputGate() {
+    return architecture == DecoderArchitecture.MUSE_GLIMMER;
   }
 
   /**
@@ -540,7 +652,9 @@ public record LlamaConfig(
     // Upstream's set_swa_pattern(n, dense_first = false) is is_swa[il] = il % n < (n - 1)
     // (src/llama-hparams.cpp:14-16), which is this expression. Architectures that reach here with
     // no declared pattern are the ones whose stride is a default rather than a key.
-    return (isGemmaFamily() || architecture == DecoderArchitecture.MELLUM)
+    return (isGemmaFamily()
+            || architecture == DecoderArchitecture.MELLUM
+            || architecture == DecoderArchitecture.MUSE_GLIMMER)
         && layer % slidingWindowPattern < slidingWindowPattern - 1;
   }
 
@@ -835,6 +949,13 @@ public record LlamaConfig(
                 requiredGraniteScale(metadata, arch, "residual_scale"),
                 requiredGraniteScale(metadata, arch, "logit_scale"))
             : GraniteScalars.none();
+    // Required for muse-glimmer: upstream reads it with get_key(LLM_KV_LOGIT_SCALE, ...) and no
+    // default, so a file without it is refused there too.
+    float logitMultiplier =
+        architecture == DecoderArchitecture.MUSE_GLIMMER
+            ? getArchFloatKey(metadata, arch, "logit_scale")
+                .orElseThrow(() -> new IllegalArgumentException("Missing " + arch + ".logit_scale"))
+            : 1.0f;
 
     return new LlamaConfig(
         architecture,
@@ -863,7 +984,8 @@ public record LlamaConfig(
         ropeScaling,
         graniteScalars,
         slidingWindowLayers,
-        swigluClampExp);
+        swigluClampExp,
+        logitMultiplier);
   }
 
   private static float requiredGraniteScale(GgufMetadata metadata, String arch, String suffix) {

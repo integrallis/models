@@ -57,7 +57,14 @@ public enum DecoderArchitecture {
   GRANITE("granite"),
   SMOLLM3("smollm3"),
   GEMMA3("gemma3"),
-  GEMMA_EMBEDDING("gemma-embedding");
+  GEMMA_EMBEDDING("gemma-embedding"),
+  // Muse Glimmer 1.5 30B, read off the published Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf on
+  // 2026-12-30 and transcribed from src/models/muse-glimmer.cpp at ggml-org/llama.cpp 627e27c65:
+  // a dense Llama-shaped block plus an unweighted RMS norm on the embedding, a sigmoid output gate
+  // (attn_gate) on attention before o_proj, QK-norm, Gemma-style post-norms at their own 1e-8
+  // epsilon, three local (window 2048, roped) layers to one global (unroped) layer, and a logit
+  // multiplier before a tanh softcap. Text only: the vision projector is a separate file.
+  MUSE_GLIMMER("muse-glimmer");
 
   private final String metadataId;
 
@@ -83,7 +90,9 @@ public enum DecoderArchitecture {
    * <p>Every architecture that declares no sliding window answers false and never reads it.
    */
   boolean seedsSlidingWindowRopeFromBase() {
-    return this == GEMMA2 || this == MAPLE || this == MELLUM;
+    // muse-glimmer.cpp sets rope_freq_base_train_swa = rope_freq_base_train before the optional
+    // read of rope.freq_base_swa, at 627e27c65.
+    return this == GEMMA2 || this == MAPLE || this == MELLUM || this == MUSE_GLIMMER;
   }
 
   /**
@@ -104,6 +113,8 @@ public enum DecoderArchitecture {
     return switch (this) {
       case GEMMA2 -> 2;
       case MELLUM -> 4;
+      // load_swa_pattern(ml, 4) in src/models/muse-glimmer.cpp at 627e27c65.
+      case MUSE_GLIMMER -> 4;
       default -> 6;
     };
   }
@@ -119,7 +130,9 @@ public enum DecoderArchitecture {
    */
   public boolean usesStandardLlamaLayerSemantics() {
     return switch (this) {
-      case GEMMA, GEMMA2, GEMMA3, GEMMA_EMBEDDING, GRANITE -> false;
+      // muse-glimmer gates attention, normalizes the embedding and post-norms both sublayers; the
+      // staged and pruned shortcuts implement none of that.
+      case GEMMA, GEMMA2, GEMMA3, GEMMA_EMBEDDING, GRANITE, MUSE_GLIMMER -> false;
       default -> true;
     };
   }

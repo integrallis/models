@@ -89,7 +89,67 @@ public final class LlamaWeights {
       MemorySegment ffnDown,
       GgufTensorType ffnDownType,
       float[] ffnPostNorm,
-      MoeWeights moe) {}
+      MoeWeights moe,
+      // sigmoid(attentionGate @ x) multiplies attention output before wo; null where the
+      // architecture has no output gate (see LlamaConfig.usesAttentionOutputGate()).
+      MemorySegment attentionGate,
+      GgufTensorType attentionGateType) {
+
+    /** A layer without an attention output gate: every architecture before muse-glimmer. */
+    public LayerWeights(
+        float[] attentionNorm,
+        MemorySegment wq,
+        GgufTensorType wqType,
+        float[] qBias,
+        float[] qNorm,
+        MemorySegment wk,
+        GgufTensorType wkType,
+        float[] kBias,
+        float[] kNorm,
+        MemorySegment wv,
+        GgufTensorType wvType,
+        float[] vBias,
+        MemorySegment wo,
+        GgufTensorType woType,
+        float[] attentionPostNorm,
+        float[] ffnNorm,
+        MemorySegment ffnGate,
+        GgufTensorType ffnGateType,
+        MemorySegment ffnUp,
+        GgufTensorType ffnUpType,
+        MemorySegment ffnDown,
+        GgufTensorType ffnDownType,
+        float[] ffnPostNorm,
+        MoeWeights moe) {
+      this(
+          attentionNorm,
+          wq,
+          wqType,
+          qBias,
+          qNorm,
+          wk,
+          wkType,
+          kBias,
+          kNorm,
+          wv,
+          wvType,
+          vBias,
+          wo,
+          woType,
+          attentionPostNorm,
+          ffnNorm,
+          ffnGate,
+          ffnGateType,
+          ffnUp,
+          ffnUpType,
+          ffnDown,
+          ffnDownType,
+          ffnPostNorm,
+          moe,
+          null,
+          null);
+    }
+  }
 
   private LlamaWeights(
       MemorySegment tokenEmbeddingSegment,
@@ -161,6 +221,12 @@ public final class LlamaWeights {
     try {
       output = file.getTensor("output.weight");
     } catch (IllegalArgumentException e) {
+      // muse-glimmer's head is untied (create_tensor(LLM_TENSOR_OUTPUT, ..., 0) upstream, and
+      // tie_word_embeddings false in the base config): falling back to the embedding would load
+      // and produce wrong logits.
+      if (config.architecture() == DecoderArchitecture.MUSE_GLIMMER) {
+        throw e;
+      }
       // Some models tie output weights to token embeddings
       output = tokenEmbed;
     }
@@ -202,6 +268,13 @@ public final class LlamaWeights {
               : new float[0];
 
       MoeWeights moe = moeWeights(file, prefix, config);
+      // Required, never optional: an absent gate would leave attention ungated and the logits
+      // plausible and wrong. Shape [embedding, query width], as the published file declares.
+      GgufTensorData attentionGate =
+          config.usesAttentionOutputGate()
+              ? requireMatrix(
+                  file, prefix + "attn_gate.weight", config.queryDim(), config.embeddingDim())
+              : null;
       layers[i] =
           new LayerWeights(
               attnNorm,
@@ -227,7 +300,9 @@ public final class LlamaWeights {
               ffnDown == null ? null : ffnDown.dataSegment(),
               ffnDown == null ? null : ffnDown.type(),
               ffnPostNorm,
-              moe);
+              moe,
+              attentionGate == null ? null : attentionGate.dataSegment(),
+              attentionGate == null ? null : attentionGate.type());
     }
 
     return new LlamaWeights(

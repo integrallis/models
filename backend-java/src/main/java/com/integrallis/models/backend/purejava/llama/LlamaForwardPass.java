@@ -267,6 +267,12 @@ public final class LlamaForwardPass {
   private final float[] k;
   private final float[] v;
   private final float[] attnOut;
+  // sigmoid gate operands for architectures with an attention output gate; zero-length otherwise.
+  private final float[] attnGate;
+  private final float[] batchAttnGate;
+  // All ones: the weight of muse-glimmer's unweighted embedding norm, so the shared rmsNorm kernel
+  // computes it exactly (x * 1.0f is x). Zero-length where no embedding norm exists.
+  private final float[] embeddingNormWeight;
   private final float[] attnProjected;
   private final float[] ffnGate;
   private final FloatArrayView ffnGateView;
@@ -562,6 +568,9 @@ public final class LlamaForwardPass {
     this.k = new float[config.keyDim()];
     this.v = new float[config.valueDim()];
     this.attnOut = new float[config.attentionOutputDim()];
+    this.attnGate = new float[config.usesAttentionOutputGate() ? config.attentionOutputDim() : 0];
+    this.embeddingNormWeight = new float[config.usesEmbeddingNorm() ? dim : 0];
+    Arrays.fill(embeddingNormWeight, 1.0f);
     this.attnProjected = new float[dim];
     this.ffnGate = new float[hiddenDim];
     this.ffnGateView = prepareActivationArray(ffnGate);
@@ -636,6 +645,10 @@ public final class LlamaForwardPass {
     this.batchK = batchBuffer(prefillBatchCapacity, config.keyDim());
     this.batchV = batchBuffer(prefillBatchCapacity, config.valueDim());
     this.batchAttnOut = batchBuffer(prefillBatchCapacity, config.attentionOutputDim());
+    this.batchAttnGate =
+        config.usesAttentionOutputGate()
+            ? batchBuffer(prefillBatchCapacity, config.attentionOutputDim())
+            : new float[0];
     this.batchAttnProjected = batchBuffer(prefillBatchCapacity, dim);
     this.batchFfnGate = batchBuffer(prefillBatchCapacity, hiddenDim);
     this.batchFfnGateView = prepareActivationArray(batchFfnGate);
@@ -767,6 +780,7 @@ public final class LlamaForwardPass {
    */
   public float[] prefillEmbeddings(float[] embeddings, int startPosition) {
     Objects.requireNonNull(embeddings, "embeddings");
+    refuseExternalEmbeddings();
     int dim = config.embeddingDim();
     int rows = validateEmbeddingRows(embeddings, startPosition, dim);
     float[] result = null;
@@ -812,6 +826,7 @@ public final class LlamaForwardPass {
   public float[] prefillEmbeddings(Session session, float[] embeddings, int startPosition) {
     requireSession(session);
     Objects.requireNonNull(embeddings, "embeddings");
+    refuseExternalEmbeddings();
     if (session.adapterActive) {
       throw new IllegalStateException("image rows cannot enter an activated-adapter session");
     }
@@ -1454,7 +1469,7 @@ public final class LlamaForwardPass {
     int dim = config.embeddingDim();
     for (int batch = 0; batch < batchSize; batch++) {
       weights.embedToken(tokens[tokenOffset + batch], x);
-      scaleActive(x, 0, dim, config.embeddingScale());
+      prepareTokenEmbedding(x, dim);
       System.arraycopy(x, 0, batchX, batch * dim, dim);
     }
     advancePrefillBatch(
@@ -1570,6 +1585,7 @@ public final class LlamaForwardPass {
     int attentionOutputDim = config.attentionOutputDim();
     prepareBatchedAttention(lw, layer, startPosition, 0, batchSize);
     computeBatchedAttentionRows(lw, layer, startPosition, batchSize);
+    gateAttentionOutputBatch(lw, batchSize);
     batchedMatmulDispatch(
         batchAttnProjected, batchAttnOut, batchSize, lw.wo(), lw.woType(), dim, attentionOutputDim);
     normalizeProjectionBatch(batchAttnProjected, batchSize, dim, lw.attentionPostNorm());
@@ -1704,7 +1720,7 @@ public final class LlamaForwardPass {
 
     for (int batch = 0; batch < batchSize; batch++) {
       weights.embedToken(tokens[batch], x);
-      scaleActive(x, 0, dim, config.embeddingScale());
+      prepareTokenEmbedding(x, dim);
       System.arraycopy(x, 0, batchX, batch * dim, dim);
     }
   }
@@ -1717,6 +1733,7 @@ public final class LlamaForwardPass {
     normalizeIndependentSessionBatch(batchXNorm, batchX, batchSize, dim, lw.attentionNorm());
     projectIndependentSessionQkv(sessions, lw, batchSize, layer, dim);
     attendIndependentSessions(sessions, batchSize, layer, lw);
+    gateAttentionOutputBatch(lw, batchSize);
 
     batchedMatmulDispatch(
         batchAttnProjected, batchAttnOut, batchSize, lw.wo(), lw.woType(), dim, attentionOutputDim);
@@ -2134,7 +2151,7 @@ public final class LlamaForwardPass {
 
     if (embeddings == null) {
       weights.embedToken(token, x);
-      scaleActive(x, 0, dim, config.embeddingScale());
+      prepareTokenEmbedding(x, dim);
     } else {
       System.arraycopy(embeddings, embeddingOffset, x, 0, dim);
     }
@@ -2155,6 +2172,7 @@ public final class LlamaForwardPass {
 
       projectTokenQkv(lw, layer, adapterActive);
       executeTokenAttention(lw, layer, position, sequenceCache);
+      gateAttentionOutput(lw);
       // Output projection
       matmulDispatch(
           attnProjected, attnOut, lw.wo(), lw.woType(), dim, config.attentionOutputDim());
@@ -3493,7 +3511,7 @@ public final class LlamaForwardPass {
 
   private void normalizeProjection(float[] projection, float[] norm, int size) {
     if (norm.length != 0) {
-      rmsNorm(projection, projection, norm, size, config.rmsNormEps());
+      rmsNorm(projection, projection, norm, size, config.postNormEps());
     }
   }
 
@@ -3503,7 +3521,7 @@ public final class LlamaForwardPass {
     }
     for (int batch = 0; batch < batchSize; batch++) {
       int offset = batch * size;
-      rmsNorm(projection, offset, projection, offset, norm, size, config.rmsNormEps());
+      rmsNorm(projection, offset, projection, offset, norm, size, config.postNormEps());
     }
   }
 
@@ -3643,6 +3661,77 @@ public final class LlamaForwardPass {
 
   private void scaleLogits(float[] values, int offset, int length) {
     scaleActive(values, offset, length, 1.0f / config.logitScale());
+    scaleActive(values, offset, length, config.logitMultiplier());
+  }
+
+  /**
+   * Scales a looked-up token embedding and, where the architecture has one, applies its unweighted
+   * RMS norm at the model's own epsilon.
+   *
+   * <p>Every token-embedding site calls this, so the token, batched-prefill and session-batch
+   * routes cannot disagree about the model's first operation.
+   */
+  private void prepareTokenEmbedding(float[] embedding, int dim) {
+    scaleActive(embedding, 0, dim, config.embeddingScale());
+    if (embeddingNormWeight.length != 0) {
+      rmsNorm(embedding, 0, embedding, 0, embeddingNormWeight, dim, config.rmsNormEps());
+    }
+  }
+
+  /**
+   * {@code attnOut *= sigmoid(attn_gate @ xNorm)} for one token, before the output projection.
+   *
+   * <p>{@code xNorm} still holds the attention norm's output here: nothing between the QKV
+   * projection and this call writes it, and the feed-forward norm overwrites it only afterwards.
+   */
+  private void gateAttentionOutput(LlamaWeights.LayerWeights lw) {
+    if (attnGate.length == 0) {
+      return;
+    }
+    int width = config.attentionOutputDim();
+    matmulDispatch(
+        attnGate, xNorm, lw.attentionGate(), lw.attentionGateType(), width, config.embeddingDim());
+    applySigmoidGate(attnOut, attnGate, width);
+  }
+
+  /** The batched form of {@link #gateAttentionOutput}, over the rows of {@code batchXNorm}. */
+  private void gateAttentionOutputBatch(LlamaWeights.LayerWeights lw, int batchSize) {
+    if (batchAttnGate.length == 0) {
+      return;
+    }
+    int width = config.attentionOutputDim();
+    batchedMatmulDispatch(
+        batchAttnGate,
+        batchXNorm,
+        batchSize,
+        lw.attentionGate(),
+        lw.attentionGateType(),
+        width,
+        config.embeddingDim());
+    applySigmoidGate(batchAttnOut, batchAttnGate, Math.multiplyExact(batchSize, width));
+  }
+
+  /** ggml_sigmoid, 1 / (1 + exp(-x)), then the elementwise product ggml_mul. */
+  private static void applySigmoidGate(float[] values, float[] gate, int length) {
+    for (int index = 0; index < length; index++) {
+      values[index] *= (float) (1.0 / (1.0 + Math.exp(-gate[index])));
+    }
+  }
+
+  /**
+   * Refuses caller-supplied embedding rows for an architecture that normalizes its embedding.
+   *
+   * <p>muse-glimmer's graph normalizes whatever reaches it after the embedding lookup, image rows
+   * included. Those rows would arrive here unnormalized, and the vision path has no evidence behind
+   * it, so it is refused by name rather than run.
+   */
+  private void refuseExternalEmbeddings() {
+    if (config.usesEmbeddingNorm()) {
+      throw new UnsupportedOperationException(
+          config.architecture().metadataId()
+              + " normalizes its input embeddings; caller-supplied embedding rows (the vision"
+              + " path) are not supported for this architecture");
+    }
   }
 
   private void addActivatedAdapter(
