@@ -4,6 +4,10 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The documented ModelJars version is 0.1.86, the release Maven Central serves; it was 0.1.85.
+
 ## [0.5.28] - 2026-12-28
 
 ### Added
