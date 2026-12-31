@@ -162,11 +162,13 @@ public final class ModelsStreamingChatModel implements StreamingChatModel, AutoC
 
     try {
       Optional<TokenConstraint> constraint = toolConstraint(tools);
+      // Partial responses and the final one carry only the user-visible text.
+      TokenStream visible = template.visibleTokens(stream);
       if (constraint.isPresent()) {
         ((ConstrainedTextGenerationModel) model)
-            .generate(prompt, requested, stream, constraint.get());
+            .generate(prompt, requested, visible, constraint.get());
       } else {
-        model.generate(prompt, requested, stream);
+        model.generate(prompt, requested, visible);
       }
     } catch (RuntimeException | Error failure) {
       if (terminalSignalSent.compareAndSet(false, true)) {

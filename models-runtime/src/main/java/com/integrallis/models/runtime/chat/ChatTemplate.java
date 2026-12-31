@@ -62,7 +62,20 @@ public enum ChatTemplate {
    * <tool_call>} JSON, and tool results grouped into one user turn of {@code <tool_response>}
    * blocks. Rendered byte for byte as the published chat template renders the same request.
    */
-  GRANITE("granite", ToolSyntax.QWEN);
+  GRANITE("granite", ToolSyntax.QWEN),
+  /**
+   * Muse Glimmer 1.5, as its publisher's template renders it: a system turn with the template's
+   * fixed preamble, {@code <|start|>role<|message|>...<|eot|>} turns, and a free assistant turn in
+   * which the model reasons ({@code to=self}) before answering ({@code to=user}). {@link
+   * #visibleText} and {@link #visibleTokens} remove the reasoning. See {@code MuseGlimmerProtocol}.
+   */
+  MUSE_GLIMMER("muse-glimmer", ToolSyntax.NONE),
+  /**
+   * {@link #MUSE_GLIMMER} with the final message to the user already opened, so the model answers
+   * without reasoning. The header is the one the template renders for an answer-only assistant
+   * message.
+   */
+  MUSE_GLIMMER_ANSWER("muse-glimmer-answer", ToolSyntax.NONE);
 
   // Verbatim from Qwen's published chat template; the wording is part of what the model was
   // trained on, so it is reproduced exactly rather than paraphrased.
@@ -187,6 +200,7 @@ public enum ChatTemplate {
           case DEEPSEEK -> "<|EOT|>";
           case DEEPSEEK_R1 -> "<｜end▁of▁sentence｜>";
           case GRANITE -> "<|end_of_text|>";
+          case MUSE_GLIMMER, MUSE_GLIMMER_ANSWER -> MuseGlimmerProtocol.END_OF_TURN;
         });
   }
 
@@ -278,6 +292,43 @@ public enum ChatTemplate {
       case H2O_DIRECT -> renderH2o(conversation, "The context states that ");
       case MINICPM5_NO_THINK -> renderChatMl(conversation, "<s>", "<think>\n\n</think>\n\n");
       case GRANITE -> renderGranite(conversation, List.of());
+      case MUSE_GLIMMER -> MuseGlimmerProtocol.render(conversation, false);
+      case MUSE_GLIMMER_ANSWER -> MuseGlimmerProtocol.render(conversation, true);
+    };
+  }
+
+  /**
+   * The part of a completion the user should see.
+   *
+   * <p>Identity for every family whose completion is the answer itself. For {@link #MUSE_GLIMMER}
+   * the completion is a sequence of recipient-addressed messages, and only those addressed to the
+   * user (and its {@code commentary} updates) are returned, without their markers; the {@code self}
+   * reasoning messages are dropped.
+   *
+   * @param generated the decoded completion, end-of-generation tokens excluded
+   */
+  public String visibleText(String generated) {
+    Objects.requireNonNull(generated, "generated");
+    return switch (this) {
+      case MUSE_GLIMMER -> MuseGlimmerProtocol.visibleText(generated, false);
+      case MUSE_GLIMMER_ANSWER -> MuseGlimmerProtocol.visibleText(generated, true);
+      default -> generated;
+    };
+  }
+
+  /**
+   * Wraps a token stream so it receives only {@link #visibleText} as it is generated.
+   *
+   * <p>Returns {@code downstream} itself for every family whose completion is the answer, so
+   * streaming for those is unchanged.
+   */
+  public com.integrallis.models.api.TokenStream visibleTokens(
+      com.integrallis.models.api.TokenStream downstream) {
+    Objects.requireNonNull(downstream, "downstream");
+    return switch (this) {
+      case MUSE_GLIMMER -> MuseGlimmerProtocol.visibleTokens(downstream, false);
+      case MUSE_GLIMMER_ANSWER -> MuseGlimmerProtocol.visibleTokens(downstream, true);
+      default -> downstream;
     };
   }
 

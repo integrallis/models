@@ -51,6 +51,20 @@ class RagPromptRendererTest {
           + "f_role|>";
 
   @Test
+  void museGlimmerUsesTheRuntimesPublisherEnvelopeAndTheAnswerFormOpensTheFinalMessage() {
+    var user = java.util.List.of(com.integrallis.models.runtime.chat.ChatMessage.user("Question"));
+    assertThat(RagPromptTemplate.parse("muse-glimmer").apply("Question"))
+        .isEqualTo(
+            com.integrallis.models.runtime.chat.ChatTemplate.MUSE_GLIMMER.render(user).text())
+        .endsWith("<|start|>user<|message|>Question<|eot|><|start|>assistant");
+    assertThat(RagPromptTemplate.parse("muse-glimmer-answer").apply("Question"))
+        .endsWith("<|start|>user<|message|>Question<|eot|><|start|>assistant to=user<|message|>");
+    assertThat(RagPromptTemplate.MUSE_GLIMMER_ANSWER.applyPrompt("Rules", "Question").text())
+        .contains("Knowledge cutoff: 2026-02-28.\n\nRules\n\nReasoning strength: 512.")
+        .endsWith("<|start|>user<|message|>Question<|eot|><|start|>assistant to=user<|message|>");
+  }
+
+  @Test
   void flintUsesTheSharedPublisherEnvelopeForBothArms() {
     assertThat(RagPromptTemplate.parse("flint").apply("Question"))
         .isEqualTo("<|user|>Question<|assistant|>");

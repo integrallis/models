@@ -6,6 +6,15 @@ All notable changes to models are documented here.
 
 ### Added
 
+- `ChatTemplate.MUSE_GLIMMER` (`muse-glimmer`) and `MUSE_GLIMMER_ANSWER`
+  (`muse-glimmer-answer`) render Muse Glimmer 1.5's own chat template. On six conversations they
+  match it byte for byte, rendered by Jinja2 without the date line and with the tokenizer
+  supplying BOS. The answer form opens the final message to the user. `ChatTemplate.visibleText`
+  and `visibleTokens` drop the model's `to=self` reasoning messages, following llama.cpp's Muse
+  parser. The LangChain4j, Spring AI and tinystruct adapters and `VirtualChatModel` use them for
+  blocking and streamed responses. Every other template is unchanged. Generation stops on
+  `<|eot|>`, never on `<|eom|>`. The `models-rag-bench` prompt templates of the same names render
+  through these. Tools and media are refused for this family (#573).
 - `backend-java` loads `general.architecture = muse-glimmer` (Muse Glimmer 1.5 30B, text only) on
   the Llama graph: unweighted RMS norm on the token embedding, a sigmoid attention output gate
   (`attn_gate`) before the output projection, QK-norm, post-attention and post-feed-forward norms

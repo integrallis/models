@@ -272,10 +272,12 @@ public final class ModelsChatModel implements ChatModel, AutoCloseable {
           }
         };
     Optional<TokenConstraint> constraint = toolConstraint(tools);
+    // The user-visible part only: a reasoning family's private messages never reach the response.
+    TokenStream visible = template.visibleTokens(stream);
     if (constraint.isPresent()) {
-      ((ConstrainedTextGenerationModel) model).generate(prompt, options, stream, constraint.get());
+      ((ConstrainedTextGenerationModel) model).generate(prompt, options, visible, constraint.get());
     } else {
-      model.generate(prompt, options, stream);
+      model.generate(prompt, options, visible);
     }
     throwFailure(failure.get());
     return new GenerationOutput(output.toString(), usage.get(), stopReason.get());

@@ -765,8 +765,12 @@ public final class VirtualChatModel {
         } finally {
           selected.recordServed(before, selected.session);
         }
+        // The user-visible part only: a reasoning family's private messages never enter history.
         ToolCallScanner.Result scan =
-            ToolCallScanner.scan(output, selected.member.template().toolSyntax(), declaredTools);
+            ToolCallScanner.scan(
+                selected.member.template().visibleText(output),
+                selected.member.template().toolSyntax(),
+                declaredTools);
         if (scan.content().isBlank() && scan.toolCalls().isEmpty()) {
           throw new IllegalStateException(
               "member " + selected.member.id() + " produced no response");

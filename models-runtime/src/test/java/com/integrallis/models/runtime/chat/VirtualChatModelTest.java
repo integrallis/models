@@ -128,6 +128,32 @@ class VirtualChatModelTest {
   }
 
   @Test
+  void aReasoningMembersPrivateMessagesNeverEnterTheConversation() {
+    RecordingBackend museBackend =
+        new RecordingBackend(
+            "muse",
+            " to=self<|message|>We need to answer.<|eom|><|start|>assistant to=user<|message|>"
+                + "Blue light scatters most.");
+    try (InferencePipeline pipeline = new InferencePipeline(museBackend)) {
+      VirtualChatModel model =
+          VirtualChatModel.builder()
+              .member(
+                  "muse",
+                  Set.of("chat"),
+                  ChatTemplate.MUSE_GLIMMER,
+                  pipeline::openGenerationSession)
+              .build();
+      try (VirtualChatModel.Session conversation = model.openSession("muse-reasoning")) {
+        conversation.generate("chat", ChatMessage.user("Why is the sky blue?"), List.of(), OPTIONS);
+        assertThat(conversation.history())
+            .extracting(ChatMessage::text)
+            .containsExactly("Why is the sky blue?", "Blue light scatters most.");
+        assertThat(museBackend.prompts().getFirst()).endsWith("<|start|>assistant");
+      }
+    }
+  }
+
+  @Test
   void projectsOnlyTheCurrentTurnForAStatelessSpecialist() {
     RecordingBackend chatBackend = new RecordingBackend("chat", "CHAT");
     RecordingBackend toolBackend = new RecordingBackend("tools", "TOOL");

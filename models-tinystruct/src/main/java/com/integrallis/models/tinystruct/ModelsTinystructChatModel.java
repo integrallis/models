@@ -130,12 +130,27 @@ public final class ModelsTinystructChatModel implements TinystructChatModel, Aut
     AtomicReference<StopReason> stopReason = new AtomicReference<>();
     AtomicReference<Throwable> failure = new AtomicReference<>();
 
+    // The caller's token callback sees only the user-visible text; raw_output keeps everything.
+    TokenStream visible =
+        template.visibleTokens(
+            new TokenStream() {
+              @Override
+              public void onToken(String token) {
+                onToken.accept(token);
+              }
+
+              @Override
+              public void onComplete() {}
+
+              @Override
+              public void onError(Throwable ignored) {}
+            });
     TokenStream stream =
         new TokenStream() {
           @Override
           public void onToken(String token) {
             output.append(token);
-            onToken.accept(token);
+            visible.onToken(token);
           }
 
           @Override
@@ -159,13 +174,15 @@ public final class ModelsTinystructChatModel implements TinystructChatModel, Aut
         };
 
     model.generate(prompt, effectiveOptions, stream);
+    visible.onComplete();
     throwFailure(failure.get());
 
     String rawText = output.toString();
     ToolCallScanner.Result scan =
         !declaredTools.isEmpty()
             ? ToolCallScanner.scan(rawText, template.toolSyntax(), declaredTools)
-            : ToolCallScanner.Result.plainText(rawText);
+            // The user-visible part only; raw_output below keeps the whole completion.
+            : ToolCallScanner.Result.plainText(template.visibleText(rawText));
 
     Builder response = new Builder();
     response.put("text", scan.content());

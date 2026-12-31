@@ -45,7 +45,12 @@ public enum RagPromptTemplate {
   H2O_DIRECT("h2o-direct"),
   MINICPM5_NO_THINK("minicpm5-no-think"),
   GRANITE("granite"),
-  GRANITE_DOCUMENTS("granite-documents");
+  GRANITE_DOCUMENTS("granite-documents"),
+  // Muse Glimmer 1.5's own template, rendered by ChatTemplate so the bench and the runtime cannot
+  // drift. The answer form opens the final message to the user, so a fixed output budget is spent
+  // on the answer rather than on xhigh reasoning (experiments/muse-glimmer-template/README.md).
+  MUSE_GLIMMER("muse-glimmer"),
+  MUSE_GLIMMER_ANSWER("muse-glimmer-answer");
 
   private final String id;
 
@@ -70,6 +75,9 @@ public enum RagPromptTemplate {
       case RAW -> result.text(prompt).build();
       case FLINT -> ChatTemplate.FLINT.render(List.of(ChatMessage.user(prompt)));
       case MISTRAL -> ChatTemplate.MISTRAL.render(List.of(ChatMessage.user(prompt)));
+      case MUSE_GLIMMER -> ChatTemplate.MUSE_GLIMMER.render(List.of(ChatMessage.user(prompt)));
+      case MUSE_GLIMMER_ANSWER ->
+          ChatTemplate.MUSE_GLIMMER_ANSWER.render(List.of(ChatMessage.user(prompt)));
       case CHATML ->
           result
               .control("<|im_start|>user\n")
@@ -198,6 +206,12 @@ public enum RagPromptTemplate {
               List.of(ChatMessage.system(systemPrompt), ChatMessage.user(userPrompt)));
       case MISTRAL ->
           ChatTemplate.MISTRAL.render(
+              List.of(ChatMessage.system(systemPrompt), ChatMessage.user(userPrompt)));
+      case MUSE_GLIMMER ->
+          ChatTemplate.MUSE_GLIMMER.render(
+              List.of(ChatMessage.system(systemPrompt), ChatMessage.user(userPrompt)));
+      case MUSE_GLIMMER_ANSWER ->
+          ChatTemplate.MUSE_GLIMMER_ANSWER.render(
               List.of(ChatMessage.system(systemPrompt), ChatMessage.user(userPrompt)));
       case RAW -> result.text(systemPrompt).text(userPrompt).build();
       case CHATML, CHATML_DIRECT, CHATML_ANSWER, CHATML_NO_THINK, EDGEROCK -> {
@@ -360,6 +374,7 @@ public enum RagPromptTemplate {
             + "chatml-no-think, zephyr, llama3, mobilemoe, gemma, gemma4, gemma4-answer, phi3, "
             + "deepseek, "
             + "deepseek-v2, h2o, "
-            + "h2o-direct, minicpm5-no-think, granite, granite-documents");
+            + "h2o-direct, minicpm5-no-think, granite, granite-documents, muse-glimmer, "
+            + "muse-glimmer-answer");
   }
 }
