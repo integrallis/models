@@ -82,6 +82,7 @@ class ArchitectureParityResultsTest {
             "lfm2moe",
             "mellum",
             "mistral3",
+            "muse-glimmer",
             "phi3",
             "qwen35moe",
             "qwen3moe",

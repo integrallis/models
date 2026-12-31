@@ -1,0 +1,41 @@
+{
+  "schemaVersion" : 1,
+  "createdAt" : "2026-12-30T23:54:23.572987540Z",
+  "command" : "logit-dump",
+  "arguments" : [ "--model", "/root/work/model/muse.gguf", "--backend", "rust-ffm", "--reference", "/root/work/results/muse-glimmer/long-window/llama.cpp", "--prompts", "/root/work/results/muse-glimmer/long-window/prompts", "--context", "4096", "--output", "/root/work/results/muse-glimmer/long-window/models" ],
+  "allowDirty" : false,
+  "source" : {
+    "workTree" : "/root/work/models",
+    "revision" : "b178dfb5b85859d81cf0189f8d83568289c4fb2f",
+    "dirty" : false,
+    "changes" : [ ]
+  },
+  "environment" : {
+    "host" : "muse-573-cpx62",
+    "osName" : "Linux",
+    "osVersion" : "6.8.0-163-generic",
+    "architecture" : "amd64",
+    "cpuModel" : "AMD EPYC-Genoa Processor",
+    "processors" : 16,
+    "physicalMemoryBytes" : 32853573632,
+    "maxHeapBytes" : 8216641536,
+    "javaVersion" : "25.0.3",
+    "javaVendor" : "Eclipse Adoptium",
+    "vmName" : "OpenJDK 64-Bit Server VM"
+  },
+  "machine" : {
+    "osBuild" : "Ubuntu 24.04.5 LTS",
+    "physicalCores" : 16,
+    "logicalProcessors" : 16,
+    "cpuFlags" : "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm rep_good nopl cpuid extd_apicid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext perfctr_core ssbd ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx512_bf16 clzero xsaveerptr wbnoinvd arat avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq la57 rdpid fsrm",
+    "loadAverageAtStart" : 15.275390625,
+    "javaRuntimeVersion" : "25.0.3+9-LTS",
+    "javaVmVersion" : "25.0.3+9-LTS",
+    "jvmArguments" : [ "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-XX:NativeMemoryTracking=summary" ]
+  },
+  "models" : [ {
+    "path" : "/root/work/model/muse.gguf",
+    "sha256" : "ded20b3bb3e98b9872a53e6e4c59b4b2e4c77d793c9559ac5c534d415addeb91",
+    "sizeBytes" : 15686273440
+  } ]
+}
