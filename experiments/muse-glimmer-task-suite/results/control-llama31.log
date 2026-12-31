@@ -1,0 +1,47 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 31, 2026 2:46:45 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 31, 2026 2:46:45 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+loaded llama31.gguf on rust-ffm in 724 ms
+code-reverse-words 78 tokens 7.6 s stop=EOS
+code-palindrome 89 tokens 4.1 s stop=EOS
+code-fizzbuzz 136 tokens 6.5 s stop=EOS
+code-merge-intervals 189 tokens 8.7 s stop=EOS
+code-two-sum 101 tokens 4.9 s stop=EOS
+code-roman-to-int 259 tokens 11.5 s stop=EOS
+code-lru-cache 168 tokens 8.2 s stop=EOS
+code-balanced-brackets 239 tokens 10.6 s stop=EOS
+code-word-frequency 185 tokens 8.0 s stop=EOS
+code-binary-search 120 tokens 5.2 s stop=EOS
+code-fibonacci 109 tokens 5.1 s stop=EOS
+code-flatten 129 tokens 5.3 s stop=EOS
+code-gcd-lcm 115 tokens 5.1 s stop=EOS
+code-primes-sieve 216 tokens 9.6 s stop=EOS
+code-run-length 144 tokens 6.4 s stop=EOS
+code-transpose 103 tokens 3.9 s stop=EOS
+code-median 84 tokens 4.2 s stop=EOS
+code-group-anagrams 151 tokens 6.9 s stop=EOS
+code-csv-line 191 tokens 8.7 s stop=EOS
+code-matrix-multiply 185 tokens 8.1 s stop=EOS
+g-glass 17 tokens 1.9 s stop=EOS
+g-deductible 9 tokens 0.6 s stop=EOS
+g-portal 10 tokens 0.7 s stop=EOS
+g-library 10 tokens 0.9 s stop=EOS
+g-ferry 12 tokens 1.3 s stop=EOS
+g-recipe 10 tokens 1.1 s stop=EOS
+g-warranty 11 tokens 1.2 s stop=EOS
+g-abstain-price 4 tokens 0.7 s stop=EOS
+g-abstain-ceo 4 tokens 0.8 s stop=EOS
+g-abstain-weekend 4 tokens 0.9 s stop=EOS
+j-person 28 tokens 2.2 s stop=EOS
+j-order 23 tokens 1.5 s stop=EOS
+j-sum 13 tokens 0.8 s stop=EOS
+j-sentiment 17 tokens 1.5 s stop=EOS
+j-date 24 tokens 1.4 s stop=EOS
+j-country 17 tokens 1.0 s stop=EOS
+m-name 16 tokens 1.5 s stop=EOS
+m-number 2 tokens 0.8 s stop=EOS
+m-arith 1 tokens 0.8 s stop=EOS
+m-correction 2 tokens 0.8 s stop=EOS
+meta: /root/work/results/task-suite/control-llama31.jsonl.meta.json
