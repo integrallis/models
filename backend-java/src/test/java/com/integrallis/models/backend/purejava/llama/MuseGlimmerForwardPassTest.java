@@ -209,6 +209,42 @@ class MuseGlimmerForwardPassTest {
     }
   }
 
+  @Test
+  void aMissingLogitScaleIsRefusedAtLoad() throws Exception {
+    // Upstream reads it with get_key and no default; scaling by an assumed 1 would shift every
+    // logit by a factor of five.
+    try (Arena arena = Arena.ofShared()) {
+      GgufFile file = parse(arena, build(new Random(7), java.util.Set.of("logit_scale"), HEAD_DIM));
+      assertThatThrownBy(() -> LlamaConfig.fromMetadata(file.metadata()))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("muse-glimmer.logit_scale");
+    }
+  }
+
+  @Test
+  void aMissingOutputHeadIsRefusedRatherThanTiedToTheEmbedding() throws Exception {
+    try (Arena arena = Arena.ofShared()) {
+      GgufFile file =
+          parse(arena, build(new Random(7), java.util.Set.of("output.weight"), HEAD_DIM));
+      LlamaConfig config = LlamaConfig.fromMetadata(file.metadata());
+      assertThatThrownBy(() -> LlamaWeights.fromGgufFile(file, config))
+          .hasMessageContaining("output.weight");
+    }
+  }
+
+  @Test
+  void unequalKeyAndValueWidthsAreRefused() throws Exception {
+    // GGML_ASSERT(n_embd_head == hparams.n_embd_head_k()) in muse-glimmer.cpp; the gate is loaded
+    // at the query width and applied at the attention-output width, which only agree when they
+    // are equal.
+    try (Arena arena = Arena.ofShared()) {
+      GgufFile file = parse(arena, build(new Random(7), java.util.Set.of(), HEAD_DIM / 2));
+      assertThatThrownBy(() -> LlamaConfig.fromMetadata(file.metadata()))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("key_length");
+    }
+  }
+
   // ---------------------------------------------------------------------------------------------
 
   private record Model(GgufFile file, LlamaConfig config, LlamaWeights weights) {}
@@ -268,6 +304,12 @@ class MuseGlimmerForwardPassTest {
   }
 
   private static byte[] build(Random random, boolean withGate) {
+    return build(random, withGate ? java.util.Set.of() : java.util.Set.of("attn_gate"), HEAD_DIM);
+  }
+
+  /** The fixture, with the named header keys or tensors left out and a chosen value width. */
+  private static byte[] build(Random random, java.util.Set<String> omit, int valueLength) {
+    boolean withGate = !omit.contains("attn_gate");
     String a = ARCH + ".";
     List<Boolean> pattern = new ArrayList<>();
     for (int layer = 0; layer < LAYERS; layer++) {
@@ -282,17 +324,19 @@ class MuseGlimmerForwardPassTest {
             .addUint32(a + "attention.head_count", HEADS)
             .addUint32(a + "attention.head_count_kv", KV_HEADS)
             .addUint32(a + "attention.key_length", HEAD_DIM)
-            .addUint32(a + "attention.value_length", HEAD_DIM)
+            .addUint32(a + "attention.value_length", valueLength)
             .addUint32(a + "rope.dimension_count", HEAD_DIM)
             .addFloat32(a + "rope.freq_base", ROPE_BASE_GLOBAL)
             .addFloat32(a + "rope.freq_base_swa", ROPE_BASE_SWA)
             .addFloat32(a + "attention.layer_norm_rms_epsilon", EPS)
             .addFloat32(a + "final_logit_softcapping", SOFTCAP)
-            .addFloat32(a + "logit_scale", LOGIT_SCALE)
             .addUint32(a + "attention.sliding_window", WINDOW)
             .addBoolArray(a + "attention.sliding_window_pattern", pattern)
             .addUint32(a + "vocab_size", VOCAB)
             .addUint32(a + "context_length", CONTEXT);
+    if (!omit.contains("logit_scale")) {
+      builder.addFloat32(a + "logit_scale", LOGIT_SCALE);
+    }
     // Embeddings well away from unit RMS, so the unweighted embedding norm is visible.
     builder.addTensor(
         "token_embd.weight",
@@ -301,11 +345,13 @@ class MuseGlimmerForwardPassTest {
         f16(random, DIM * VOCAB, 3f));
     builder.addTensor(
         "output_norm.weight", GgufTensorType.F32, new long[] {DIM}, around1(random, DIM));
-    builder.addTensor(
-        "output.weight",
-        GgufTensorType.F16,
-        new long[] {DIM, VOCAB},
-        f16(random, DIM * VOCAB, 1.5f));
+    if (!omit.contains("output.weight")) {
+      builder.addTensor(
+          "output.weight",
+          GgufTensorType.F16,
+          new long[] {DIM, VOCAB},
+          f16(random, DIM * VOCAB, 1.5f));
+    }
     for (int layer = 0; layer < LAYERS; layer++) {
       String p = "blk." + layer + ".";
       builder.addTensor(

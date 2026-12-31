@@ -22,7 +22,8 @@ All notable changes to models are documented here.
   global layer without RoPE, and a logit multiplier before the tanh softcap. Transcribed from
   llama.cpp `627e27c65`. The `inkling2` pre-tokenizer is the o200k split with `ignore_merges`.
   Caller-supplied embedding rows (the vision path) are refused for this architecture, and a file
-  without `attn_gate`, `logit_scale` or an untied `output.weight` is refused at load (#573).
+  without `attn_gate`, `logit_scale` or an untied `output.weight`, or with unequal key and value
+  widths, is refused at load (#573).
 
 ### Changed
 

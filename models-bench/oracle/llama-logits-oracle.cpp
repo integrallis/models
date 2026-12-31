@@ -140,7 +140,21 @@ int main(int argc, char **argv) {
         llama_memory_clear(llama_get_memory(ctx), true);
         const int prompt_length = (int) tokens.size();
         std::vector<llama_token> step_tokens(tokens);
-        llama_batch batch = llama_batch_get_one(step_tokens.data(), (int32_t) step_tokens.size());
+        // A prompt longer than the context's n_batch cannot go in one llama_decode, so every chunk
+        // but the last is decoded first; the last chunk opens the scoring loop below. A prompt of
+        // at most n_batch tokens is one chunk, exactly as before this split existed.
+        const int n_batch = (int) llama_n_batch(ctx);
+        int consumed = 0;
+        while (prompt_length - consumed > n_batch) {
+            llama_batch chunk = llama_batch_get_one(step_tokens.data() + consumed, n_batch);
+            if (llama_decode(ctx, chunk) != 0) {
+                std::cerr << "decode failed at sequence " << sequence << " prompt chunk at " << consumed << "\n";
+                return 6;
+            }
+            consumed += n_batch;
+        }
+        llama_batch batch =
+            llama_batch_get_one(step_tokens.data() + consumed, (int32_t) (prompt_length - consumed));
         for (int step = 0; step < max_tokens; ++step) {
             if (llama_decode(ctx, batch) != 0) {
                 std::cerr << "decode failed at sequence " << sequence << " step " << step << "\n";
@@ -178,7 +192,7 @@ int main(int argc, char **argv) {
          << "  \"context\": " << context << ",\n"
          << "  \"weightRepack\": " << (repack ? "true" : "false") << ",\n"
          << "  \"tokenization\": \"llama_tokenize(add_special=true, parse_special=true)\",\n"
-         << "  \"decode\": \"prompt in one llama_batch_get_one batch, then one token per decode, argmax\",\n"
+         << "  \"decode\": \"prompt in llama_batch_get_one chunks of at most n_batch tokens, then one token per decode, argmax\",\n"
          << "  \"systemInfo\": \"" << json_escape(llama_print_system_info()) << "\"\n"
          << "}\n";
 
