@@ -601,11 +601,13 @@ public final class ModelsSpringAiChatModel implements ChatModel {
                 }
               };
           Optional<TokenConstraint> constraint = toolConstraint(tools);
+          // Partial responses and the final one carry only the user-visible text.
+          TokenStream visible = template.visibleTokens(stream);
           if (constraint.isPresent()) {
             ((ConstrainedTextGenerationModel) model)
-                .generate(rendered, requested, stream, constraint.get());
+                .generate(rendered, requested, visible, constraint.get());
           } else {
-            model.generate(rendered, requested, stream);
+            model.generate(rendered, requested, visible);
           }
         });
   }
@@ -904,10 +906,12 @@ public final class ModelsSpringAiChatModel implements ChatModel {
           }
         };
     Optional<TokenConstraint> constraint = toolConstraint(tools);
+    // The user-visible part only: a reasoning family's private messages never reach the response.
+    TokenStream visible = template.visibleTokens(stream);
     if (constraint.isPresent()) {
-      ((ConstrainedTextGenerationModel) model).generate(prompt, options, stream, constraint.get());
+      ((ConstrainedTextGenerationModel) model).generate(prompt, options, visible, constraint.get());
     } else {
-      model.generate(prompt, options, stream);
+      model.generate(prompt, options, visible);
     }
     throwFailure(failure.get());
     return new GenerationOutput(output.toString(), usage.get(), stopReason.get());
