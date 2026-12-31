@@ -1,0 +1,47 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 31, 2026 2:40:57 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 31, 2026 2:40:57 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+loaded gemma4.gguf on rust-ffm in 1102 ms
+code-reverse-words 448 tokens 35.1 s stop=EOS
+code-palindrome 389 tokens 20.9 s stop=EOS
+code-fizzbuzz 252 tokens 11.3 s stop=EOS
+code-merge-intervals 320 tokens 13.7 s stop=EOS
+code-two-sum 312 tokens 13.3 s stop=EOS
+code-roman-to-int 441 tokens 19.6 s stop=EOS
+code-lru-cache 504 tokens 24.5 s stop=EOS
+code-balanced-brackets 530 tokens 24.6 s stop=EOS
+code-word-frequency 291 tokens 12.1 s stop=EOS
+code-binary-search 250 tokens 10.2 s stop=EOS
+code-fibonacci 200 tokens 8.2 s stop=EOS
+code-flatten 179 tokens 6.8 s stop=EOS
+code-gcd-lcm 305 tokens 13.0 s stop=EOS
+code-primes-sieve 382 tokens 16.1 s stop=EOS
+code-run-length 311 tokens 12.9 s stop=EOS
+code-transpose 239 tokens 9.6 s stop=EOS
+code-median 279 tokens 11.6 s stop=EOS
+code-group-anagrams 306 tokens 12.8 s stop=EOS
+code-csv-line 404 tokens 17.6 s stop=EOS
+code-matrix-multiply 397 tokens 17.4 s stop=EOS
+g-glass 20 tokens 2.4 s stop=EOS
+g-deductible 11 tokens 0.7 s stop=EOS
+g-portal 11 tokens 0.7 s stop=EOS
+g-library 11 tokens 1.1 s stop=EOS
+g-ferry 7 tokens 1.0 s stop=EOS
+g-recipe 11 tokens 1.2 s stop=EOS
+g-warranty 18 tokens 1.3 s stop=EOS
+g-abstain-price 6 tokens 0.8 s stop=EOS
+g-abstain-ceo 6 tokens 0.8 s stop=EOS
+g-abstain-weekend 6 tokens 0.9 s stop=EOS
+j-person 31 tokens 2.0 s stop=EOS
+j-order 26 tokens 1.4 s stop=EOS
+j-sum 8 tokens 0.7 s stop=EOS
+j-sentiment 18 tokens 1.4 s stop=EOS
+j-date 21 tokens 1.2 s stop=EOS
+j-country 13 tokens 0.8 s stop=EOS
+m-name 12 tokens 1.2 s stop=EOS
+m-number 4 tokens 0.7 s stop=EOS
+m-arith 2 tokens 0.7 s stop=EOS
+m-correction 1 tokens 0.7 s stop=EOS
+meta: /root/work/results/task-suite/control-gemma4.jsonl.meta.json

@@ -1,0 +1,305 @@
+{
+  "suite" : "muse-glimmer-573-v1",
+  "generations" : "/root/work/results/task-suite/muse-llama-server.jsonl",
+  "categories" : {
+    "coding" : {
+      "passed" : 19,
+      "total" : 20
+    },
+    "grounded" : {
+      "passed" : 10,
+      "total" : 10
+    },
+    "multi-turn" : {
+      "passed" : 4,
+      "total" : 4
+    },
+    "structured" : {
+      "passed" : 6,
+      "total" : 6
+    }
+  },
+  "passed" : 39,
+  "total" : 40,
+  "results" : [ {
+    "id" : "code-reverse-words",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 96,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-palindrome",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 150,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-fizzbuzz",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 143,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-merge-intervals",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 247,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-two-sum",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 110,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-roman-to-int",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 177,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-lru-cache",
+    "category" : "coding",
+    "passed" : false,
+    "reason" : "compile: /LruCache.java:10: error: package Map does not exist",
+    "completionTokens" : 153,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-balanced-brackets",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 191,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-word-frequency",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 189,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-binary-search",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 121,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-fibonacci",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 91,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-flatten",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 94,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-gcd-lcm",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 125,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-primes-sieve",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 173,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-run-length",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 142,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-transpose",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 129,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-median",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 98,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-group-anagrams",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 107,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-csv-line",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 341,
+    "stopReason" : "eos"
+  }, {
+    "id" : "code-matrix-multiply",
+    "category" : "coding",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 158,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-glass",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 4,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-deductible",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 3,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-portal",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 3,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-library",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 3,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-ferry",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 3,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-recipe",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 3,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-warranty",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 3,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-abstain-price",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 6,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-abstain-ceo",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 6,
+    "stopReason" : "eos"
+  }, {
+    "id" : "g-abstain-weekend",
+    "category" : "grounded",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 6,
+    "stopReason" : "eos"
+  }, {
+    "id" : "j-person",
+    "category" : "structured",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 23,
+    "stopReason" : "eos"
+  }, {
+    "id" : "j-order",
+    "category" : "structured",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 19,
+    "stopReason" : "eos"
+  }, {
+    "id" : "j-sum",
+    "category" : "structured",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 7,
+    "stopReason" : "eos"
+  }, {
+    "id" : "j-sentiment",
+    "category" : "structured",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 14,
+    "stopReason" : "eos"
+  }, {
+    "id" : "j-date",
+    "category" : "structured",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 20,
+    "stopReason" : "eos"
+  }, {
+    "id" : "j-country",
+    "category" : "structured",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 14,
+    "stopReason" : "eos"
+  }, {
+    "id" : "m-name",
+    "category" : "multi-turn",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 14,
+    "stopReason" : "eos"
+  }, {
+    "id" : "m-number",
+    "category" : "multi-turn",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 3,
+    "stopReason" : "eos"
+  }, {
+    "id" : "m-arith",
+    "category" : "multi-turn",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 2,
+    "stopReason" : "eos"
+  }, {
+    "id" : "m-correction",
+    "category" : "multi-turn",
+    "passed" : true,
+    "reason" : "pass",
+    "completionTokens" : 2,
+    "stopReason" : "eos"
+  } ]
+}

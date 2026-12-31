@@ -1,0 +1,47 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Dec 31, 2026 2:25:29 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 31, 2026 2:25:29 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+loaded muse.gguf on rust-ffm in 857 ms
+code-reverse-words 95 tokens 22.8 s stop=EOS
+code-palindrome 149 tokens 19.1 s stop=EOS
+code-fizzbuzz 142 tokens 19.1 s stop=EOS
+code-merge-intervals 247 tokens 30.2 s stop=EOS
+code-two-sum 109 tokens 14.8 s stop=EOS
+code-roman-to-int 176 tokens 20.7 s stop=EOS
+code-lru-cache 152 tokens 20.7 s stop=EOS
+code-balanced-brackets 190 tokens 23.4 s stop=EOS
+code-word-frequency 188 tokens 22.1 s stop=EOS
+code-binary-search 120 tokens 15.1 s stop=EOS
+code-fibonacci 90 tokens 11.8 s stop=EOS
+code-flatten 93 tokens 11.0 s stop=EOS
+code-gcd-lcm 124 tokens 16.2 s stop=EOS
+code-primes-sieve 172 tokens 20.5 s stop=EOS
+code-run-length 141 tokens 17.7 s stop=EOS
+code-transpose 128 tokens 15.2 s stop=EOS
+code-median 97 tokens 13.6 s stop=EOS
+code-group-anagrams 106 tokens 14.2 s stop=EOS
+code-csv-line 340 tokens 41.5 s stop=EOS
+code-matrix-multiply 157 tokens 18.6 s stop=EOS
+g-glass 3 tokens 9.6 s stop=EOS
+g-deductible 2 tokens 1.1 s stop=EOS
+g-portal 2 tokens 1.1 s stop=EOS
+g-library 2 tokens 2.4 s stop=EOS
+g-ferry 2 tokens 2.9 s stop=EOS
+g-recipe 2 tokens 2.9 s stop=EOS
+g-warranty 2 tokens 2.7 s stop=EOS
+g-abstain-price 5 tokens 2.7 s stop=EOS
+g-abstain-ceo 5 tokens 3.0 s stop=EOS
+g-abstain-weekend 5 tokens 3.1 s stop=EOS
+j-person 22 tokens 10.8 s stop=EOS
+j-order 18 tokens 4.3 s stop=EOS
+j-sum 6 tokens 1.9 s stop=EOS
+j-sentiment 13 tokens 4.3 s stop=EOS
+j-date 19 tokens 3.6 s stop=EOS
+j-country 13 tokens 2.6 s stop=EOS
+m-name 13 tokens 9.4 s stop=EOS
+m-number 2 tokens 2.6 s stop=EOS
+m-arith 1 tokens 2.6 s stop=EOS
+m-correction 1 tokens 2.8 s stop=EOS
+meta: /root/work/results/task-suite/muse-models.jsonl.meta.json
