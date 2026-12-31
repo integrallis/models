@@ -32,3 +32,11 @@ Secrets on the box:            none.
 - 2026-12-31T01:49Z chain started at models 3f60b3d09ebbbd887b22f27687584a5f521cb54b (rebased onto main f8a1d258).
 - 2026-12-31T02:12Z pure-java long-window arm stopped after 17 min in its first 3084-token prefill (it had not finished 3084 prompt tokens in 17 min, i.e. under 3.1 tokens/s on this box), so the chain was resumed with the rust-ffm long-window arm only; the oracle dump and the prompts were already written and were kept.
 - 2026-12-31T02:20Z found the stopped pure-java dump (pid 8756) still running beside the rust-ffm arm from 02:12Z; killed it. The rust-ffm long-window run shared the CPU with it for 8 minutes; this affects its wall time only, not its logits.
+- 2026-12-31T02:49Z suite chain done; 02:51-02:59Z window off-by-one sensitivity run (mutated copy,
+  --allow-dirty); 03:00-03:18Z development dry run of the controlled RAG qualification
+  (experiments/muse-glimmer-qualification/shared-dry-run-2026-12-31/).
+- 2026-12-31T03:19:46Z artifacts pulled and server 183909862 deleted in the same call; firewall
+  12542481 deleted after it.
+- 2026-12-31T03:20Z inventory after deletion: servers 1 (memory-656-short, id 183887309, another
+  session's, not touched), firewalls 1 (theirs), volumes 0, primary IPs 2 (theirs), floating IPs 0,
+  snapshots 0. Billed time about 1 h 40 m of cpx62 at USD 0.2452/h, about USD 0.41.

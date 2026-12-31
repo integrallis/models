@@ -1,0 +1,49 @@
+{
+  "schemaVersion" : 1,
+  "policyId" : "production-rag-model-contribution-v6",
+  "candidate" : {
+    "path" : "/root/work/results/rag-dev/models-rust-ffm.json",
+    "sha256" : "9adfe2f27a1cc8c3c18cb9051070e6338a25f0fbe820bc7a35d171449e580d12"
+  },
+  "comparators" : [ {
+    "path" : "/root/work/results/rag-dev/llama.cpp.json",
+    "sha256" : "8d2e967d12fc1ee681bf5fd98c78982e82ef518dbd56e9e3576ac8b8b003fb00"
+  }, {
+    "path" : "/root/work/results/rag-dev/ollama.json",
+    "sha256" : "b1af8ae3be6727b8ea8cf64664ae3e99f5e76bf41a83c8f9636ef4425481a8e2"
+  } ],
+  "qualification" : {
+    "modelId" : "meta_models_muse_glimmer_1_5_30b_gguf_int4_q4_k",
+    "candidateBackend" : "rust-ffm",
+    "artifactSha256" : "ded20b3bb3e98b9872a53e6e4c59b4b2e4c77d793c9559ac5c534d415addeb91",
+    "absoluteTier" : "PERFORMANCE_REDUCED",
+    "verdict" : "FAILED_RELATIVE_GATE",
+    "qualified" : false,
+    "modelAnswerCount" : 24,
+    "modelAnswerRate" : 0.8888888888888888,
+    "modelAnswerCorrectRate" : 1.0,
+    "minimumModelAnswerRate" : 0.3333333333333333,
+    "minimumModelAnswerCorrectRate" : 0.9,
+    "qualifyingComparators" : [ "llama.cpp" ],
+    "comparisons" : [ {
+      "comparatorBackend" : "llama.cpp",
+      "decodeThroughputRatio" : 0.701800517208158,
+      "endToEndLatencyRatio" : 0.8414830489575338,
+      "timeToFirstTokenRatio" : 0.6562892312087992,
+      "minimumDecodeThroughputRatio" : 0.45,
+      "maximumEndToEndLatencyRatio" : 2.0,
+      "qualified" : true,
+      "failures" : [ ]
+    }, {
+      "comparatorBackend" : "ollama",
+      "decodeThroughputRatio" : 0.6809079698146053,
+      "endToEndLatencyRatio" : 0.8732009056483688,
+      "timeToFirstTokenRatio" : 0.6787526087438567,
+      "minimumDecodeThroughputRatio" : 0.8,
+      "maximumEndToEndLatencyRatio" : 1.5,
+      "qualified" : false,
+      "failures" : [ "decode throughput below relative floor" ]
+    } ],
+    "exclusions" : { }
+  }
+}
