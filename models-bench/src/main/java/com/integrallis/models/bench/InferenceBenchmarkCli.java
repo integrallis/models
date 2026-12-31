@@ -115,6 +115,7 @@ public final class InferenceBenchmarkCli {
           "decode-churn",
           "triage-decisions",
           "logit-dump",
+          "task-suite-generate",
           "determinism",
           "task-index",
           "vision-qualification",
@@ -153,6 +154,7 @@ public final class InferenceBenchmarkCli {
           "compare-builds",
           "logit-prompts",
           "logit-compare",
+          "task-suite-score",
           "router-evaluate",
           "synthesize-session",
           "profile-hotspots",
@@ -173,6 +175,8 @@ public final class InferenceBenchmarkCli {
       case "triage-decisions" -> TriageDecisionBenchCli.run(commandArgs);
       case "compare" -> BenchmarkComparisonCli.run(commandArgs);
       case "compare-builds" -> System.exit(BuildComparisonCli.run(commandArgs));
+      case "task-suite-generate" -> TaskSuiteCli.generate(commandArgs);
+      case "task-suite-score" -> TaskSuiteCli.score(commandArgs);
       case "logit-prompts" -> LogitParityCli.prompts(commandArgs);
       case "logit-dump" -> LogitParityCli.dump(commandArgs);
       case "logit-compare" -> System.exit(LogitParityCli.compare(commandArgs));
