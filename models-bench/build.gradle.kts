@@ -55,6 +55,26 @@ tasks.named<Test>("test") {
     useJUnitPlatform { excludeTags("slow", "benchmark", "integration", "model-fixture") }
 }
 
+// Muse Glimmer's chat template against the publisher's rendering on the published vocabulary
+// (#573). Reads only the header of the 15.7 GB artifact, which must be installed:
+// -Dmodels.fixtures.museGlimmer=/path/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf
+tasks.register<Test>("museGlimmerTemplateTokenizationTest") {
+    description = "Muse Glimmer chat template tokenization on the published vocabulary"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("model-fixture") }
+    filter { includeTestsMatching("*.MuseGlimmerTemplateTokenizationTest") }
+    System.getProperty("models.fixtures.museGlimmer")?.let {
+        systemProperty("models.fixtures.museGlimmer", it)
+    }
+    outputs.upToDateWhen { false }
+    testLogging {
+        showStandardStreams = true
+        events("passed", "skipped", "failed")
+    }
+}
+
 // Replays every passing results/<architecture>/ directory of experiments/architecture-parity on
 // its pinned published weights. Fixtures a hosted runner can hold are tagged integration; larger
 // ones model-fixture (ArchitectureParityResults.HOSTED_RUNNER_FIXTURE_BYTES decides which).

@@ -949,6 +949,16 @@ public record LlamaConfig(
                 requiredGraniteScale(metadata, arch, "residual_scale"),
                 requiredGraniteScale(metadata, arch, "logit_scale"))
             : GraniteScalars.none();
+    // muse-glimmer.cpp asserts n_embd_head_v == n_embd_head_k, and this graph relies on it: the
+    // output gate is loaded at the query width and multiplied at the attention-output width.
+    if (architecture == DecoderArchitecture.MUSE_GLIMMER && keyLength != valueLength) {
+      throw new IllegalArgumentException(
+          arch
+              + " requires attention.key_length == attention.value_length, but declares "
+              + keyLength
+              + " and "
+              + valueLength);
+    }
     // Required for muse-glimmer: upstream reads it with get_key(LLM_KV_LOGIT_SCALE, ...) and no
     // default, so a file without it is refused there too.
     float logitMultiplier =
