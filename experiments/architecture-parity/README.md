@@ -140,6 +140,7 @@ read from its own header (a range request) before this table was frozen.
 | `gpt-oss` (GGUF) | `ggml-org/gpt-oss-20b-GGUF` `gpt-oss-20b-MXFP4.gguf` | `41e8a94d15d6` | 12.11 GB |
 | `deepseek2` | `second-state/DeepSeek-V2-Lite-Chat-GGUF` `DeepSeek-V2-Lite-Chat-Q4_0.gguf` | `fbba16c9ee1b` | 8.91 GB |
 | `gemma3n` | `ggml-org/gemma-3n-E2B-it-GGUF` `gemma-3n-E2B-it-Q8_0.gguf` | `989cffaba239` | 4.79 GB |
+| `muse-glimmer` | `meta-models/Muse-Glimmer-1.5-30B-GGUF` `Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` (the publisher's GGUF; added 2026-12-30 under the unchanged protocol, size from the Hugging Face API that day) | `916bf4e6737f` | 15.69 GB |
 | GLiNER2 | `fastino/gliner2-base-v1` `model.safetensors` | `f9634218e535` | 0.83 GB |
 
 Mellum 2 itself (owner decision, 2026-11-30, before any `mellum` data): `JetBrains/Mellum2-12B-A2.5B-Instruct`
