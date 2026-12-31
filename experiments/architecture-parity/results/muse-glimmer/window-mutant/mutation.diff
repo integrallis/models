@@ -1,0 +1,13 @@
+diff --git a/backend-java/src/main/java/com/integrallis/models/backend/purejava/llama/LlamaConfig.java b/backend-java/src/main/java/com/integrallis/models/backend/purejava/llama/LlamaConfig.java
+index 6021a179..dc1f2755 100644
+--- a/backend-java/src/main/java/com/integrallis/models/backend/purejava/llama/LlamaConfig.java
++++ b/backend-java/src/main/java/com/integrallis/models/backend/purejava/llama/LlamaConfig.java
+@@ -744,7 +744,7 @@ public record LlamaConfig(
+     }
+     return usesBidirectionalAttention()
+         ? Math.max(0, position - slidingWindow / 2)
+-        : Math.max(0, position - slidingWindow + 1);
++        : Math.max(0, position - slidingWindow);
+   }
+ 
+   /**

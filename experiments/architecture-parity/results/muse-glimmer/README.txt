@@ -54,6 +54,17 @@ matrix products. No shipped attention kernel takes a windowed or grouped-query c
 (NativeCausalAttention.isEligible), so this loop is the only window implementation Muse Glimmer
 reaches.
 
+Sensitivity, NOT evidence of correctness (window-mutant/): the same past-window run, with the
+window widened by one key (mutation.diff: attentionStartPosition position - slidingWindow instead
+of position - slidingWindow + 1), on the same oracle dump and bounds. It PASSES them.
+window-mutant/compare.log, verbatim:
+64 prefixes over 2 sequences: top-1 agreement 1.0000, exact sequences 2/2, KL mean 1.125e-03 median 7.961e-05 p99 1.897e-02 max 2.488e-02, next-token NLL change +2.56e-04
+So these bounds on real weights cannot tell a 2048-key window from a 2049-key one: one extra key
+among more than 2000 attended ones moves the distribution less than two implementations' quantized
+arithmetic does. The real-weights run shows the window engages and the output stays at
+reference agreement past it. The exact boundary is held by the synthetic reference test:
+MuseGlimmerForwardPassTest fails on this same mutation (6 of its tests), with window 3.
+
 Development-only wall clock, not a qualifying timing: the whole pure-java arm (load, 4 prefills,
 128 teacher-forced steps) took 18:14 wall with max RSS 30246228 kB (run_parity.time). The rust-ffm
 arm of the same work took about 2 min (box timestamps 23:22:52Z to 23:24:52Z, which include the
