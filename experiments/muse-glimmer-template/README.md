@@ -47,15 +47,12 @@ evidence behind it here.
   `models-runtime/src/test/resources/chat/muse-glimmer/`. The test requires string equality for
   six conversations: single turn, system, multi-turn, a system message setting reasoning effort,
   escaped control text, and a system message mid-conversation.
-- A token-level check on the real vocabulary was run once and not committed, because it needs the
-  13 MB GGUF header. It encoded `ChatTemplate.MUSE_GLIMMER.render(...)` with Models' tokenizer and
-  the Jinja text with `encodeControl`, as llama-server parses specials. Output, 2026-12-31:
-
-```
-PROBE single-user equal=true ours=148 theirs=148 first=200000 eotStops=true eomEog=false
-PROBE system-and-user equal=true ours=155 theirs=155 first=200000 eotStops=true eomEog=false
-PROBE multi-turn equal=true ours=168 theirs=168 first=200000 eotStops=true eomEog=false
-PROBE system-sets-reasoning-effort equal=true ours=148 theirs=148 first=200000 eotStops=true eomEog=false
-PROBE escapes-control-text equal=true ours=166 theirs=166 first=200000 eotStops=true eomEog=false
-PROBE mid-conversation-system equal=true ours=167 theirs=167 first=200000 eotStops=true eomEog=false
-```
+- `models-bench` `MuseGlimmerTemplateTokenizationTest` runs the token-level check on the real
+  vocabulary. It is tagged `model-fixture` and run by
+  `./gradlew :models-bench:museGlimmerTemplateTokenizationTest
+  -Dmodels.fixtures.museGlimmer=...gguf`. For each of the six conversations it encodes
+  `ChatTemplate.MUSE_GLIMMER.render(...)` with Models' tokenizer and the Jinja text with
+  `encodeControl`, the way llama-server parses specials, and requires identical token ids, exactly
+  one BOS, `<|eot|>` stopping generation, and `<|eom|>` not stopping it. The run on the #573 box,
+  at models `3f60b3d0`, had 1 test, 0 skipped and 0 failed, with all six conversations equal at
+  148, 155, 168, 148, 166 and 167 tokens. The JUnit XML is `tokenization-test-2026-12-31.xml`.
