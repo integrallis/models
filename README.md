@@ -133,6 +133,7 @@ Each architecture below has a test in this repository that runs published weight
 | SmolLM3 | `smollm3` | text generation | GGUF |
 | Granite | `granite` | text generation | GGUF |
 | Maple (sliding-window attention) | `maple` | text generation | GGUF |
+| Muse Glimmer 1.5 (gated attention, sliding window; text only) | `muse-glimmer` | text generation | GGUF |
 | Gemma 4, including routed experts | `gemma4` | text generation | GGUF |
 | Flint (mixture of experts) | `flint` | text generation | GGUF |
 | GPT-OSS | `gpt-oss` | text generation, Harmony tools | Safetensors (MXFP4) |
@@ -154,7 +155,7 @@ These are checked against llama.cpp on one published artifact each, under the fr
 `experiments/architecture-parity/`: identical prompt tokenization, and teacher-forced next-token
 top-1 agreement of at least 0.95 with mean KL at most 0.02 and p99 KL at most 0.25: `gemma`,
 `gemma2`, `hunyuan-dense`, `phi3`, `mistral3`, `mellum`, `qwen3moe`, `qwen35moe`, `qwen3next`,
-`lfm2`, `lfm2moe`, `deepseek2`, `gemma3n`, and GPT-OSS from GGUF. EmbeddingGemma matches
+`lfm2`, `lfm2moe`, `deepseek2`, `gemma3n`, `muse-glimmer`, and GPT-OSS from GGUF. EmbeddingGemma matches
 `llama-embedding` at cosine 0.999 or better, and GLiNER2 entity extraction matches the
 publisher's `gliner2` package (identical spans, scores within 1e-3). The artifacts and results are
 committed, and a replay test runs them on the published weights. Agreement with llama.cpp is not a
