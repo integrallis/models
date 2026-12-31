@@ -29,13 +29,30 @@ add_bos_token true both engines tokenize them with two leading BOS tokens (llama
 check_double_bos_eos), and the tokenization still matches 4/4.
 
 Supplementary, NOT the frozen protocol (long-window/): the protocol's prompts are 56-209 tokens,
-under the 2048-token window, so they cannot exercise it. long-window/prompts/0-long.txt is 2037
-tokens, the most that fits the oracle driver, which evaluates a prompt in one n_batch = 2048
-batch. Two longer attempts were refused (vps-log.md). The model ended after 12 greedy tokens, so
-only the last scored prefixes sit at positions >= 2048, where a local layer first drops a key.
-This is weak evidence for the window boundary on real weights. Synthetic coverage of the boundary
-is in MuseGlimmerForwardPassTest. long-window/compare.log, verbatim (rust-ffm):
-12 prefixes over 1 sequences: top-1 agreement 1.0000, exact sequences 1/1, KL mean 3.973e-03 median 5.473e-05 p99 1.962e-02 max 2.089e-02, next-token NLL change -1.45e-02
+under the 2048-token window, so no local layer ever masks a key in them.
+
+CORRECTION. The first long-window run, a 2037-token prompt that ended after 12 greedy tokens,
+was reported here as reaching past the window. It did not. Its last scored query was at position
+2047, and LLAMA_SWA_TYPE_STANDARD masks a key only when p1 - p0 >= 2048, so that run had zero
+masked rows. It has been replaced.
+
+This run: models-bench/oracle/llama-logits-oracle.cpp now decodes a prompt longer than the
+context's n_batch in chunks; a prompt of at most n_batch tokens is one chunk, as before. Two
+continuation prompts of 3084 and 3853 tokens (long-window/prompts/, oracle.log) were scored for 32
+greedy tokens each. Every scored row is past the window: the scored prefix lengths run from 3084
+to 3884 (long-window/llama.cpp/records.txt), so each local layer drops at least the oldest 1036
+keys at every row. The arm is the product route, rust-ffm, at models
+3f60b3d09ebbbd887b22f27687584a5f521cb54b (rust-ffm/dump-meta.json; native-quantized-decode=true in
+rust-ffm/dump.json). Same bounds. long-window/rust-ffm/compare.log, verbatim:
+64 prefixes over 2 sequences: top-1 agreement 1.0000, exact sequences 2/2, KL mean 1.561e-03 median 7.693e-05 p99 2.648e-02 max 5.330e-02, next-token NLL change +2.28e-04
+  sequence 0: 32/32 top-1 agree, exact continuation, KL mean 1.149e-03 max 1.072e-02
+  sequence 1: 32/32 top-1 agree, exact continuation, KL mean 1.973e-03 max 5.330e-02
+The pure-java arm of this run was stopped: it had not finished the first 3084-token prefill in 17
+minutes (experiments/muse-glimmer-task-suite/vps-log.md). Both routes read the window from
+LlamaConfig.attentionStartPosition in the same Java attention loop; rust-ffm replaces only the
+matrix products. No shipped attention kernel takes a windowed or grouped-query call
+(NativeCausalAttention.isEligible), so this loop is the only window implementation Muse Glimmer
+reaches.
 
 Development-only wall clock, not a qualifying timing: the whole pure-java arm (load, 4 prefills,
 128 teacher-forced steps) took 18:14 wall with max RSS 30246228 kB (run_parity.time). The rust-ffm

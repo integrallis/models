@@ -3,13 +3,13 @@
   "model": "/root/work/model/muse.gguf",
   "modelDescription": "muse-glimmer 30B Q4_K - Small",
   "vocabularySize": 202048,
-  "prompts": 1,
-  "records": 12,
+  "prompts": 2,
+  "records": 64,
   "maxTokens": 32,
-  "threads": 10,
+  "threads": 16,
   "context": 4096,
   "weightRepack": true,
   "tokenization": "llama_tokenize(add_special=true, parse_special=true)",
-  "decode": "prompt in one llama_batch_get_one batch, then one token per decode, argmax",
+  "decode": "prompt in llama_batch_get_one chunks of at most n_batch tokens, then one token per decode, argmax",
   "systemInfo": "CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | AVX512_BF16 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | "
 }
