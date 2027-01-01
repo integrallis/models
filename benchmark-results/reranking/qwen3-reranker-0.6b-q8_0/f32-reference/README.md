@@ -82,20 +82,25 @@ Primary (frozen): ours 0.1258 vs 1.10 x llama.cpp 0.1433 = 0.1576 -> AT LEAST AS
 Tripwire (set after the review; not evidence): max abs(m_ours - m_llama.cpp) = 0.3384, bound 0.5 -> within.
 
 What the numbers show, and do not show:
-- **Which path is closer.** On mean error ours is closer, by 0.018 logits. On the single worst
-  pair it is not: 0.431 against llama.cpp's 0.406. On exact rank order it keeps one fewer query in
+- **Which path is closer.** On mean error ours is at least as close: its mean |Δm| is lower by
+  0.0175 logits. The paired bootstrap 95% interval for that difference is [-0.0417, +0.0065]
+  (10,000 resamples over pairs, seed 355, in `comparison.md`). The interval includes 0, so this
+  does not show ours to be closer. On the single worst pair ours is farther: 0.431 against
+  llama.cpp's 0.406. On exact rank order it keeps one fewer query in
   the reference's order, 10 of 12 against 11 of 12. Every swap, on either side, is between
   documents whose reference margins differ by 0.15 to 0.28 logits. Those are near-ties relative to
   the 0.13 to 0.14 mean error each Q8_0 path carries.
 - **Attribution.** Both Q8_0 paths miss the unquantized model by about the same amount, 0.13 to
-  0.14 logits on average and up to about 0.4. So most of the post-hoc |ΔP| against llama.cpp on
-  mid-range pairs is two different rounding paths through the same quantized weights. It is not a
-  defect on either side. This fits the reviewer's reading: ggml quantizes activations to Q8_0
-  inside its matmuls, and we do not. That mechanism is an explanation; this run did not isolate it.
+  0.14 logits on average and up to about 0.4. So the post-hoc |ΔP| against llama.cpp on mid-range
+  pairs is within the error both Q8_0 paths carry, not a defect specific to either. *Believed, not
+  isolated:* that the gap is two rounding paths through the same quantized weights, for instance
+  ggml quantizing activations to Q8_0 inside its matmuls while we do not. This run did not test
+  that mechanism.
 - **Margin path and heads.** `head_rows_check.py` confirms that `cls.output.weight` rows 0 and 1
   are byte-identical to the `token_embd` rows of `yes` (9693) and `no` (2152), the IDs
   Transformers reports. So the reference reads exactly the two logits the rank head computes.
-  `everyMarginIsTheLogitOfItsScore` pins that our margin is read on `score()`'s path.
+  `everyMarginIsTheLogitOfItsScoreAndWithinTheTripwireOfLlamaCpp` pins that our margin is read on
+  `score()`'s path, and enforces the 0.5-logit tripwire against llama.cpp on all 72 pairs.
 - **Tripwire.** |m_ours - m_llama.cpp| reaches at most 0.338 on these 72 pairs, inside the 0.5
   tripwire. The tripwire was set with the review's spread in view, as the protocol says.
 - **Not shown:** anything about retrieval quality, on any dataset, or about speed.

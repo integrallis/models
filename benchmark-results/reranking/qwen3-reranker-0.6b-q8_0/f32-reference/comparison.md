@@ -10,6 +10,7 @@ Queries not in the reference's exact order (swapped pairs, with each arm's and t
 - Models, probe / symptoms of vitamin D deficiency: docs 0/4: ref -3.399 vs -3.682 (gap 0.283), Models -3.468 vs -3.413
 - llama.cpp, probe / symptoms of vitamin D deficiency: docs 0/4: ref -3.399 vs -3.682 (gap 0.283), llama.cpp -3.541 vs -3.441
 
+Mean of |ours - ref| - |llama.cpp - ref|: -0.0175; paired bootstrap 95% interval over pairs (10000 resamples, seed 355): [-0.0417, +0.0065], which includes 0.
 Primary (frozen): ours 0.1258 vs 1.10 x llama.cpp 0.1433 = 0.1576 -> AT LEAST AS CLOSE AS llama.cpp.
 Tripwire (set after the review; not evidence): max abs(m_ours - m_llama.cpp) = 0.3384, bound 0.5 -> within.
 

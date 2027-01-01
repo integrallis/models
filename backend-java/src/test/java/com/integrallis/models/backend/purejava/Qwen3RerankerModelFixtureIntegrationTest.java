@@ -287,20 +287,69 @@ class Qwen3RerankerModelFixtureIntegrationTest {
   }
 
   /**
+   * The largest |m_ours - m_llama.cpp| this gate accepts on any pair, in logits. Set after the #583
+   * review had measured -0.20 to +0.31 on the same comparison, so it is a regression tripwire, not
+   * evidence of parity (f32-reference/README.md, rule 3).
+   */
+  private static final double MARGIN_TRIPWIRE = 0.5;
+
+  /**
+   * llama.cpp's margin per pair of one set, {@code ln(P / (1 - P))} from its float32 {@code
+   * relevance_score}, keyed by query and document index. A P of exactly 0 or 1 has no finite margin
+   * and is left out.
+   */
+  private static Map<String, Double> llamaMargins(Path rerank) throws IOException {
+    Map<String, Double> margins = new LinkedHashMap<>();
+    for (Object entry : list(map(read(rerank)).get("queries"))) {
+      Map<String, Object> exchange = map(entry);
+      String query = (String) map(exchange.get("request")).get("query");
+      for (Object result : list(map(exchange.get("response")).get("results"))) {
+        Map<String, Object> row = map(result);
+        double p = ((Number) row.get("relevance_score")).doubleValue();
+        if (p > 0.0 && p < 1.0) {
+          margins.put(
+              query + "#" + ((Number) row.get("index")).intValue(), Math.log(p / (1.0 - p)));
+        }
+      }
+    }
+    return margins;
+  }
+
+  /**
    * The yes/no margin of every pair in all three sets, on {@link GgufDecoderRerankingModel#score}'s
-   * path: its logistic is the score. {@code -Dmodels.qwen3Reranker.margins=FILE} writes them, for
-   * the unquantized-reference comparison in {@code f32-reference/}.
+   * path: its logistic is the score. Each must be within {@link #MARGIN_TRIPWIRE} of llama.cpp's
+   * margin for the same pair. {@code -Dmodels.qwen3Reranker.margins=FILE} writes them, for the
+   * unquantized-reference comparison in {@code f32-reference/}.
    */
   @Test
-  void everyMarginIsTheLogitOfItsScore() throws IOException {
+  void everyMarginIsTheLogitOfItsScoreAndWithinTheTripwireOfLlamaCpp() throws IOException {
     StringBuilder report = new StringBuilder("{\"pairs\":[");
     int rows = 0;
+    int compared = 0;
+    List<String> tripped = new ArrayList<>();
     for (Map.Entry<String, Path[]> set : pairSets().entrySet()) {
+      Map<String, Double> llama =
+          llamaMargins(set.getValue()[1].resolveSibling("llama-server-rerank.json"));
       for (Query query : queriesOf(set.getValue()[0])) {
         for (int index = 0; index < query.documents().size(); index++) {
           String document = query.documents().get(index);
           double margin = model.margin(query.query(), document);
           double score = 1.0 / (1.0 + Math.exp(-margin));
+          Double theirs = llama.get(query.query() + "#" + index);
+          if (theirs != null) {
+            compared++;
+            if (Math.abs(margin - theirs) > MARGIN_TRIPWIRE) {
+              tripped.add(
+                  String.format(
+                      Locale.ROOT,
+                      "%s / %s / %d: ours %.4f, llama.cpp %.4f",
+                      set.getKey(),
+                      query.query(),
+                      index,
+                      margin,
+                      theirs));
+            }
+          }
           if (set.getKey().equals("frozen")) {
             // Scoring every pair twice doubles the cost; the frozen set is enough to pin that the
             // margin is read on score()'s own path.
@@ -332,6 +381,9 @@ class Qwen3RerankerModelFixtureIntegrationTest {
     if (output != null) {
       Files.writeString(Path.of(output), report.toString(), StandardCharsets.UTF_8);
     }
+    // Every committed llama.cpp score is strictly between 0 and 1, so every pair is compared.
+    assertThat(compared).as("pairs with a finite llama.cpp margin").isEqualTo(72);
+    assertThat(tripped).as("pairs beyond the %s-logit tripwire", MARGIN_TRIPWIRE).isEmpty();
   }
 
   @Test
