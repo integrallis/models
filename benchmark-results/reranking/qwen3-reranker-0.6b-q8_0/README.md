@@ -134,9 +134,12 @@ logit-space tripwire below.
 - **Attribution: `f32-reference/`.** This is a separately frozen protocol (committed in 3dcf2d0b
   before any reference score), comparing both Q8_0 paths with the unquantized
   Qwen3-Reranker-0.6B in float32 on all 72 pairs, in logit space.
-  - Our mean |Δm| is 0.126, and llama.cpp's is 0.143, so ours is at least as close.
-  - Both paths are about 0.13 to 0.14 logits off on average. The gap between them is two rounding
-    paths through the same quantized weights, not a defect in either.
+  - Our mean |Δm| is 0.126, and llama.cpp's is 0.143, so ours is at least as close. The paired
+    bootstrap 95% interval for the difference, [-0.0417, +0.0065], includes 0, so this does not
+    show ours to be closer.
+  - Both paths are about 0.13 to 0.14 logits off on average, so the gap between them is within the
+    error each carries. *Believed, not isolated:* that the gap is two rounding paths through the
+    same quantized weights.
   - The full result, including where ours is worse (the worst pair, and one more query out of the
     reference's exact order), is in `f32-reference/README.md`.
 - **Logit-space tripwire** for future runs of the llama.cpp parity gate: |m_ours - m_llama.cpp|

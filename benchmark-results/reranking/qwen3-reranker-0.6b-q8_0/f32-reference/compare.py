@@ -18,6 +18,7 @@ RERANK = {
 }
 SLACK = 1.10
 TRIPWIRE = 0.5
+BOOTSTRAP = 10000
 
 
 def load(path):
@@ -84,6 +85,20 @@ def main():
                                             label, arm[i], arm[j]))
                 print("- %s, %s / %s: %s" % (label, q[0], q[1], "; ".join(swaps)))
     print()
+    # Paired bootstrap over pairs of (|ours - ref| - |llama.cpp - ref|): how sure "closer" is.
+    import random
+    rng = random.Random(355)
+    differences = [abs(ours[k] - reference[k]) - abs(llama[k] - reference[k]) for k in both]
+    means = []
+    for _ in range(BOOTSTRAP):
+        sample = [differences[rng.randrange(len(differences))] for _ in differences]
+        means.append(sum(sample) / len(sample))
+    means.sort()
+    low, high = means[int(0.025 * BOOTSTRAP)], means[int(0.975 * BOOTSTRAP) - 1]
+    print("Mean of |ours - ref| - |llama.cpp - ref|: %+.4f; paired bootstrap 95%% interval over pairs"
+          " (%d resamples, seed 355): [%+.4f, %+.4f]%s."
+          % (sum(differences) / len(differences), BOOTSTRAP, low, high,
+             ", which includes 0" if low <= 0.0 <= high else ""))
     verdict = "AT LEAST AS CLOSE AS llama.cpp" if ours_mean <= SLACK * llama_mean else "FARTHER THAN llama.cpp"
     print("Primary (frozen): ours %.4f vs %.2f x llama.cpp %.4f = %.4f -> %s."
           % (ours_mean, SLACK, llama_mean, SLACK * llama_mean, verdict))
