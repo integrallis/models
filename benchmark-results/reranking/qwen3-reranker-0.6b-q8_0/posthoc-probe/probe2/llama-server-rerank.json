@@ -1,0 +1,212 @@
+{
+  "command": [
+    "llama-server",
+    "-m",
+    "qwen3-reranker-0.6b-q8_0.gguf",
+    "--rerank",
+    "--port",
+    "18357",
+    "--host",
+    "127.0.0.1",
+    "-c",
+    "8192",
+    "-t",
+    "4",
+    "-np",
+    "1"
+  ],
+  "queries": [
+    {
+      "request": {
+        "query": "best way to learn a new programming language",
+        "documents": [
+          "Building a small project in the language is a good way to practice it.",
+          "Some people find that reading the official tutorial first helps.",
+          "Pair programming with an experienced developer can speed things up.",
+          "Writing code every day builds fluency over time.",
+          "Online courses are available for most popular languages.",
+          "Learning a second language is easier once you know one."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 547,
+          "total_tokens": 547
+        },
+        "results": [
+          {
+            "index": 0,
+            "relevance_score": 0.8828864693641663
+          },
+          {
+            "index": 3,
+            "relevance_score": 0.2021990716457367
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.05868713930249214
+          },
+          {
+            "index": 4,
+            "relevance_score": 0.051124174147844315
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.016399431973695755
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.00835813395678997
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "query": "how does a refrigerator keep food cold",
+        "documents": [
+          "The compressor pumps refrigerant through the system.",
+          "Heat is released from the coils on the back of the fridge.",
+          "Insulated walls slow the flow of heat into the fridge.",
+          "The thermostat switches the compressor on when the inside gets warm.",
+          "A refrigerator moves heat from inside the cabinet to the room.",
+          "Evaporation causes cooling."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 537,
+          "total_tokens": 537
+        },
+        "results": [
+          {
+            "index": 4,
+            "relevance_score": 0.8899096846580505
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.11822772026062012
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.027636952698230743
+          },
+          {
+            "index": 3,
+            "relevance_score": 0.015538833104074001
+          },
+          {
+            "index": 0,
+            "relevance_score": 0.009821273386478424
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.00028370748623274267
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "query": "What is the boiling point of water at high altitude?",
+        "documents": [
+          "At lower pressure, liquids boil at lower temperatures.",
+          "On Mount Everest water boils at around 70 degrees Celsius.",
+          "Boiling point depends on the surrounding pressure.",
+          "High-altitude baking recipes often adjust for faster evaporation.",
+          "Mountaineers melt snow for drinking water.",
+          "Each 300 m of elevation lowers the boiling point by roughly one degree."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 562,
+          "total_tokens": 562
+        },
+        "results": [
+          {
+            "index": 1,
+            "relevance_score": 0.998712420463562
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.9978361129760742
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.9643365144729614
+          },
+          {
+            "index": 0,
+            "relevance_score": 0.38193950057029724
+          },
+          {
+            "index": 3,
+            "relevance_score": 0.005625016521662474
+          },
+          {
+            "index": 4,
+            "relevance_score": 0.00041013359441421926
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "query": "symptoms of vitamin D deficiency",
+        "documents": [
+          "Low vitamin D has been linked to muscle weakness.",
+          "People with little sun exposure are at higher risk of low vitamin D.",
+          "Osteomalacia causes soft bones and bone pain in adults.",
+          "Many people with low vitamin D have no symptoms.",
+          "Depression has been associated with low vitamin D levels in some studies.",
+          "A blood test measures 25-hydroxyvitamin D."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 536,
+          "total_tokens": 536
+        },
+        "results": [
+          {
+            "index": 3,
+            "relevance_score": 0.9958022236824036
+          },
+          {
+            "index": 0,
+            "relevance_score": 0.9230936169624329
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.71584552526474
+          },
+          {
+            "index": 4,
+            "relevance_score": 0.640873372554779
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.07069850713014603
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.0038035293109714985
+          }
+        ]
+      }
+    }
+  ]
+}

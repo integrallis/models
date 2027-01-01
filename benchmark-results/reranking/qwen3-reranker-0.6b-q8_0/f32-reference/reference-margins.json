@@ -1,0 +1,588 @@
+{
+ "referenceRuntime": "transformers 4.51.3, torch 2.2.2, float32 compute, bfloat16-stored weights",
+ "checkpoint": "Qwen/Qwen3-Reranker-0.6B@e61197ed45024b0ed8a2d74b80b4d909f1255473",
+ "modelSha256": "27cd75a405b9c1b46b59abfd88aaa209e6fed2a1972cde9b70e7659537c5e65b",
+ "parameterDtypes": [
+  "torch.float32"
+ ],
+ "yesTokenId": 9693,
+ "noTokenId": 2152,
+ "pairs": [
+  {
+   "set": "frozen",
+   "query": "How many people live in Berlin?",
+   "index": 0,
+   "yes": 20.242780685424805,
+   "no": 13.413159370422363,
+   "margin": 6.829621315002441
+  },
+  {
+   "set": "frozen",
+   "query": "How many people live in Berlin?",
+   "index": 1,
+   "yes": 5.357324123382568,
+   "no": 13.525810241699219,
+   "margin": -8.16848611831665
+  },
+  {
+   "set": "frozen",
+   "query": "How many people live in Berlin?",
+   "index": 2,
+   "yes": 19.954357147216797,
+   "no": 15.143111228942871,
+   "margin": 4.811245918273926
+  },
+  {
+   "set": "frozen",
+   "query": "How many people live in Berlin?",
+   "index": 3,
+   "yes": 1.4076576232910156,
+   "no": 11.849906921386719,
+   "margin": -10.442249298095703
+  },
+  {
+   "set": "frozen",
+   "query": "How many people live in Berlin?",
+   "index": 4,
+   "yes": 5.717889308929443,
+   "no": 12.837450981140137,
+   "margin": -7.119561672210693
+  },
+  {
+   "set": "frozen",
+   "query": "How many people live in Berlin?",
+   "index": 5,
+   "yes": 6.968689918518066,
+   "no": 15.240009307861328,
+   "margin": -8.271319389343262
+  },
+  {
+   "set": "frozen",
+   "query": "What causes the seasons on Earth?",
+   "index": 0,
+   "yes": 20.049650192260742,
+   "no": 12.60403060913086,
+   "margin": 7.445619583129883
+  },
+  {
+   "set": "frozen",
+   "query": "What causes the seasons on Earth?",
+   "index": 1,
+   "yes": 18.382179260253906,
+   "no": 15.043790817260742,
+   "margin": 3.338388442993164
+  },
+  {
+   "set": "frozen",
+   "query": "What causes the seasons on Earth?",
+   "index": 2,
+   "yes": 6.568813323974609,
+   "no": 13.724760055541992,
+   "margin": -7.155946731567383
+  },
+  {
+   "set": "frozen",
+   "query": "What causes the seasons on Earth?",
+   "index": 3,
+   "yes": 2.9867312908172607,
+   "no": 12.183683395385742,
+   "margin": -9.196952104568481
+  },
+  {
+   "set": "frozen",
+   "query": "What causes the seasons on Earth?",
+   "index": 4,
+   "yes": 14.856800079345703,
+   "no": 15.690792083740234,
+   "margin": -0.8339920043945312
+  },
+  {
+   "set": "frozen",
+   "query": "What causes the seasons on Earth?",
+   "index": 5,
+   "yes": 4.1243391036987305,
+   "no": 12.527114868164062,
+   "margin": -8.402775764465332
+  },
+  {
+   "set": "frozen",
+   "query": "how do I reverse a linked list in java",
+   "index": 0,
+   "yes": 20.3325252532959,
+   "no": 13.26600456237793,
+   "margin": 7.066520690917969
+  },
+  {
+   "set": "frozen",
+   "query": "how do I reverse a linked list in java",
+   "index": 1,
+   "yes": 9.280001640319824,
+   "no": 15.746088027954102,
+   "margin": -6.466086387634277
+  },
+  {
+   "set": "frozen",
+   "query": "how do I reverse a linked list in java",
+   "index": 2,
+   "yes": 18.841951370239258,
+   "no": 14.668037414550781,
+   "margin": 4.173913955688477
+  },
+  {
+   "set": "frozen",
+   "query": "how do I reverse a linked list in java",
+   "index": 3,
+   "yes": 5.089045524597168,
+   "no": 13.743781089782715,
+   "margin": -8.654735565185547
+  },
+  {
+   "set": "frozen",
+   "query": "how do I reverse a linked list in java",
+   "index": 4,
+   "yes": 18.858102798461914,
+   "no": 14.793864250183105,
+   "margin": 4.064238548278809
+  },
+  {
+   "set": "frozen",
+   "query": "how do I reverse a linked list in java",
+   "index": 5,
+   "yes": 13.416708946228027,
+   "no": 16.317869186401367,
+   "margin": -2.90116024017334
+  },
+  {
+   "set": "probe",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 0,
+   "yes": 18.934070587158203,
+   "no": 15.052411079406738,
+   "margin": 3.881659507751465
+  },
+  {
+   "set": "probe",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 1,
+   "yes": 13.058338165283203,
+   "no": 16.064992904663086,
+   "margin": -3.006654739379883
+  },
+  {
+   "set": "probe",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 2,
+   "yes": 5.667099475860596,
+   "no": 13.510160446166992,
+   "margin": -7.8430609703063965
+  },
+  {
+   "set": "probe",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 3,
+   "yes": 17.166797637939453,
+   "no": 15.805937767028809,
+   "margin": 1.3608598709106445
+  },
+  {
+   "set": "probe",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 4,
+   "yes": 3.3973259925842285,
+   "no": 14.24976634979248,
+   "margin": -10.852440357208252
+  },
+  {
+   "set": "probe",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 5,
+   "yes": 14.471444129943848,
+   "no": 16.78128433227539,
+   "margin": -2.309840202331543
+  },
+  {
+   "set": "probe",
+   "query": "best way to learn a new programming language",
+   "index": 0,
+   "yes": 14.415813446044922,
+   "no": 16.186695098876953,
+   "margin": -1.7708816528320312
+  },
+  {
+   "set": "probe",
+   "query": "best way to learn a new programming language",
+   "index": 1,
+   "yes": 6.0615153312683105,
+   "no": 13.446889877319336,
+   "margin": -7.385374546051025
+  },
+  {
+   "set": "probe",
+   "query": "best way to learn a new programming language",
+   "index": 2,
+   "yes": 9.208099365234375,
+   "no": 14.835861206054688,
+   "margin": -5.6277618408203125
+  },
+  {
+   "set": "probe",
+   "query": "best way to learn a new programming language",
+   "index": 3,
+   "yes": 6.704745292663574,
+   "no": 14.053749084472656,
+   "margin": -7.349003791809082
+  },
+  {
+   "set": "probe",
+   "query": "best way to learn a new programming language",
+   "index": 4,
+   "yes": 8.406378746032715,
+   "no": 14.244805335998535,
+   "margin": -5.83842658996582
+  },
+  {
+   "set": "probe",
+   "query": "best way to learn a new programming language",
+   "index": 5,
+   "yes": 5.470359802246094,
+   "no": 13.003854751586914,
+   "margin": -7.53349494934082
+  },
+  {
+   "set": "probe",
+   "query": "Why did the Roman Empire fall?",
+   "index": 0,
+   "yes": 18.744571685791016,
+   "no": 15.264963150024414,
+   "margin": 3.4796085357666016
+  },
+  {
+   "set": "probe",
+   "query": "Why did the Roman Empire fall?",
+   "index": 1,
+   "yes": 8.432319641113281,
+   "no": 15.663634300231934,
+   "margin": -7.231314659118652
+  },
+  {
+   "set": "probe",
+   "query": "Why did the Roman Empire fall?",
+   "index": 2,
+   "yes": 16.632808685302734,
+   "no": 15.28550910949707,
+   "margin": 1.347299575805664
+  },
+  {
+   "set": "probe",
+   "query": "Why did the Roman Empire fall?",
+   "index": 3,
+   "yes": 6.707015514373779,
+   "no": 14.722814559936523,
+   "margin": -8.015799045562744
+  },
+  {
+   "set": "probe",
+   "query": "Why did the Roman Empire fall?",
+   "index": 4,
+   "yes": 3.0459744930267334,
+   "no": 12.802778244018555,
+   "margin": -9.756803750991821
+  },
+  {
+   "set": "probe",
+   "query": "Why did the Roman Empire fall?",
+   "index": 5,
+   "yes": 11.712392807006836,
+   "no": 15.237004280090332,
+   "margin": -3.524611473083496
+  },
+  {
+   "set": "probe",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 0,
+   "yes": 12.780451774597168,
+   "no": 16.179697036743164,
+   "margin": -3.399245262145996
+  },
+  {
+   "set": "probe",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 1,
+   "yes": 10.810196876525879,
+   "no": 15.184379577636719,
+   "margin": -4.37418270111084
+  },
+  {
+   "set": "probe",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 2,
+   "yes": 17.048795700073242,
+   "no": 15.545515060424805,
+   "margin": 1.5032806396484375
+  },
+  {
+   "set": "probe",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 3,
+   "yes": 10.431699752807617,
+   "no": 16.102008819580078,
+   "margin": -5.670309066772461
+  },
+  {
+   "set": "probe",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 4,
+   "yes": 12.019288063049316,
+   "no": 15.701691627502441,
+   "margin": -3.682403564453125
+  },
+  {
+   "set": "probe",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 5,
+   "yes": 8.304380416870117,
+   "no": 13.764533042907715,
+   "margin": -5.460152626037598
+  },
+  {
+   "set": "probe",
+   "query": "how does a refrigerator keep food cold",
+   "index": 0,
+   "yes": 10.982708930969238,
+   "no": 15.741872787475586,
+   "margin": -4.759163856506348
+  },
+  {
+   "set": "probe",
+   "query": "how does a refrigerator keep food cold",
+   "index": 1,
+   "yes": 10.828861236572266,
+   "no": 16.031763076782227,
+   "margin": -5.202901840209961
+  },
+  {
+   "set": "probe",
+   "query": "how does a refrigerator keep food cold",
+   "index": 2,
+   "yes": 6.051119804382324,
+   "no": 13.584583282470703,
+   "margin": -7.533463478088379
+  },
+  {
+   "set": "probe",
+   "query": "how does a refrigerator keep food cold",
+   "index": 3,
+   "yes": 11.498332977294922,
+   "no": 15.935881614685059,
+   "margin": -4.437548637390137
+  },
+  {
+   "set": "probe",
+   "query": "how does a refrigerator keep food cold",
+   "index": 4,
+   "yes": 7.70721960067749,
+   "no": 14.277318954467773,
+   "margin": -6.570099353790283
+  },
+  {
+   "set": "probe",
+   "query": "how does a refrigerator keep food cold",
+   "index": 5,
+   "yes": 6.953418254852295,
+   "no": 14.750306129455566,
+   "margin": -7.7968878746032715
+  },
+  {
+   "set": "probe2",
+   "query": "best way to learn a new programming language",
+   "index": 0,
+   "yes": 17.613296508789062,
+   "no": 15.680335998535156,
+   "margin": 1.9329605102539062
+  },
+  {
+   "set": "probe2",
+   "query": "best way to learn a new programming language",
+   "index": 1,
+   "yes": 13.314977645874023,
+   "no": 15.956819534301758,
+   "margin": -2.6418418884277344
+  },
+  {
+   "set": "probe2",
+   "query": "best way to learn a new programming language",
+   "index": 2,
+   "yes": 10.41603946685791,
+   "no": 15.288179397583008,
+   "margin": -4.872139930725098
+  },
+  {
+   "set": "probe2",
+   "query": "best way to learn a new programming language",
+   "index": 3,
+   "yes": 14.605721473693848,
+   "no": 15.991037368774414,
+   "margin": -1.3853158950805664
+  },
+  {
+   "set": "probe2",
+   "query": "best way to learn a new programming language",
+   "index": 4,
+   "yes": 13.618379592895508,
+   "no": 16.884597778320312,
+   "margin": -3.2662181854248047
+  },
+  {
+   "set": "probe2",
+   "query": "best way to learn a new programming language",
+   "index": 5,
+   "yes": 11.034491539001465,
+   "no": 14.958251953125,
+   "margin": -3.923760414123535
+  },
+  {
+   "set": "probe2",
+   "query": "how does a refrigerator keep food cold",
+   "index": 0,
+   "yes": 11.896288871765137,
+   "no": 16.6062068939209,
+   "margin": -4.709918022155762
+  },
+  {
+   "set": "probe2",
+   "query": "how does a refrigerator keep food cold",
+   "index": 1,
+   "yes": 12.510992050170898,
+   "no": 15.97729206085205,
+   "margin": -3.4663000106811523
+  },
+  {
+   "set": "probe2",
+   "query": "how does a refrigerator keep food cold",
+   "index": 2,
+   "yes": 14.253201484680176,
+   "no": 16.20447540283203,
+   "margin": -1.9512739181518555
+  },
+  {
+   "set": "probe2",
+   "query": "how does a refrigerator keep food cold",
+   "index": 3,
+   "yes": 11.884537696838379,
+   "no": 16.113813400268555,
+   "margin": -4.229275703430176
+  },
+  {
+   "set": "probe2",
+   "query": "how does a refrigerator keep food cold",
+   "index": 4,
+   "yes": 17.567825317382812,
+   "no": 15.570181846618652,
+   "margin": 1.9976434707641602
+  },
+  {
+   "set": "probe2",
+   "query": "how does a refrigerator keep food cold",
+   "index": 5,
+   "yes": 4.386137008666992,
+   "no": 12.896883964538574,
+   "margin": -8.510746955871582
+  },
+  {
+   "set": "probe2",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 0,
+   "yes": 14.773272514343262,
+   "no": 15.169354438781738,
+   "margin": -0.39608192443847656
+  },
+  {
+   "set": "probe2",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 1,
+   "yes": 19.974157333374023,
+   "no": 13.485320091247559,
+   "margin": 6.488837242126465
+  },
+  {
+   "set": "probe2",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 2,
+   "yes": 17.981525421142578,
+   "no": 14.787525177001953,
+   "margin": 3.194000244140625
+  },
+  {
+   "set": "probe2",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 3,
+   "yes": 9.87418270111084,
+   "no": 15.130350112915039,
+   "margin": -5.256167411804199
+  },
+  {
+   "set": "probe2",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 4,
+   "yes": 6.027376651763916,
+   "no": 13.70374870300293,
+   "margin": -7.676372051239014
+  },
+  {
+   "set": "probe2",
+   "query": "What is the boiling point of water at high altitude?",
+   "index": 5,
+   "yes": 19.673622131347656,
+   "no": 13.616418838500977,
+   "margin": 6.05720329284668
+  },
+  {
+   "set": "probe2",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 0,
+   "yes": 17.46449851989746,
+   "no": 15.166741371154785,
+   "margin": 2.297757148742676
+  },
+  {
+   "set": "probe2",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 1,
+   "yes": 16.07073211669922,
+   "no": 15.441455841064453,
+   "margin": 0.6292762756347656
+  },
+  {
+   "set": "probe2",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 2,
+   "yes": 13.307008743286133,
+   "no": 15.98870849609375,
+   "margin": -2.681699752807617
+  },
+  {
+   "set": "probe2",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 3,
+   "yes": 19.575061798095703,
+   "no": 14.158427238464355,
+   "margin": 5.416634559631348
+  },
+  {
+   "set": "probe2",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 4,
+   "yes": 16.405689239501953,
+   "no": 16.04658317565918,
+   "margin": 0.35910606384277344
+  },
+  {
+   "set": "probe2",
+   "query": "symptoms of vitamin D deficiency",
+   "index": 5,
+   "yes": 9.1437406539917,
+   "no": 14.842358589172363,
+   "margin": -5.698617935180664
+  }
+ ]
+}

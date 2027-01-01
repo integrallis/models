@@ -249,6 +249,8 @@ val modelFixtures =
             "downloadMsMarcoMiniLmL12V2RerankerModel",
             "ms_marco_minilm_l12_v2_q4_k_imatrix_g7c_f7",
         ),
+        // 639 MB, so marked slow: only qwen3RerankerIntegrationTest fetches it (#355).
+        modelFixture("downloadQwen3Reranker06BQ80Model", "qwen3_reranker_0_6b_q8_0"),
         modelFixture(
             "downloadGraniteEmbedding107MMultilingualQ4KMModel",
             "granite_embedding_107m_multilingual_q4_k_m",
@@ -1324,6 +1326,40 @@ tasks.register<Test>("bgeM3EmbeddingIntegrationTest") {
     outputs.upToDateWhen { false }
     maxParallelForks = 1
     maxHeapSize = "3g"
+}
+
+// #355: Qwen3-Reranker-0.6B's yes/no rank head and query-prefix resume, against the committed
+// llama-server oracle in benchmark-results/reranking/qwen3-reranker-0.6b-q8_0. Downloads 639 MB.
+tasks.register<Test>("qwen3RerankerIntegrationTest") {
+    description = "Verify the Qwen3-Reranker 0.6B Q8_0 rank head against llama.cpp"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform {
+        includeTags("model-fixture")
+    }
+    filter {
+        includeTestsMatching("com.integrallis.models.backend.purejava.Qwen3RerankerModelFixtureIntegrationTest")
+    }
+    dependsOn(tasks.named("downloadQwen3Reranker06BQ80Model"))
+    // Real GGUFs the loader must refuse: a qwen3 generator (no pooling type), a qwen3 embedder
+    // (pooling type 3) and a BERT cross-encoder.
+    dependsOn(
+        tasks.named("downloadQwen306BQ40Model"),
+        tasks.named("downloadQwen3Embedding06BQ80Model"),
+        tasks.named("downloadMsMarcoMiniLmL6V2RerankerModel"),
+    )
+    jvmArgs("--add-modules", "jdk.incubator.vector")
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    outputs.upToDateWhen { false }
+    maxParallelForks = 1
+    maxHeapSize = "3g"
+    val report = providers.systemProperty("models.qwen3Reranker.report")
+    val margins = providers.systemProperty("models.qwen3Reranker.margins")
+    doFirst {
+        report.orNull?.let { systemProperty("models.qwen3Reranker.report", it) }
+        margins.orNull?.let { systemProperty("models.qwen3Reranker.margins", it) }
+    }
 }
 
 // GLiNER2 base v1 entity extraction (#542's parity row): the snapshot is four pinned fixture

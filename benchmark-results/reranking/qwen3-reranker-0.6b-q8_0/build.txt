@@ -1,0 +1,11 @@
+llama.cpp revision: 2836c22f36f803f83b7bf6804f52f3d8ace96562
+llama.cpp tree dirty (tracked files): 0 changed
+cmake -S . -B build-rerank-oracle -DCMAKE_BUILD_TYPE=Release -DGGML_METAL=OFF -DGGML_BLAS=OFF -DGGML_NATIVE=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_CURL=OFF
+cmake --build build-rerank-oracle --target llama-server -j 4
+host: Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz, macOS 26.6.2
+sha256:
+  2bde0dbf9faebf0c9cfb91b325f48e440c966d53ed3c8b0d329ffcd01196afdd  llama-server
+  8e62b495646946efbed83850a3d7affd117ae9e03ef1b3ef065fad7fa25f6553  libllama.dylib
+  ef62d4f6ecb7eed5f239c680364642a97b5a9feb19dce79419a629b4bcb0d5ec  libggml.dylib
+  5ea6ddb86a4a744d9a1b2b21d33fb648afef04212691677ba606d29e6e16c4f7  libggml-base.dylib
+  a2d373487527670e8d9f25e60df93c2245569d7bcebff68863fc7dd018f49ad3  libggml-cpu.dylib

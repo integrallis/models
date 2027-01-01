@@ -183,6 +183,17 @@ jobs:
           --no-daemon
           --stacktrace
 
+      # #355: Qwen3-Reranker-0.6B Q8_0 (639 MB, the size of the Qwen3 embedding fixture above)
+      # against the committed llama-server oracle: tokens, scores, rank order, prefix-resume bits,
+      # refusal of real GGUFs without the rank contract, and refusal of an over-long pair.
+      - name: Run Qwen3-Reranker rank-head parity tests
+        working-directory: models
+        run: >
+          ./gradlew
+          :backend-java:qwen3RerankerIntegrationTest
+          --no-daemon
+          --stacktrace
+
       - name: Run MS MARCO MiniLM reranker equivalence tests
         working-directory: models
         run: >
