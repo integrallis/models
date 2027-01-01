@@ -92,14 +92,6 @@ jobs:
             ~/.jvllm/models/mxbai-rerank-xsmall-v1
           key: purejava-model-fixtures-v8
 
-      # #355: the NLI DeBERTa v3 xsmall bundle (three files, 283 MB) for nliDebertaIntegrationTest.
-      # A cache of its own, so adding it never has to renumber the shared fixture cache above.
-      - name: Cache NLI DeBERTa fixture
-        uses: actions/cache@v5
-        with:
-          path: ~/.jvllm/models/nli-deberta-v3-xsmall-a15087641532
-          key: nli-deberta-v3-xsmall-a15087641532-v1
-
       - name: Download pure-Java model fixtures
         working-directory: models
         run: >
