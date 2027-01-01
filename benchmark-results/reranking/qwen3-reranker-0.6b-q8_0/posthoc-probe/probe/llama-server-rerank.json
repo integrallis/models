@@ -1,0 +1,260 @@
+{
+  "command": [
+    "llama-server",
+    "-m",
+    "qwen3-reranker-0.6b-q8_0.gguf",
+    "--rerank",
+    "--port",
+    "18356",
+    "--host",
+    "127.0.0.1",
+    "-c",
+    "8192",
+    "-t",
+    "4",
+    "-np",
+    "1"
+  ],
+  "queries": [
+    {
+      "request": {
+        "query": "What is the boiling point of water at high altitude?",
+        "documents": [
+          "Water boils at 100 degrees Celsius at sea level.",
+          "Atmospheric pressure decreases as altitude increases.",
+          "Cooking pasta in the mountains takes longer than usual.",
+          "Pressure cookers raise the boiling point of water to cook food faster.",
+          "Denver is known as the Mile High City.",
+          "The freezing point of water is 0 degrees Celsius."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 556,
+          "total_tokens": 556
+        },
+        "results": [
+          {
+            "index": 0,
+            "relevance_score": 0.9843937754631042
+          },
+          {
+            "index": 3,
+            "relevance_score": 0.8359046578407288
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.09353090822696686
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.03952210396528244
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.0004902275395579636
+          },
+          {
+            "index": 4,
+            "relevance_score": 2.0400542780407704e-05
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "query": "best way to learn a new programming language",
+        "documents": [
+          "Python is often recommended as a first language because of its readable syntax.",
+          "Many developers keep a collection of small side projects.",
+          "Reading other people's code can teach idioms faster than tutorials.",
+          "Compilers translate source code into machine instructions.",
+          "Spaced repetition is an effective technique for memorizing vocabulary.",
+          "Rust's borrow checker has a reputation for a steep learning curve."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 551,
+          "total_tokens": 551
+        },
+        "results": [
+          {
+            "index": 0,
+            "relevance_score": 0.19485914707183838
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.003686700016260147
+          },
+          {
+            "index": 4,
+            "relevance_score": 0.0022866728249937296
+          },
+          {
+            "index": 3,
+            "relevance_score": 0.0006803886499255896
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.0006346611771732569
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.0005281261401250958
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "query": "Why did the Roman Empire fall?",
+        "documents": [
+          "The Western Roman Empire ended in 476 when Odoacer deposed Romulus Augustulus.",
+          "Rome was founded, according to legend, in 753 BC.",
+          "Economic troubles and overreliance on slave labor weakened Rome.",
+          "The Byzantine Empire continued for nearly a thousand years after 476.",
+          "Latin evolved into the Romance languages.",
+          "Historians still debate the relative weight of internal decay and external invasion."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 554,
+          "total_tokens": 554
+        },
+        "results": [
+          {
+            "index": 0,
+            "relevance_score": 0.9736754298210144
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.8131978511810303
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.024006761610507965
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.0006394665688276291
+          },
+          {
+            "index": 3,
+            "relevance_score": 0.00035638274857774377
+          },
+          {
+            "index": 4,
+            "relevance_score": 6.811825005570427e-05
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "query": "symptoms of vitamin D deficiency",
+        "documents": [
+          "Vitamin D is produced in the skin in response to sunlight.",
+          "Fatigue and bone pain can have many causes.",
+          "Rickets in children is caused by severe lack of vitamin D.",
+          "Fatty fish such as salmon are a good dietary source of vitamin D.",
+          "Calcium absorption in the gut depends on vitamin D.",
+          "Vitamin C deficiency causes scurvy."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 530,
+          "total_tokens": 530
+        },
+        "results": [
+          {
+            "index": 2,
+            "relevance_score": 0.8699778318405151
+          },
+          {
+            "index": 4,
+            "relevance_score": 0.031037304550409317
+          },
+          {
+            "index": 0,
+            "relevance_score": 0.028175724670290947
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.01534502487629652
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.004088537767529488
+          },
+          {
+            "index": 3,
+            "relevance_score": 0.0036985487677156925
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "query": "how does a refrigerator keep food cold",
+        "documents": [
+          "A refrigerant absorbs heat as it evaporates inside the coils.",
+          "The first electric refrigerators appeared in the early twentieth century.",
+          "Heat flows from warmer objects to colder ones.",
+          "The compressor is usually the noisiest part of a fridge.",
+          "Keep leftovers in sealed containers to prevent odors.",
+          "Air conditioners and heat pumps use the same vapor-compression cycle."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 545,
+          "total_tokens": 545
+        },
+        "results": [
+          {
+            "index": 3,
+            "relevance_score": 0.01140245608985424
+          },
+          {
+            "index": 0,
+            "relevance_score": 0.009389817714691162
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.005400042049586773
+          },
+          {
+            "index": 4,
+            "relevance_score": 0.0012636056635528803
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.000701470416970551
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.00042385971755720675
+          }
+        ]
+      }
+    }
+  ]
+}

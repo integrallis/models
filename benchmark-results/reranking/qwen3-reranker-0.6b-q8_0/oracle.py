@@ -118,7 +118,10 @@ def main():
                 "documents": entry["documents"],
                 "top_n": len(entry["documents"]),
             }
-            reranked.append({"request": request, "response": post(arguments.port, "/rerank", request)})
+            response = post(arguments.port, "/rerank", request)
+            # The server echoes the model path; keep only the file name out of the committed record.
+            response["model"] = pathlib.Path(response.get("model", "")).name
+            reranked.append({"request": request, "response": response})
             for index, document in enumerate(entry["documents"]):
                 prompt = template.replace("{query}", entry["query"], 1).replace(
                     "{document}", document, 1

@@ -1,0 +1,7 @@
+Qwen3-0.6B-Q4_0.gguf	IllegalArgumentException: GGUF declares no pooling type; not a rank model
+Qwen3-Embedding-0.6B-Q8_0.gguf	IllegalArgumentException: pooling_type must be 4 (rank): 3
+ms-marco-MiniLM-L-6-v2-q4_k-imatrix-g7c-f7.gguf	IllegalArgumentException: yes/no rank head is implemented for qwen3 only, not bert
+tokens(huge pair)=60079
+score	IllegalArgumentException: prompt exceeds context length: 60079 ms=15311
+scoreBatch	IllegalArgumentException: prompt exceeds context length: 60079 ms=18421
+sameBitsAfterRefusal=true batchAfter=[0.9988863703621732, 0.9988863703621732] before=0.9988863703621732 unshared=0
