@@ -90,7 +90,9 @@ jobs:
             ~/.jvllm/models/embeddinggemma-2-Q8_0.gguf
             ~/.jvllm/models/needle2.cact
             ~/.jvllm/models/mxbai-rerank-xsmall-v1
-          key: purejava-model-fixtures-v8
+            ~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf
+          # v9 adds the Qwen3-Reranker GGUF (#355): a new path needs a new key to be saved.
+          key: purejava-model-fixtures-v9
 
       - name: Download pure-Java model fixtures
         working-directory: models

@@ -19,8 +19,9 @@ All notable changes to models are documented here.
     11 mid-range pairs above it and a largest difference of 0.0435. Rank order is identical on 8
     of 9 queries.
   - **Against the unquantized model in float32, on all 72 pairs, in logit space:** our mean
-    yes/no margin error is 0.126 and llama.cpp's is 0.143. The gap between the two runtimes is
-    two rounding paths through the same quantized weights.
+    yes/no margin error is 0.126 and llama.cpp's is 0.143, so ours is at least as close. The
+    bootstrap interval for the difference includes 0. That the gap between the two runtimes comes
+    from two rounding paths through the same quantized weights is believed, not isolated.
 
   Only `qwen3` is accepted, and a pair longer than the context is refused, not truncated. Nothing
   routes to it yet (#355).
