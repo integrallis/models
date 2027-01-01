@@ -1,6 +1,7 @@
 import groovy.json.JsonSlurper
 import java.security.MessageDigest
 import java.util.jar.JarFile
+import java.util.Properties
 
 plugins {
     java
@@ -931,6 +932,80 @@ tasks.register("verifyGithubWorkflows") {
                     }
                 }
             }
+
+        // Actions caches: the repository's limit is 10 GB, and a cache saved from a pull request can
+        // only be restored by that pull request. Before this rule, every push saved more than 30 GiB
+        // of model fixtures from the PR ref, evicting everything else, so main restored nothing.
+        // Caches are restored everywhere, saved only from main, each key by exactly one step, and
+        // the fixture bytes they hold stay inside a budget that leaves room for Gradle's own caches.
+        val fixtureCacheBudgetBytes = 4L * 1024 * 1024 * 1024
+        val fixtureBytes =
+            Properties().apply {
+                rootProject.file("backend-java/src/test/resources/model-fixtures.properties")
+                    .inputStream().use { load(it) }
+            }.entries.associate { (key, value) ->
+                key.toString() to value.toString().split('|').getOrNull(9)?.toLongOrNull()
+            }
+        val savedKeys = mutableMapOf<String, String>()
+        val cachedFixtures = mutableSetOf<String>()
+        val stepSplit = Regex("""(?m)^\s*- (?=name:|uses:)""")
+        val keyInvocation =
+            Regex("""scripts/fixture-cache-key\.py\s+\S+\s+(\S+)((?:\s+[a-z0-9_]+)+)""")
+        workflowDir.listFiles()
+            ?.filter { it.isFile && it.extension == "yml" }
+            ?.sortedBy { it.name }
+            ?.forEach { workflow ->
+                val text = workflow.readText()
+                require(Regex("""uses:\s*actions/cache@""").find(text) == null) {
+                    "${workflow.name} uses actions/cache, which also saves from pull requests; " +
+                        "restore with actions/cache/restore and save from main with actions/cache/save"
+                }
+                keyInvocation.findAll(text).forEach { match ->
+                    match.groupValues[2].trim().split(Regex("""\s+""")).forEach { id ->
+                        require(fixtureBytes[id] != null) {
+                            "${workflow.name} caches $id, which is not a pinned fixture"
+                        }
+                        cachedFixtures += id
+                    }
+                }
+                val steps = stepSplit.split(text)
+                val groupByStepId =
+                    steps.mapNotNull { step ->
+                        val id = Regex("""(?m)^\s*id:\s*(\S+)""").find(step)?.groupValues?.get(1)
+                        val group = keyInvocation.find(step)?.groupValues?.get(1)
+                        if (id != null && group != null) id to group else null
+                    }.toMap()
+                steps.filter { "actions/cache/save@" in it }.forEach { step ->
+                    require(
+                        Regex("""if:.*github\.ref == 'refs/heads/main'""").containsMatchIn(step) &&
+                            "github.event_name == 'push'" in step
+                    ) {
+                        "${workflow.name}: every actions/cache/save step must be gated on a push to main"
+                    }
+                    val keyText =
+                        Regex("""(?m)^\s*key:\s*(.+)$""").find(step)?.groupValues?.get(1)?.trim()
+                            ?: error("${workflow.name}: an actions/cache/save step has no key")
+                    // A key computed by fixture-cache-key.py is identified by its group name, so
+                    // the same group saved from two workflows is caught whatever the step ids are.
+                    val key =
+                        Regex("""steps\.([A-Za-z0-9_-]+)\.outputs\.key""").find(keyText)
+                            ?.groupValues?.get(1)?.let { groupByStepId[it] } ?: keyText
+                    val previous = savedKeys.put(key, workflow.name)
+                    require(previous == null) {
+                        "cache key $key is saved by more than one step ($previous, ${workflow.name}); " +
+                            "two jobs saving one key race for it"
+                    }
+                }
+            }
+        val cachedBytes = cachedFixtures.sumOf { fixtureBytes.getValue(it)!! }
+        require(cachedBytes <= fixtureCacheBudgetBytes) {
+            "cached fixtures total $cachedBytes bytes, over the $fixtureCacheBudgetBytes-byte budget: " +
+                cachedFixtures.sorted()
+        }
+        println(
+            "  Fixture caches: ${cachedFixtures.size} fixtures, " +
+                "%.2f of %.2f GiB".format(cachedBytes / 1073741824.0, fixtureCacheBudgetBytes / 1073741824.0)
+        )
 
         val releaseWorkflow = workflowDir.resolve("release.yml").readText()
         listOf(
