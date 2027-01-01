@@ -46,7 +46,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Install pinned Rust
         run: rustup toolchain install 1.96.0 --profile minimal --no-self-update
-      - uses: actions/cache@v5
+      # Restore only (#587): nothing saves this 5.5 GiB key any more, because it cannot fit the
+      # repository's 10 GB cache budget, so this normally misses, as it already did before. It is
+      # kept as a restore because this dispatch-only workflow's external harness has not been
+      # checked for a download fallback; a restore never saves and never evicts anything.
+      - uses: actions/cache/restore@v5
         with:
           path: ~/.jvllm/models/Ternary-Bonsai-2-27B-PTQ1_0.gguf
           key: bonsai2-27b-ptq1_0-fixture-v1

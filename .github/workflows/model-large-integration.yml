@@ -71,11 +71,8 @@ jobs:
         run: |
           rustup toolchain install 1.96.0 --profile minimal --no-self-update
           rustup component add --toolchain 1.96.0 clippy rustfmt
-      - name: Cache exact Bonsai fixture
-        uses: actions/cache@v5
-        with:
-          path: ~/.jvllm/models/Ternary-Bonsai-2-27B-PTQ1_0.gguf
-          key: bonsai2-27b-ptq1_0-fixture-v1
+      # Uncached (#587): at 5.5 GiB this fixture cannot fit the repository's 10 GB Actions cache budget
+      # beside the others, and the cache it used was evicted on every run. The Gradle task downloads it.
       - name: Verify publisher continuation, sessions and complete batched logits
         run: ./gradlew :backend-native:bonsai2NativeSlowTest --no-daemon --stacktrace
       - name: Retain real-weight test results
@@ -92,57 +89,38 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.vectors_revision == ''
     name: ${{ matrix.name }} pure-Java slow test
     runs-on: ubuntu-latest
-    # Large GGUF fixtures compete for the finite Actions cache and may be evicted. A cold
-    # Hugging Face transfer can exceed two hours; let it finish so the test can run and the
-    # fixture can be saved for subsequent jobs.
+    # These large GGUF fixtures are not cached (#587) and download on every run. A cold Hugging
+    # Face transfer can exceed two hours; let it finish so the test can run.
     timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: Bonsai 2 27B PTQ1_0
-            cachePath: ~/.jvllm/models/Ternary-Bonsai-2-27B-PTQ1_0.gguf
-            cacheKey: bonsai2-27b-ptq1_0-fixture-v1
             gradleTask: ":backend-java:bonsai2IntegrationTest"
             reportName: bonsai2-27b-ptq1_0-test-reports
           - name: Qwen2.5-Coder 7B
-            cachePath: ~/.jvllm/models/qwen2.5-coder-7b-instruct-q4_0.gguf
-            cacheKey: qwen25-coder-7b-q4_0-fixture-v1
             gradleTask: ":backend-java:qwen25Coder7BSlowTest"
             reportName: qwen25-coder-7b-slow-test-reports
           - name: DeepSeek-Coder 6.7B
-            cachePath: ~/.jvllm/models/deepseek-coder-6.7b-instruct.Q4_K_M.gguf
-            cacheKey: deepseek-coder-6.7b-q4_k_m-fixture-v1
             gradleTask: ":backend-java:deepSeekCoder67BSlowTest"
             reportName: deepseek-coder-6.7b-slow-test-reports
           - name: Qwen3 8B
-            cachePath: ~/.jvllm/models/Qwen3-8B-Q4_K_M.gguf
-            cacheKey: qwen3-8b-q4_k_m-fixture-v1
             gradleTask: ":backend-java:qwen38BSlowTest"
             reportName: qwen3-8b-slow-test-reports
           - name: DeepSeek-R1-Distill-Qwen-7B
-            cachePath: ~/.jvllm/models/DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf
-            cacheKey: deepseek-r1-distill-qwen-7b-q4_k_m-fixture-v1
             gradleTask: ":backend-java:deepSeekR1DistillQwen7BSlowTest"
             reportName: deepseek-r1-distill-qwen-7b-slow-test-reports
           - name: HuatuoGPT-o1-7B
-            cachePath: ~/.jvllm/models/HuatuoGPT-o1-7B-Q4_K_M.gguf
-            cacheKey: huatuogpt-o1-7b-q4_k_m-fixture-v1
             gradleTask: ":backend-java:huatuoGptO17BSlowTest"
             reportName: huatuogpt-o1-7b-slow-test-reports
           - name: SQLCoder-7B-2
-            cachePath: ~/.jvllm/models/sqlcoder-7b-q5_k_m.gguf
-            cacheKey: sqlcoder-7b-2-q5_k_m-fixture-v1
             gradleTask: ":backend-java:sqlCoder7B2SlowTest"
             reportName: sqlcoder-7b-2-slow-test-reports
           - name: SmolLM3 3B
-            cachePath: ~/.jvllm/models/SmolLM3-Q4_K_M.gguf
-            cacheKey: smollm3-3b-q4_k_m-fixture-v1
             gradleTask: ":backend-java:smolLm33BSlowTest"
             reportName: smollm3-3b-slow-test-reports
           - name: Fin-R1 7B
-            cachePath: ~/.jvllm/models/SUFE-AIFLM-Lab_Fin-R1-Q4_K_M.gguf
-            cacheKey: fin-r1-7b-q4_k_m-fixture-v1
             gradleTask: ":backend-java:finR17BSlowTest"
             reportName: fin-r1-7b-slow-test-reports
     steps:
@@ -163,11 +141,8 @@ jobs:
         with:
           working-directory: models
 
-      - name: Cache large-model fixture
-        uses: actions/cache@v5
-        with:
-          path: ${{ matrix.cachePath }}
-          key: ${{ matrix.cacheKey }}
+      # Uncached (#587): at 1.7 to 5.5 GiB this fixture cannot fit the repository's 10 GB Actions cache budget
+      # beside the others, and the cache it used was evicted on every run. The Gradle task downloads it.
 
       - name: Resolve fixture and run large-model slow test
         working-directory: models

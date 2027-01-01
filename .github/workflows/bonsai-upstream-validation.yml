@@ -57,11 +57,8 @@ jobs:
           echo "BONSAI_UPSTREAM_REVISION=$REVISION" >> "$GITHUB_ENV"
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.96.0 --profile minimal --no-self-update
-      - name: Cache exact Bonsai fixture
-        uses: actions/cache@v5
-        with:
-          path: ~/.jvllm/models/Ternary-Bonsai-2-27B-PTQ1_0.gguf
-          key: bonsai2-27b-ptq1_0-fixture-v1
+      # Uncached (#587): at 5.5 GiB this fixture cannot fit the repository's 10 GB Actions cache budget
+      # beside the others, and the cache it used was evicted on every run. The Gradle task downloads it.
       - name: Run unchanged real-weight assertions
         working-directory: models
         run: >-

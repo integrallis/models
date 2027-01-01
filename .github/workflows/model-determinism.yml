@@ -75,11 +75,8 @@ jobs:
           echo "AUDIT_VECTORS_CORE_JAR=${core_jars[0]}" >> "$GITHUB_ENV"
           echo "AUDIT_VECTORS_CORE_REVISION=$actual_revision" >> "$GITHUB_ENV"
 
-      - name: Cache HuatuoGPT fixture
-        uses: actions/cache@v5
-        with:
-          path: ~/.jvllm/models/HuatuoGPT-o1-7B-Q4_K_M.gguf
-          key: huatuogpt-o1-7b-q4_k_m-fixture-v1
+      # Uncached (#587): at 4.3 GiB this fixture cannot fit the repository's 10 GB Actions cache budget
+      # beside the others, and the cache it used was evicted on every run. The Gradle task downloads it.
 
       - name: Resolve pinned HuatuoGPT fixture
         working-directory: models

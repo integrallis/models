@@ -69,28 +69,45 @@ jobs:
         with:
           working-directory: models
 
-      - name: Cache local model fixtures
-        uses: actions/cache@v5
+      # Fixture caches (#587): restored on every run, saved only from main, and inside the byte
+      # budget verifyGithubWorkflows enforces. The single cache this replaced held 11.94 GiB, over
+      # the repository's 10 GB limit, so it was evicted on every run and never restored. The
+      # fixtures not listed here (the 0.8 GiB-and-larger ones) download on each run.
+      - name: Fixture cache key (canary fixtures)
+        id: canary-fixtures
+        working-directory: models
+        run: >
+          python3 -I scripts/fixture-cache-key.py
+          backend-java/src/test/resources/model-fixtures.properties
+          canary-fixtures
+          ms_marco_minilm_l6_v2_q4_k_imatrix_g7c_f7 qwen3_0_6b_q4_0
+          >> "$GITHUB_OUTPUT"
+
+      # Saved by reranker-canary.yml; restored here only.
+      - name: Restore the canary fixtures
+        uses: actions/cache/restore@v5
         with:
-          path: |
-            ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
-            ~/.jvllm/models/Qwen3-1.7B-Q8_0.gguf
-            ~/.jvllm/models/qwen2.5-coder-0.5b-instruct-q4_0.gguf
-            ~/.jvllm/models/qwen2.5-coder-0.5b-instruct-q8_0.gguf
-            ~/.jvllm/models/qwen2.5-coder-1.5b-instruct-q4_0.gguf
-            ~/.jvllm/models/qwen2.5-coder-1.5b-instruct-q8_0.gguf
-            ~/.jvllm/models/qwen2.5-coder-3b-instruct-q4_0.gguf
-            ~/.jvllm/models/smollm2-360m-instruct-q8_0.gguf
-            ~/.jvllm/models/tinyllama-1.1b-chat-v1.0.Q4_0.gguf
-            ~/.jvllm/models/deepseek-coder-1.3b-instruct.Q4_K_M.gguf
-            ~/.jvllm/models/MiniCPM5-1B-Q4_K_M.gguf
-            ~/.jvllm/models/Qwen2.5-Math-1.5B-Instruct-Q4_K_M.gguf
-            ~/.jvllm/models/EuroLLM-1.7B-Instruct.Q4_K_M.gguf
-            ~/.jvllm/models/all-MiniLM-L6-v2-Q4_K_M.gguf
-            ~/.jvllm/models/embeddinggemma-2-Q8_0.gguf
-            ~/.jvllm/models/needle2.cact
-            ~/.jvllm/models/mxbai-rerank-xsmall-v1
-          key: purejava-model-fixtures-v8
+          path: ${{ steps.canary-fixtures.outputs.paths }}
+          key: ${{ steps.canary-fixtures.outputs.key }}
+
+      - name: Fixture cache key (small pure-Java fixtures)
+        id: small-fixtures
+        working-directory: models
+        run: >
+          python3 -I scripts/fixture-cache-key.py
+          backend-java/src/test/resources/model-fixtures.properties
+          pure-java-small-fixtures
+          qwen2_5_coder_0_5b_instruct_q4_0 qwen2_5_coder_0_5b_instruct_q8_0
+          smollm2_360m_instruct_q8_0 tinyllama_1_1b_chat_v1_0_q4_0 minicpm5_1b_q4_k_m
+          all_minilm_l6_v2_q4_k_m embeddinggemma2_q8_0 needle2_cq2
+          >> "$GITHUB_OUTPUT"
+
+      - name: Restore the small pure-Java fixtures
+        id: restore-small-fixtures
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ steps.small-fixtures.outputs.paths }}
+          key: ${{ steps.small-fixtures.outputs.key }}
 
       - name: Download pure-Java model fixtures
         working-directory: models
@@ -116,6 +133,13 @@ jobs:
           :backend-java:downloadLayaBf16Model
           --no-daemon
           --stacktrace
+
+      - name: Save the small pure-Java fixtures (main only)
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore-small-fixtures.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ steps.small-fixtures.outputs.paths }}
+          key: ${{ steps.small-fixtures.outputs.key }}
 
       # Laya is published, catalogued and qualified, and until this step no CI job ran any of its
       # gates: its tests read ~/.jvllm/models directly and skip when the weights are absent, which

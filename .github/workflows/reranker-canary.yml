@@ -98,17 +98,23 @@ jobs:
         uses: ./models/.github/actions/warm-gradle
         with:
           working-directory: models
-      - name: Cache the pinned reranker fixture
-        uses: actions/cache@v5
+      # The canary's two fixtures, keyed on their pinned SHA-256s (scripts/fixture-cache-key.py).
+      # This job is the only one that saves this key, and only from main; model-integration.yml
+      # restores the same key. See verifyGithubWorkflows for the cache rules and budget.
+      - name: Fixture cache key (canary fixtures)
+        id: canary-fixtures
+        run: >
+          python3 -I scripts/fixture-cache-key.py
+          backend-java/src/test/resources/model-fixtures.properties
+          canary-fixtures
+          ms_marco_minilm_l6_v2_q4_k_imatrix_g7c_f7 qwen3_0_6b_q4_0
+          >> "$GITHUB_OUTPUT"
+      - name: Restore the canary fixtures
+        id: restore-canary-fixtures
+        uses: actions/cache/restore@v5
         with:
-          path: ~/.jvllm/models/ms-marco-MiniLM-L-6-v2-q4_k-imatrix-g7c-f7.gguf
-          # Keyed on the fixture's registered sha256, so a re-pin invalidates it.
-          key: reranker-canary-fixture-0752a92bc33289f3fe230d1a33cce471f1a7fe1c8d5a491ca7fff6b068b0fc83
-      - name: Cache the pinned greedy-output fixture
-        uses: actions/cache@v5
-        with:
-          path: ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
-          key: reranker-canary-fixture-da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4
+          path: ${{ steps.canary-fixtures.outputs.paths }}
+          key: ${{ steps.canary-fixtures.outputs.key }}
       - name: Quality canary - pinned equivalence tests on this build
         # Tokens against the pinned reference, determinism, ONNX scale and ordering, and
         # batch-equals-sequential, on the real model. These are the tests that would have failed
@@ -127,6 +133,12 @@ jobs:
           -Pcanary.inconclusive=report
           ${{ github.event.inputs.baselineVersion != '' && format('-Pcanary.baselineVersion={0}', github.event.inputs.baselineVersion) || '' }}
           ${{ github.event.inputs.injectSlowdown != '' && format('-Pcanary.injectSlowdown={0}', github.event.inputs.injectSlowdown) || '' }}
+      - name: Save the canary fixtures (main only)
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore-canary-fixtures.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ steps.canary-fixtures.outputs.paths }}
+          key: ${{ steps.canary-fixtures.outputs.key }}
       - name: Upload canary summary and reports
         if: always()
         uses: actions/upload-artifact@v7
