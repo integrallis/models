@@ -10,11 +10,20 @@ All notable changes to models are documented here.
   own yes/no rank head: llama.cpp's rank pooling for `qwen3` (`pooling_type = 4`, labels
   `["yes", "no"]`, `cls.output.weight [width, 2]`, the GGUF's `tokenizer.chat_template.rerank`).
   The score is `P(yes)`, the value `llama-server /rerank` returns. `scoreBatch` prefills the shared
-  query prompt once and resumes from it per document. On Qwen3-Reranker-0.6B Q8_0 against
-  llama.cpp `2836c22f` on 18 fixed pairs: token IDs identical, largest score difference 0.0167
-  (bound 0.02), rank order identical, and resumed scores bit-identical to fresh-session scores
-  (`benchmark-results/reranking/qwen3-reranker-0.6b-q8_0`). Only `qwen3` is accepted; a pair
-  longer than the context is refused, not truncated. Nothing routes to it yet (#355).
+  query prompt once and resumes from it per document, and resumed scores are bit-identical to
+  fresh-session scores. Measured against llama.cpp `2836c22f` on Qwen3-Reranker-0.6B Q8_0
+  (`benchmark-results/reranking/qwen3-reranker-0.6b-q8_0`):
+  - **Frozen protocol, 18 pairs:** token IDs identical, rank order identical, and every
+    |ΔP(yes)| within the pre-registered 0.02.
+  - **Post-hoc review probe, 54 pairs:** that 0.02 bound fails on mid-range scores, with 4 of the
+    11 mid-range pairs above it and a largest difference of 0.0435. Rank order is identical on 8
+    of 9 queries.
+  - **Against the unquantized model in float32, on all 72 pairs, in logit space:** our mean
+    yes/no margin error is 0.126 and llama.cpp's is 0.143. The gap between the two runtimes is
+    two rounding paths through the same quantized weights.
+
+  Only `qwen3` is accepted, and a pair longer than the context is refused, not truncated. Nothing
+  routes to it yet (#355).
 - `ChatTemplate.MUSE_GLIMMER` (`muse-glimmer`) and `MUSE_GLIMMER_ANSWER`
   (`muse-glimmer-answer`) render Muse Glimmer 1.5's own chat template. On six conversations they
   match it byte for byte, rendered by Jinja2 without the date line and with the tokenizer

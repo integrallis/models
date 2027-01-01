@@ -1342,13 +1342,24 @@ tasks.register<Test>("qwen3RerankerIntegrationTest") {
         includeTestsMatching("com.integrallis.models.backend.purejava.Qwen3RerankerModelFixtureIntegrationTest")
     }
     dependsOn(tasks.named("downloadQwen3Reranker06BQ80Model"))
+    // Real GGUFs the loader must refuse: a qwen3 generator (no pooling type), a qwen3 embedder
+    // (pooling type 3) and a BERT cross-encoder.
+    dependsOn(
+        tasks.named("downloadQwen306BQ40Model"),
+        tasks.named("downloadQwen3Embedding06BQ80Model"),
+        tasks.named("downloadMsMarcoMiniLmL6V2RerankerModel"),
+    )
     jvmArgs("--add-modules", "jdk.incubator.vector")
     extensions.configure<JacocoTaskExtension> { isEnabled = false }
     outputs.upToDateWhen { false }
     maxParallelForks = 1
     maxHeapSize = "3g"
     val report = providers.systemProperty("models.qwen3Reranker.report")
-    doFirst { report.orNull?.let { systemProperty("models.qwen3Reranker.report", it) } }
+    val margins = providers.systemProperty("models.qwen3Reranker.margins")
+    doFirst {
+        report.orNull?.let { systemProperty("models.qwen3Reranker.report", it) }
+        margins.orNull?.let { systemProperty("models.qwen3Reranker.margins", it) }
+    }
 }
 
 // GLiNER2 base v1 entity extraction (#542's parity row): the snapshot is four pinned fixture

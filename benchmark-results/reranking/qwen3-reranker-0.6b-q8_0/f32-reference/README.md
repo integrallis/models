@@ -59,6 +59,47 @@ measured in the frozen run and the probe. So the arms differ only in numerics.
 which puts model downloads and oracle runs on bench hosts. It is acceptable here because the run
 is free and parity-only, with no timing, and it is recorded as such.
 
-## Results
+## Results (2027-01-01)
 
-Written after the run, from the committed raw files.
+**Primary rule: our Q8_0 path is at least as close to the unquantized model as llama.cpp's.** Its
+mean |Δm| is 0.1258, and llama.cpp's is 0.1433. Below is the head of `comparison.md`, which
+`compare.py` generates from `reference-margins.json`, `models-margins.json` and the three
+`llama-server-rerank.json` files. The full per-pair table is in `comparison.md`.
+
+Pairs: 72. Both Q8_0 arms finite on 72; llama.cpp P exactly 0 or 1 on 0 [].
+
+| arm | mean abs(m - m_ref) | max abs(m - m_ref) | queries in the reference's exact order |
+|---|---:|---:|---:|
+| Models (ours), Q8_0 | 0.1258 | 0.4313 | 10 of 12 |
+| llama.cpp, Q8_0 | 0.1433 | 0.4059 | 11 of 12 |
+
+Queries not in the reference's exact order (swapped pairs, with each arm's and the reference's margins):
+- Models, probe / best way to learn a new programming language: docs 1/5: ref -7.385 vs -7.533 (gap 0.148), Models -7.408 vs -7.277; docs 3/5: ref -7.349 vs -7.533 (gap 0.184), Models -7.291 vs -7.277
+- Models, probe / symptoms of vitamin D deficiency: docs 0/4: ref -3.399 vs -3.682 (gap 0.283), Models -3.468 vs -3.413
+- llama.cpp, probe / symptoms of vitamin D deficiency: docs 0/4: ref -3.399 vs -3.682 (gap 0.283), llama.cpp -3.541 vs -3.441
+
+Primary (frozen): ours 0.1258 vs 1.10 x llama.cpp 0.1433 = 0.1576 -> AT LEAST AS CLOSE AS llama.cpp.
+Tripwire (set after the review; not evidence): max abs(m_ours - m_llama.cpp) = 0.3384, bound 0.5 -> within.
+
+What the numbers show, and do not show:
+- **Which path is closer.** On mean error ours is closer, by 0.018 logits. On the single worst
+  pair it is not: 0.431 against llama.cpp's 0.406. On exact rank order it keeps one fewer query in
+  the reference's order, 10 of 12 against 11 of 12. Every swap, on either side, is between
+  documents whose reference margins differ by 0.15 to 0.28 logits. Those are near-ties relative to
+  the 0.13 to 0.14 mean error each Q8_0 path carries.
+- **Attribution.** Both Q8_0 paths miss the unquantized model by about the same amount, 0.13 to
+  0.14 logits on average and up to about 0.4. So most of the post-hoc |ΔP| against llama.cpp on
+  mid-range pairs is two different rounding paths through the same quantized weights. It is not a
+  defect on either side. This fits the reviewer's reading: ggml quantizes activations to Q8_0
+  inside its matmuls, and we do not. That mechanism is an explanation; this run did not isolate it.
+- **Margin path and heads.** `head_rows_check.py` confirms that `cls.output.weight` rows 0 and 1
+  are byte-identical to the `token_embd` rows of `yes` (9693) and `no` (2152), the IDs
+  Transformers reports. So the reference reads exactly the two logits the rank head computes.
+  `everyMarginIsTheLogitOfItsScore` pins that our margin is read on `score()`'s path.
+- **Tripwire.** |m_ours - m_llama.cpp| reaches at most 0.338 on these 72 pairs, inside the 0.5
+  tripwire. The tripwire was set with the review's spread in view, as the protocol says.
+- **Not shown:** anything about retrieval quality, on any dataset, or about speed.
+
+Environment: the shared laptop, run locally (see above). The reference environment is Python 3.11,
+torch 2.2.2, transformers 4.51.3 and numpy < 2, with the checkpoint's SHA-256 recorded in
+`reference-margins.json`.

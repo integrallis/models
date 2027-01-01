@@ -109,6 +109,45 @@ One prefill of the whole prompt against prefix-then-document: 18 of 18 pairs bit
 Environment: the shared i7-9750H laptop (`build.txt`), pure-Java backend through
 `PureJavaBackend.load(Path)`. No timing was taken or is claimed.
 
+## Amendment (2027-01-01): post-hoc probe, and an unquantized reference
+
+**The frozen result and the post-hoc result, side by side.** Neither replaces the other.
+
+| | pairs | max \|ΔP(yes)\| vs llama.cpp | pairs over 0.02 | rank order identical to llama.cpp |
+| --- | ---: | ---: | ---: | --- |
+| frozen protocol (above) | 18 | 0.0167 | 0 | 3 of 3 queries |
+| post-hoc probe, #583 review (`posthoc-probe/`) | 54 | 0.0435 | 4 (of the 11 mid-range pairs) | 8 of 9 queries; the one miss swaps documents llama.cpp scores 0.0005 to 0.0007, gaps 1.1e-4 and 1.5e-4 |
+
+**The 0.02 probability bound fails on mid-range pairs, and that failure is a result.** The frozen
+set had one mid-range score. The probe had 11, with llama.cpp's P between 0.1 and 0.9, and 4 of
+them exceed the bound. The bound was too tight for a probability near 0.5, where a small logit
+difference moves P the most. It is no longer used as the llama.cpp parity criterion; see the
+logit-space tripwire below.
+
+- **Probe provenance.** The reviewer ran 54 new pairs through the same `llama-server` binary
+  (`build.txt`), using `oracle.py`. Their raw responses, token IDs and server logs are committed
+  under `posthoc-probe/probe` and `posthoc-probe/probe2`, together with their result table
+  (`review-probe-out.tsv`) and the refusal checks (`review-refusals.txt`). The figures in the
+  table above are re-derived from those raw files and our margins by `posthoc-probe/summarize.py`
+  (output: `posthoc-probe/summary.txt`). The home directory in
+  the server's echoed `model` path is replaced by `~`.
+- **Attribution: `f32-reference/`.** This is a separately frozen protocol (committed in 3dcf2d0b
+  before any reference score), comparing both Q8_0 paths with the unquantized
+  Qwen3-Reranker-0.6B in float32 on all 72 pairs, in logit space.
+  - Our mean |Δm| is 0.126, and llama.cpp's is 0.143, so ours is at least as close.
+  - Both paths are about 0.13 to 0.14 logits off on average. The gap between them is two rounding
+    paths through the same quantized weights, not a defect in either.
+  - The full result, including where ours is worse (the worst pair, and one more query out of the
+    reference's exact order), is in `f32-reference/README.md`.
+- **Logit-space tripwire** for future runs of the llama.cpp parity gate: |m_ours - m_llama.cpp|
+  <= 0.5 on every pair. The largest is 0.338 on the 72 pairs. It was set after the review's spread
+  was known, so it is a regression tripwire, not evidence of parity.
+
+**Where the oracle runs happened.** `docs/CAMPAIGN-RUNBOOK.md` puts model downloads and oracle
+runs on bench hosts, not the Mac. Every oracle run here (llama-server, the reviewer's probe, and
+the Transformers reference) ran locally on the shared laptop. That exception is acceptable because
+the work is free and parity-only: no timing was taken and none is claimed.
+
 ## Reproduce
 
 ```bash

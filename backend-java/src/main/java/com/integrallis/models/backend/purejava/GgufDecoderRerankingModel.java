@@ -163,6 +163,11 @@ public final class GgufDecoderRerankingModel implements RerankingModel {
     Objects.requireNonNull(query, "query");
     Objects.requireNonNull(document, "document");
     checkOpen();
+    return checkedScore(probabilityOfYes(freshHiddenState(query, document), yesRow, noRow));
+  }
+
+  /** The final hidden state {@link #score} reads, computed the same way on a fresh session. */
+  private float[] freshHiddenState(String query, String document) {
     int[] prefix = tokenizer.encode(template.prefix(query));
     int[] tokens = tokenizer.encode(template.pair(query, document));
     int split = split(prefix, tokens);
@@ -170,8 +175,17 @@ public final class GgufDecoderRerankingModel implements RerankingModel {
       if (split > 0) {
         backend.prefillHiddenState(session, Arrays.copyOf(tokens, split), 0);
       }
-      return scoreSuffix(session, tokens, split);
+      return suffixHiddenState(session, tokens, split);
     }
+  }
+
+  /**
+   * {@code logit(yes) - logit(no)} for one pair, on the path {@link #score} takes: the quantity the
+   * unquantized-reference comparison is stated in (#583 review).
+   */
+  synchronized double margin(String query, String document) {
+    checkOpen();
+    return margin(freshHiddenState(query, document), yesRow, noRow);
   }
 
   /** Scores documents in caller order, prefilling the shared query prompt once. */
@@ -238,14 +252,34 @@ public final class GgufDecoderRerankingModel implements RerankingModel {
   }
 
   private double scoreSuffix(InferenceSession session, int[] tokens, int split) {
-    float[] hidden =
-        backend.prefillHiddenState(
-            session, Arrays.copyOfRange(tokens, split, tokens.length), split);
-    double score = probabilityOfYes(hidden, yesRow, noRow);
+    return checkedScore(probabilityOfYes(suffixHiddenState(session, tokens, split), yesRow, noRow));
+  }
+
+  private float[] suffixHiddenState(InferenceSession session, int[] tokens, int split) {
+    return backend.prefillHiddenState(
+        session, Arrays.copyOfRange(tokens, split, tokens.length), split);
+  }
+
+  private static double checkedScore(double score) {
     if (!Double.isFinite(score)) {
       throw new IllegalStateException("reranking model returned a non-finite score: " + score);
     }
     return score;
+  }
+
+  /** {@code yes . h - no . h}, accumulated in double as {@link #probabilityOfYes} does. */
+  static double margin(float[] hidden, float[] yes, float[] no) {
+    if (hidden.length != yes.length || hidden.length != no.length) {
+      throw new IllegalArgumentException(
+          "hidden width " + hidden.length + " does not match the rank head " + yes.length);
+    }
+    double yesLogit = 0;
+    double noLogit = 0;
+    for (int index = 0; index < hidden.length; index++) {
+      yesLogit += (double) yes[index] * hidden[index];
+      noLogit += (double) no[index] * hidden[index];
+    }
+    return yesLogit - noLogit;
   }
 
   PromptTemplate template() {

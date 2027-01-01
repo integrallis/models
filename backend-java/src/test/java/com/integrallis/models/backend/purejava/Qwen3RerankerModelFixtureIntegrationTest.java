@@ -16,6 +16,7 @@
 package com.integrallis.models.backend.purejava;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
@@ -229,6 +230,167 @@ class Qwen3RerankerModelFixtureIntegrationTest {
       }
     }
     assertThat(model.unsharedPairs()).as("pairs scored without the shared prefix").isZero();
+  }
+
+  /** The frozen set and the two post-hoc probe sets of the #583 review, by name. */
+  private static Map<String, Path[]> pairSets() {
+    Map<String, Path[]> sets = new LinkedHashMap<>();
+    sets.put(
+        "frozen",
+        new Path[] {EVIDENCE.resolve("pairs.json"), EVIDENCE.resolve("llama-server-tokens.json")});
+    for (String probe : List.of("probe", "probe2")) {
+      Path directory = EVIDENCE.resolve("posthoc-probe").resolve(probe);
+      sets.put(
+          probe,
+          new Path[] {
+            directory.resolve("candidates.json"), directory.resolve("llama-server-tokens.json")
+          });
+    }
+    return sets;
+  }
+
+  private static List<Query> queriesOf(Path file) throws IOException {
+    List<Query> result = new ArrayList<>();
+    for (Object entry : list(map(read(file)).get("queries"))) {
+      Map<String, Object> query = map(entry);
+      List<String> documents = new ArrayList<>();
+      for (Object document : list(query.get("documents"))) {
+        documents.add((String) document);
+      }
+      result.add(new Query((String) query.get("query"), List.copyOf(documents)));
+    }
+    return result;
+  }
+
+  /**
+   * The unquantized-reference comparison scores llama-server's token IDs on every arm, which is
+   * sound only if ours are the same IDs on the probe sets too.
+   */
+  @Test
+  void theProbeSetsTokenizeExactlyAsTheServerDid() throws IOException {
+    var template = templateOf(model);
+    for (Map.Entry<String, Path[]> set : pairSets().entrySet()) {
+      List<Object> served = list(map(read(set.getValue()[1])).get("pairs"));
+      int row = 0;
+      for (Query query : queriesOf(set.getValue()[0])) {
+        for (String document : query.documents()) {
+          Map<String, Object> pair = map(served.get(row++));
+          int[] expected =
+              list(pair.get("tokens")).stream().mapToInt(t -> ((Number) t).intValue()).toArray();
+          assertThat(backend(model).tokenizer().encode(template.pair(query.query(), document)))
+              .as("%s: %s", set.getKey(), query.query())
+              .containsExactly(expected);
+        }
+      }
+      assertThat(row).as(set.getKey()).isEqualTo(served.size());
+    }
+  }
+
+  /**
+   * The yes/no margin of every pair in all three sets, on {@link GgufDecoderRerankingModel#score}'s
+   * path: its logistic is the score. {@code -Dmodels.qwen3Reranker.margins=FILE} writes them, for
+   * the unquantized-reference comparison in {@code f32-reference/}.
+   */
+  @Test
+  void everyMarginIsTheLogitOfItsScore() throws IOException {
+    StringBuilder report = new StringBuilder("{\"pairs\":[");
+    int rows = 0;
+    for (Map.Entry<String, Path[]> set : pairSets().entrySet()) {
+      for (Query query : queriesOf(set.getValue()[0])) {
+        for (int index = 0; index < query.documents().size(); index++) {
+          String document = query.documents().get(index);
+          double margin = model.margin(query.query(), document);
+          double score = 1.0 / (1.0 + Math.exp(-margin));
+          if (set.getKey().equals("frozen")) {
+            // Scoring every pair twice doubles the cost; the frozen set is enough to pin that the
+            // margin is read on score()'s own path.
+            assertThat(score)
+                .as("%s %d", query.query(), index)
+                .isCloseTo(
+                    model.score(query.query(), document),
+                    org.assertj.core.api.Assertions.within(1e-12));
+          }
+          report
+              .append(rows++ == 0 ? "" : ",")
+              .append("{\"set\":")
+              .append(quote(set.getKey()))
+              .append(",\"query\":")
+              .append(quote(query.query()))
+              .append(",\"index\":")
+              .append(index)
+              .append(",\"margin\":")
+              .append(Double.toString(margin))
+              .append(",\"score\":")
+              .append(Double.toString(score))
+              .append('}');
+        }
+      }
+    }
+    report.append("]}\n");
+    assertThat(rows).isEqualTo(72);
+    String output = System.getProperty("models.qwen3Reranker.margins");
+    if (output != null) {
+      Files.writeString(Path.of(output), report.toString(), StandardCharsets.UTF_8);
+    }
+  }
+
+  @Test
+  void realGgufsWithoutTheRankContractAreRefusedAtLoad() {
+    Path generator =
+        fixture(ModelFixtureRequirement.of("hf://ggml-org/Qwen3-0.6B-GGUF").variant("q4_0"));
+    Path embedding =
+        fixture(ModelFixtureRequirement.of("hf://Qwen/Qwen3-Embedding-0.6B-GGUF").variant("q8_0"));
+    Path bert =
+        fixture(
+            ModelFixtureRequirement.of("hf://cstr/ms-marco-MiniLM-L-6-v2-GGUF")
+                .variant("q4_k_imatrix_g7c_f7"));
+
+    assertThatThrownBy(() -> GgufDecoderRerankingModel.load(generator))
+        .as("a qwen3 generator declares no pooling type")
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("no pooling type");
+    assertThatThrownBy(() -> GgufDecoderRerankingModel.load(embedding))
+        .as("a qwen3 embedder pools by last token (3), not rank (4)")
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("pooling_type must be 4 (rank): 3");
+    assertThatThrownBy(() -> GgufDecoderRerankingModel.load(bert))
+        .as("a BERT cross-encoder")
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("qwen3 only, not bert");
+  }
+
+  @Test
+  void aPairLongerThanTheContextIsRefusedAndLeavesTheModelUsable() {
+    String query = queries.get(0).query();
+    String document = queries.get(0).documents().get(0);
+    double before = model.score(query, document);
+    int window = backend(model).contextCapacity();
+    String huge = "word ".repeat(window + 1024);
+    assertThat(backend(model).tokenizer().encode(templateOf(model).pair(query, huge)).length)
+        .isGreaterThan(window);
+
+    assertThatThrownBy(() -> model.score(query, huge))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("exceeds context length");
+    assertThatThrownBy(() -> model.scoreBatch(query, List.of(document, huge)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("exceeds context length");
+
+    assertThat(Double.doubleToRawLongBits(model.score(query, document)))
+        .isEqualTo(Double.doubleToRawLongBits(before));
+    assertThat(model.scoreBatch(query, List.of(document, document)))
+        .allSatisfy(
+            score ->
+                assertThat(Double.doubleToRawLongBits(score))
+                    .isEqualTo(Double.doubleToRawLongBits(before)));
+  }
+
+  private static Path fixture(ModelFixtureRequirement requirement) {
+    return ModelFixtureRegistry.fromClasspath()
+        .resolve(requirement)
+        .orElseThrow()
+        .localPath()
+        .orElseThrow();
   }
 
   /**
