@@ -1,0 +1,38 @@
+{
+  "description": "Fixed query/document set for the Qwen3-Reranker-0.6B Q8_0 parity check against upstream llama.cpp (#355). Frozen before any score was collected.",
+  "queries": [
+    {
+      "query": "How many people live in Berlin?",
+      "documents": [
+        "Berlin has a population of 3,520,031 registered inhabitants in an area of 891.82 square kilometers.",
+        "Paris is the capital and most populous city of France.",
+        "Berlin is well known for its museums and its metropolitan area of about six million people.",
+        "Domestic cats sleep for a large part of the day.",
+        "New York City had an estimated population of 8,804,190 in 2020.",
+        "The Berlin Wall divided the city from 1961 until 1989."
+      ]
+    },
+    {
+      "query": "What causes the seasons on Earth?",
+      "documents": [
+        "Earth's seasons are caused by the 23.4 degree tilt of its rotational axis relative to its orbital plane.",
+        "(Common misconception) Many people believe seasons come from Earth being closer to the Sun in summer.",
+        "The Moon's gravity raises tides in the oceans twice a day.",
+        "Photosynthesis converts light energy into chemical energy stored in glucose.",
+        "When the Northern Hemisphere tilts toward the Sun it receives more direct sunlight,\nso days are longer and warmer.",
+        "Der Sommer ist in Deutschland die wärmste Jahreszeit."
+      ]
+    },
+    {
+      "query": "how do I reverse a linked list in java",
+      "documents": [
+        "To reverse a singly linked list iteratively, keep prev, current and next pointers and flip each node's next reference.",
+        "Java's ArrayList is backed by a resizable array.",
+        "Collections.reverse(list) reverses a java.util.List in place.",
+        "A binary search tree keeps smaller keys in the left subtree.",
+        "  Recursive reversal: reverse the rest of the list, then set head.next.next = head and head.next = null.",
+        "Linked lists allow constant-time insertion at the head."
+      ]
+    }
+  ]
+}
