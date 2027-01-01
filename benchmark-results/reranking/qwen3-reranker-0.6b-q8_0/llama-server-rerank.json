@@ -1,0 +1,164 @@
+{
+  "command": [
+    "llama-server",
+    "-m",
+    "qwen3-reranker-0.6b-q8_0.gguf",
+    "--rerank",
+    "--port",
+    "18355",
+    "--host",
+    "127.0.0.1",
+    "-c",
+    "8192",
+    "-t",
+    "4",
+    "-np",
+    "1"
+  ],
+  "queries": [
+    {
+      "request": {
+        "query": "How many people live in Berlin?",
+        "documents": [
+          "Berlin has a population of 3,520,031 registered inhabitants in an area of 891.82 square kilometers.",
+          "Paris is the capital and most populous city of France.",
+          "Berlin is well known for its museums and its metropolitan area of about six million people.",
+          "Domestic cats sleep for a large part of the day.",
+          "New York City had an estimated population of 8,804,190 in 2020.",
+          "The Berlin Wall divided the city from 1961 until 1989."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "/Users/briansam-bodden/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 582,
+          "total_tokens": 582
+        },
+        "results": [
+          {
+            "index": 0,
+            "relevance_score": 0.9990456104278564
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.9939185380935669
+          },
+          {
+            "index": 4,
+            "relevance_score": 0.0009583698119968176
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.00035755441058427095
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.00021255512547213584
+          },
+          {
+            "index": 3,
+            "relevance_score": 3.3939460990950465e-05
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "query": "What causes the seasons on Earth?",
+        "documents": [
+          "Earth's seasons are caused by the 23.4 degree tilt of its rotational axis relative to its orbital plane.",
+          "(Common misconception) Many people believe seasons come from Earth being closer to the Sun in summer.",
+          "The Moon's gravity raises tides in the oceans twice a day.",
+          "Photosynthesis converts light energy into chemical energy stored in glucose.",
+          "When the Northern Hemisphere tilts toward the Sun it receives more direct sunlight,\nso days are longer and warmer.",
+          "Der Sommer ist in Deutschland die w\u00e4rmste Jahreszeit."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "/Users/briansam-bodden/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 572,
+          "total_tokens": 572
+        },
+        "results": [
+          {
+            "index": 0,
+            "relevance_score": 0.9994194507598877
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.9670257568359375
+          },
+          {
+            "index": 4,
+            "relevance_score": 0.29402825236320496
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.0008195806294679642
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.0003012380620930344
+          },
+          {
+            "index": 3,
+            "relevance_score": 9.36982614803128e-05
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "query": "how do I reverse a linked list in java",
+        "documents": [
+          "To reverse a singly linked list iteratively, keep prev, current and next pointers and flip each node's next reference.",
+          "Java's ArrayList is backed by a resizable array.",
+          "Collections.reverse(list) reverses a java.util.List in place.",
+          "A binary search tree keeps smaller keys in the left subtree.",
+          "  Recursive reversal: reverse the rest of the list, then set head.next.next = head and head.next = null.",
+          "Linked lists allow constant-time insertion at the head."
+        ],
+        "top_n": 6
+      },
+      "response": {
+        "model": "/Users/briansam-bodden/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 579,
+          "total_tokens": 579
+        },
+        "results": [
+          {
+            "index": 0,
+            "relevance_score": 0.9992934465408325
+          },
+          {
+            "index": 2,
+            "relevance_score": 0.989847719669342
+          },
+          {
+            "index": 4,
+            "relevance_score": 0.9854288697242737
+          },
+          {
+            "index": 5,
+            "relevance_score": 0.0685412660241127
+          },
+          {
+            "index": 1,
+            "relevance_score": 0.0016532769659534097
+          },
+          {
+            "index": 3,
+            "relevance_score": 0.00020046826102770865
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -56,6 +56,68 @@ whatever the outcome. If any criterion fails, the failure is the result and is r
 directory. Whether this model earns the default reranker slot is memory#134's S4 protocol, on its
 own datasets.
 
-## Results
+## Results (2026-12-31)
 
-Written after the run, from the committed raw files; see below.
+**All four criteria pass.** The tables below are the output of `summarize.py`, which reads the
+committed `models-report.json` (written by `Qwen3RerankerModelFixtureIntegrationTest` with
+`-Dmodels.qwen3Reranker.report`) and `llama-server-rerank.json`.
+
+| query | doc | llama.cpp P(yes) | Models P(yes) | abs diff |
+|---|---:|---:|---:|---:|
+| How many people live in Berlin? | 0 | 0.999046 | 0.999019 | 0.000027 |
+| How many people live in Berlin? | 1 | 0.000358 | 0.000370 | 0.000012 |
+| How many people live in Berlin? | 2 | 0.993919 | 0.992332 | 0.001586 |
+| How many people live in Berlin? | 3 | 0.000034 | 0.000032 | 0.000002 |
+| How many people live in Berlin? | 4 | 0.000958 | 0.000948 | 0.000010 |
+| How many people live in Berlin? | 5 | 0.000213 | 0.000229 | 0.000017 |
+| What causes the seasons on Earth? | 0 | 0.999419 | 0.999367 | 0.000052 |
+| What causes the seasons on Earth? | 1 | 0.967026 | 0.969037 | 0.002011 |
+| What causes the seasons on Earth? | 2 | 0.000820 | 0.000848 | 0.000028 |
+| What causes the seasons on Earth? | 3 | 0.000094 | 0.000093 | 0.000001 |
+| What causes the seasons on Earth? | 4 | 0.294028 | 0.277318 | 0.016710 |
+| What causes the seasons on Earth? | 5 | 0.000301 | 0.000237 | 0.000064 |
+| how do I reverse a linked list in java | 0 | 0.999293 | 0.999214 | 0.000079 |
+| how do I reverse a linked list in java | 1 | 0.001653 | 0.001716 | 0.000063 |
+| how do I reverse a linked list in java | 2 | 0.989848 | 0.985817 | 0.004030 |
+| how do I reverse a linked list in java | 3 | 0.000200 | 0.000190 | 0.000010 |
+| how do I reverse a linked list in java | 4 | 0.985429 | 0.984611 | 0.000818 |
+| how do I reverse a linked list in java | 5 | 0.068541 | 0.062424 | 0.006118 |
+
+| query | llama.cpp order | Models order | identical |
+|---|---|---|---|
+| How many people live in Berlin? | [0, 2, 4, 1, 5, 3] | [0, 2, 4, 1, 5, 3] | yes |
+| What causes the seasons on Earth? | [0, 1, 4, 2, 5, 3] | [0, 1, 4, 2, 5, 3] | yes |
+| how do I reverse a linked list in java | [0, 2, 4, 5, 1, 3] | [0, 2, 4, 5, 1, 3] | yes |
+
+Pairs: 18. Max abs diff: 0.016710 (tolerance 0.02). Mean abs diff: 0.001758.
+One prefill of the whole prompt against prefix-then-document: 18 of 18 pairs bit-identical, max abs diff 0.0.
+
+- **(1) Tokens:** our prompt token IDs equal `llama-server-tokens.json` for all 18 pairs
+  (`everyPairsPromptTokensEqualTheServers`).
+- **(2) Scores:** the largest difference is 0.0167. It is on the seasons query's document 4, the only
+  score in the middle of the range. That is where a logit difference moves a probability most,
+  which is consistent with, but not shown to be, the reason. The bound was 0.02, so the margin
+  is small. A longer or harder set may exceed it, and that result would be reported as a failure of
+  this bound.
+- **(3) Order:** identical on all three queries.
+- **(4) Prefix resume:** on every pair, `scoreBatch` in caller order, reversed, and longest document
+  first gives the bits of `score` on a fresh session, and no pair fell off the shared prefix
+  (`resumingFromTheQueryPrefixGivesTheBitsOfAFreshSession`). A further check beyond the protocol:
+  one prefill of the whole prompt gives the same bits as the prefix-then-document split on all 18
+  pairs, so on this route the split does not change the arithmetic at all.
+
+Environment: the shared i7-9750H laptop (`build.txt`), pure-Java backend through
+`PureJavaBackend.load(Path)`. No timing was taken or is claimed.
+
+## Reproduce
+
+```bash
+python3 -I benchmark-results/reranking/qwen3-reranker-0.6b-q8_0/oracle.py \
+  --server ~/Code/llama.cpp/build-rerank-oracle/bin/llama-server \
+  --model ~/.jvllm/models/qwen3-reranker-0.6b-q8_0.gguf      # build per build.txt
+./gradlew :backend-java:qwen3RerankerIntegrationTest \
+  -Dmodels.qwen3Reranker.report=$PWD/benchmark-results/reranking/qwen3-reranker-0.6b-q8_0/models-report.json
+python3 -I benchmark-results/reranking/qwen3-reranker-0.6b-q8_0/summarize.py
+```
+
+`llama-server.log` is the oracle run's log, with the home directory replaced by `~`.

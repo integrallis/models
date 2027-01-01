@@ -6,6 +6,15 @@ All notable changes to models are documented here.
 
 ### Added
 
+- `GgufDecoderRerankingModel` (backend-java) scores query/document pairs with a decoder reranker's
+  own yes/no rank head: llama.cpp's rank pooling for `qwen3` (`pooling_type = 4`, labels
+  `["yes", "no"]`, `cls.output.weight [width, 2]`, the GGUF's `tokenizer.chat_template.rerank`).
+  The score is `P(yes)`, the value `llama-server /rerank` returns. `scoreBatch` prefills the shared
+  query prompt once and resumes from it per document. On Qwen3-Reranker-0.6B Q8_0 against
+  llama.cpp `2836c22f` on 18 fixed pairs: token IDs identical, largest score difference 0.0167
+  (bound 0.02), rank order identical, and resumed scores bit-identical to fresh-session scores
+  (`benchmark-results/reranking/qwen3-reranker-0.6b-q8_0`). Only `qwen3` is accepted; a pair
+  longer than the context is refused, not truncated. Nothing routes to it yet (#355).
 - `ChatTemplate.MUSE_GLIMMER` (`muse-glimmer`) and `MUSE_GLIMMER_ANSWER`
   (`muse-glimmer-answer`) render Muse Glimmer 1.5's own chat template. On six conversations they
   match it byte for byte, rendered by Jinja2 without the date line and with the tokenizer
