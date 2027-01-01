@@ -251,7 +251,7 @@ val modelFixtures =
         ),
         // 639 MB, so marked slow and left out of the ordinary integrationTest's downloads. Its own
         // task, qwen3RerankerIntegrationTest, fetches it; model-integration.yml runs that task on
-        // every pull request and caches the file (#355).
+        // every pull request and downloads it there, uncached (#355).
         modelFixture("downloadQwen3Reranker06BQ80Model", "qwen3_reranker_0_6b_q8_0"),
         modelFixture(
             "downloadGraniteEmbedding107MMultilingualQ4KMModel",
