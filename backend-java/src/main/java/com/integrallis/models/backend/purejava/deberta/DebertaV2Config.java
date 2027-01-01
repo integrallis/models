@@ -41,7 +41,11 @@ public record DebertaV2Config(
     float layerNormEpsilon,
     boolean relativeAttention,
     boolean shareAttentionKey,
-    boolean positionBiasedInput) {
+    boolean positionBiasedInput,
+    List<String> labels) {
+
+  /** The single-logit head every reranker on this graph has, for callers that name no labels. */
+  static final List<String> SINGLE_LOGIT = List.of("LABEL_0");
 
   private static final JsonFactory JSON =
       JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
@@ -58,12 +62,55 @@ public record DebertaV2Config(
     if (hiddenSize % numHeads != 0) {
       throw new IllegalArgumentException("hiddenSize must be divisible by numHeads");
     }
+    labels = List.copyOf(Objects.requireNonNull(labels, "labels"));
+    if (labels.isEmpty()) {
+      throw new IllegalArgumentException("a sequence classifier needs at least one label");
+    }
     if (!(layerNormEpsilon > 0.0f) || !Float.isFinite(layerNormEpsilon)) {
       throw new IllegalArgumentException("layerNormEpsilon must be finite and positive");
     }
     if (maxRelativePositions < 1) {
       maxRelativePositions = maxPositions;
     }
+  }
+
+  /** The previous shape, with the single-logit head; kept so existing callers compile unchanged. */
+  public DebertaV2Config(
+      int hiddenSize,
+      int intermediateSize,
+      int numLayers,
+      int numHeads,
+      int vocabSize,
+      int maxPositions,
+      int positionBuckets,
+      int maxRelativePositions,
+      int poolerHiddenSize,
+      int padTokenId,
+      float layerNormEpsilon,
+      boolean relativeAttention,
+      boolean shareAttentionKey,
+      boolean positionBiasedInput) {
+    this(
+        hiddenSize,
+        intermediateSize,
+        numLayers,
+        numHeads,
+        vocabSize,
+        maxPositions,
+        positionBuckets,
+        maxRelativePositions,
+        poolerHiddenSize,
+        padTokenId,
+        layerNormEpsilon,
+        relativeAttention,
+        shareAttentionKey,
+        positionBiasedInput,
+        SINGLE_LOGIT);
+  }
+
+  /** How many logits the classifier head produces. */
+  public int labelCount() {
+    return labels.size();
   }
 
   /** Width of one attention head. */
@@ -137,6 +184,7 @@ public record DebertaV2Config(
           case "share_att_key" -> fields.shareAttentionKey = readBoolean(parser, value, name);
           case "type_vocab_size" -> fields.typeVocabularySize = readInt(parser, value, name);
           case "vocab_size" -> fields.vocabSize = readInt(parser, value, name);
+          case "id2label" -> fields.labels = readLabels(parser, value);
           default -> parser.skipChildren();
         }
       }
@@ -177,6 +225,33 @@ public record DebertaV2Config(
       throw malformed(description + " must be numeric");
     }
     return parser.getFloatValue();
+  }
+
+  /**
+   * Reads {@code id2label} into index order. The keys must be exactly {@code 0..n-1}: a gap or a
+   * duplicate would leave a logit without a name, or a name on the wrong logit.
+   */
+  private static List<String> readLabels(JsonParser parser, JsonToken token) throws IOException {
+    require(token, JsonToken.START_OBJECT, "id2label");
+    java.util.TreeMap<Integer, String> byIndex = new java.util.TreeMap<>();
+    while (parser.nextToken() != JsonToken.END_OBJECT) {
+      String key = parser.currentName();
+      int index;
+      try {
+        index = Integer.parseInt(key);
+      } catch (NumberFormatException notAnIndex) {
+        throw malformed("id2label key is not an index: " + key);
+      }
+      String label = readString(parser, parser.nextToken(), "id2label value");
+      if (index < 0 || byIndex.put(index, label) != null) {
+        throw malformed("id2label index is negative or repeated: " + key);
+      }
+    }
+    if (byIndex.isEmpty() || byIndex.lastKey() != byIndex.size() - 1) {
+      throw malformed(
+          "id2label indices must be exactly 0.." + (byIndex.size() - 1) + ": " + byIndex.keySet());
+    }
+    return List.copyOf(byIndex.values());
   }
 
   private static boolean readBoolean(JsonParser parser, JsonToken token, String description) {
@@ -224,6 +299,7 @@ public record DebertaV2Config(
     private boolean shareAttentionKey;
     private int typeVocabularySize;
     private int vocabSize;
+    private List<String> labels;
 
     private DebertaV2Config build(boolean requireHead) {
       if ((requireHead && !architectures.equals(List.of("DebertaV2ForSequenceClassification")))
@@ -253,7 +329,20 @@ public record DebertaV2Config(
           layerNormEpsilon,
           relativeAttention,
           shareAttentionKey,
-          positionBiasedInput);
+          positionBiasedInput,
+          labels(requireHead));
+    }
+
+    private List<String> labels(boolean requireHead) {
+      if (labels != null) {
+        return labels;
+      }
+      if (requireHead) {
+        // Transformers writes id2label into every saved configuration, so its absence means the
+        // file was not written by the library whose head this reads.
+        throw malformed("sequence classifier configuration has no id2label");
+      }
+      return SINGLE_LOGIT;
     }
   }
 }

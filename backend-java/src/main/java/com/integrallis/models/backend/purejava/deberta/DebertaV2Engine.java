@@ -21,6 +21,7 @@ import com.integrallis.models.backend.purejava.tokenizer.DebertaV2Tokenizer;
 import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 
 /** Package boundary for the pure-Java DeBERTa-v2 reranking implementation. */
@@ -37,9 +38,13 @@ public final class DebertaV2Engine {
   private final DebertaV2Tokenizer tokenizer;
   private final DebertaV2ForwardPass forwardPass;
 
-  private DebertaV2Engine(DebertaV2Tokenizer tokenizer, DebertaV2ForwardPass forwardPass) {
+  private final List<String> labels;
+
+  private DebertaV2Engine(
+      DebertaV2Tokenizer tokenizer, DebertaV2ForwardPass forwardPass, List<String> labels) {
     this.tokenizer = tokenizer;
     this.forwardPass = forwardPass;
+    this.labels = labels;
   }
 
   /** Loads a supported Hugging Face DeBERTa-v2 sequence classifier. */
@@ -54,19 +59,41 @@ public final class DebertaV2Engine {
           DebertaV2Weights.load(
               new SafetensorsTensorSource(SafetensorsBundle.open(directory, arena)), config);
     }
-    return new DebertaV2Engine(tokenizer, new DebertaV2ForwardPass(config, weights));
+    return new DebertaV2Engine(
+        tokenizer, new DebertaV2ForwardPass(config, weights), config.labels());
   }
 
-  /** Scores one query-document pair. */
+  /** Scores one query-document pair with a one-logit head. */
   public double score(String query, String document) {
-    Objects.requireNonNull(query, "query");
-    Objects.requireNonNull(document, "document");
-    DebertaV2Tokenizer.TokenizedPair pair = tokenizer.encodePair(query, document);
+    return forwardPass.score(encode(query, document));
+  }
+
+  /** The head's labels, in logit order: the configuration's {@code id2label}. */
+  public List<String> labels() {
+    return List.copyOf(labels);
+  }
+
+  /** Every logit for one sentence pair, in {@link #labels()} order (#355). */
+  public float[] logits(String first, String second) {
+    return forwardPass.logits(encode(first, second));
+  }
+
+  /** The token IDs the pair is scored on, after truncation; counts nothing. */
+  public int[] tokens(String first, String second) {
+    Objects.requireNonNull(first, "first");
+    Objects.requireNonNull(second, "second");
+    return tokenizer.encodePair(first, second).tokens().clone();
+  }
+
+  private int[] encode(String first, String second) {
+    Objects.requireNonNull(first, "first");
+    Objects.requireNonNull(second, "second");
+    DebertaV2Tokenizer.TokenizedPair pair = tokenizer.encodePair(first, second);
     if (pair.droppedTokens() > 0) {
       truncatedPairs.incrementAndGet();
       droppedTokens.addAndGet(pair.droppedTokens());
     }
-    return forwardPass.score(pair.tokens());
+    return pair.tokens();
   }
 
   /**

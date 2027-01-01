@@ -316,7 +316,8 @@ public final class DebertaV2Tokenizer {
     String type = null;
     String replacement = null;
     String prependScheme = null;
-    boolean addPrefixSpace = false;
+    Boolean addPrefixSpace = null;
+    Boolean split = null;
     while (parser.nextToken() != JsonToken.END_OBJECT) {
       require(parser.currentToken(), JsonToken.FIELD_NAME, "Metaspace field");
       String name = parser.currentName();
@@ -325,14 +326,36 @@ public final class DebertaV2Tokenizer {
         case "add_prefix_space" -> addPrefixSpace = readBoolean(parser, value, name);
         case "prepend_scheme" -> prependScheme = readString(parser, value, name);
         case "replacement" -> replacement = readString(parser, value, name);
+        case "split" -> split = readBoolean(parser, value, name);
         case "type" -> type = readString(parser, value, name);
         default -> parser.skipChildren();
       }
     }
+    return metaspaceSupported(type, replacement, prependScheme, addPrefixSpace, split);
+  }
+
+  /**
+   * Whether a Metaspace pre-tokenizer is the one this tokenizer implements: prepend {@code ▁}
+   * always, then split on it.
+   *
+   * <p>Two spellings of that configuration exist. Older files write {@code add_prefix_space: true}
+   * and no {@code split}; newer ones drop {@code add_prefix_space} and write {@code split: true}.
+   * tokenizers 0.20.3 reads both, and a missing {@code split}, as {@code {prepend_scheme: always,
+   * split: true}}, and it pre-tokenizes them identically. {@code split: false} pre-tokenizes
+   * differently, and it refuses {@code add_prefix_space: false} beside {@code always}. Measured in
+   * {@code benchmark-results/nli/nli-deberta-v3-xsmall/metaspace_check.txt} (#355).
+   */
+  static boolean metaspaceSupported(
+      String type,
+      String replacement,
+      String prependScheme,
+      Boolean addPrefixSpace,
+      Boolean split) {
     return "Metaspace".equals(type)
         && "▁".equals(replacement)
         && "always".equals(prependScheme)
-        && addPrefixSpace;
+        && !Boolean.FALSE.equals(addPrefixSpace)
+        && !Boolean.FALSE.equals(split);
   }
 
   private static String readString(JsonParser parser, JsonToken token, String description)

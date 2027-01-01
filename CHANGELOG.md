@@ -6,6 +6,13 @@ All notable changes to models are documented here.
 
 ### Added
 
+- `SafetensorsPairClassifier` (backend-java) loads a `DebertaV2ForSequenceClassification`
+  checkpoint with any number of labels. `labels()` is the configuration's `id2label` in index
+  order, and `logits(first, second)` returns one raw logit per label. On
+  cross-encoder/nli-deberta-v3-xsmall (three labels) against Transformers 4.46.3, over 13 fixed
+  pairs: token IDs identical (truncation included), largest logit difference 3.34e-06 (bound
+  0.001), and predictions identical (`benchmark-results/nli/nli-deberta-v3-xsmall`). The one-logit
+  reranker's scores are bit-identical to origin/main's (#355).
 - `GgufDecoderRerankingModel` (backend-java) scores query/document pairs with a decoder reranker's
   own yes/no rank head: llama.cpp's rank pooling for `qwen3` (`pooling_type = 4`, labels
   `["yes", "no"]`, `cls.output.weight [width, 2]`, the GGUF's `tokenizer.chat_template.rerank`).
@@ -45,6 +52,12 @@ All notable changes to models are documented here.
 
 ### Changed
 
+- `SafetensorsRerankingModel.load` refuses a DeBERTa-v2 checkpoint with more than one label,
+  naming its labels, instead of scoring its first logit: an NLI model would have ranked by
+  "contradiction" and looked like a working reranker. The DeBERTa-v2 tokenizer accepts the newer
+  `tokenizers` spelling of its Metaspace pre-tokenizer, `{prepend_scheme: always, split: true}`
+  without `add_prefix_space`, which tokenizers 0.20.3 reads and pre-tokenizes identically to the
+  older one; `split: false` is still refused (#355).
 - The documented ModelJars version is 0.1.86, the release Maven Central serves; it was 0.1.85.
 
 ## [0.5.28] - 2026-12-28

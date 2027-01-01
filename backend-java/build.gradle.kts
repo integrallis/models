@@ -1386,6 +1386,42 @@ val gliner2BaseDownloads =
         }
     }
 
+// #355: the N-label DeBERTa head on cross-encoder/nli-deberta-v3-xsmall (three labels), against the
+// committed Transformers reference in benchmark-results/nli/nli-deberta-v3-xsmall. Three pinned
+// fixture entries install into one directory (283 MB of weights), so only this task fetches them.
+val nliDebertaFixtureIds =
+    listOf("nli_deberta_v3_xsmall_model", "nli_deberta_v3_xsmall_config", "nli_deberta_v3_xsmall_tokenizer")
+val nliDebertaDownloads =
+    nliDebertaFixtureIds.map { id ->
+        tasks.register<JavaExec>(
+            "download" + id.split('_').joinToString("") { part -> part.replaceFirstChar(Char::uppercase) },
+        ) {
+            description = "Download and verify the pinned $id test fixture"
+            group = "model acquisition"
+            dependsOn(tasks.named("testClasses"))
+            classpath = sourceSets["test"].runtimeClasspath
+            mainClass.set("com.integrallis.models.backend.purejava.fixture.ModelFixtureInstallerCli")
+            args(id)
+        }
+    }
+
+tasks.register<Test>("nliDebertaIntegrationTest") {
+    description = "Verify the N-label DeBERTa head on NLI DeBERTa v3 xsmall against Transformers"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("model-fixture") }
+    filter { includeTestsMatching("*.NliDebertaV3XsmallModelFixtureIntegrationTest") }
+    dependsOn(nliDebertaDownloads)
+    jvmArgs("--add-modules", "jdk.incubator.vector")
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    outputs.upToDateWhen { false }
+    maxParallelForks = 1
+    maxHeapSize = "3g"
+    val report = providers.systemProperty("models.nliDeberta.report")
+    doFirst { report.orNull?.let { systemProperty("models.nliDeberta.report", it) } }
+}
+
 tasks.register<Test>("glinerEntityExtractionIntegrationTest") {
     description = "Replay the GLiNER2 base v1 parity predictions through the public extraction API"
     group = "verification"

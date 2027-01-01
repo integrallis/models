@@ -36,7 +36,20 @@ public final class SafetensorsRerankingModel implements RerankingModel {
   public static SafetensorsRerankingModel load(Path directory) {
     Objects.requireNonNull(directory, "directory");
     try {
-      return new SafetensorsRerankingModel(DebertaV2Engine.load(directory));
+      DebertaV2Engine engine = DebertaV2Engine.load(directory);
+      if (engine.labels().size() != 1) {
+        // Scoring logit 0 of an N-label head would rank by one class (for an NLI model,
+        // "contradiction") and look like a working reranker (#355).
+        throw new IllegalArgumentException(
+            "a reranker reads one logit, but "
+                + directory
+                + " is a sequence classifier with "
+                + engine.labels().size()
+                + " labels "
+                + engine.labels()
+                + "; load it with SafetensorsPairClassifier");
+      }
+      return new SafetensorsRerankingModel(engine);
     } catch (IOException failure) {
       throw new UncheckedIOException("Failed to load reranking model: " + directory, failure);
     }
