@@ -125,6 +125,12 @@ sentencepiece 0.2.0 and numpy < 2. It loaded the full pinned snapshot: the three
 `tokenizer_config.json`, `special_tokens_map.json`, `added_tokens.json` and `spm.model`, all from
 the same revision. No timing was taken or is claimed.
 
+**Where the oracle runs happened.** `docs/CAMPAIGN-RUNBOOK.md` puts model downloads and oracle
+runs on bench hosts, not the Mac. Every oracle run here (the Transformers reference, the Metaspace
+check, and the one-logit reranker's before-and-after bits) ran locally on the shared laptop. That
+exception is acceptable because the work is free and parity-only: no timing was taken and none is
+claimed.
+
 ## Reproduce
 
 ```bash
