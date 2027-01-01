@@ -55,8 +55,15 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 20
-          cache: npm
-          cache-dependency-path: models/docs/package-lock.json
+
+      # npm's cache (#587): restored here, saved only by docs.yml on a push to main. setup-node's own
+      # `cache: npm` saved from every pull request, which the Actions cache rules forbid.
+      - name: Restore the npm cache
+        id: restore-npm
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.npm
+          key: npm-docs-${{ hashFiles('models/docs/package-lock.json') }}
 
       - name: Build + Test
         run: ./gradlew spotlessCheck build -x :docs:build
@@ -66,6 +73,9 @@ jobs:
 
       - name: Setup uv
         uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+        with:
+          # Its default cache saves from every pull request (#587); the uv cache here is about 18 MiB.
+          enable-cache: false
 
       - name: Test Python RAG baseline
         run: |
