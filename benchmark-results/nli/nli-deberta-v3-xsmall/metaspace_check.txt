@@ -1,0 +1,10 @@
+tokenizers 0.20.3
+ACCEPTED  add_prefix_space true, prepend always (mxbai) -> canonical {"type": "Metaspace", "replacement": "▁", "prepend_scheme": "always", "split": true}
+ACCEPTED  prepend always, split true (nli) -> canonical {"type": "Metaspace", "replacement": "▁", "prepend_scheme": "always", "split": true}
+ACCEPTED  prepend always, no split key -> canonical {"type": "Metaspace", "replacement": "▁", "prepend_scheme": "always", "split": true}
+ACCEPTED  prepend always, split false -> canonical {"type": "Metaspace", "replacement": "▁", "prepend_scheme": "always", "split": false}
+REFUSED   add_prefix_space false, prepend always - data did not match any variant of untagged enum PyPreTokenizerTypeWrapper at line 1 column 214
+EQUAL   add_prefix_space true, prepend always (mxbai)
+EQUAL   prepend always, split true (nli)
+EQUAL   prepend always, no split key
+DIFFERS prepend always, split false

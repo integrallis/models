@@ -1,0 +1,57 @@
+{
+  "description": "Fixed premise/hypothesis set for the N-label DeBERTa head parity check against Hugging Face Transformers (#355). Frozen before any score was collected. The last pair exceeds 512 tokens on purpose, to compare truncation.",
+  "pairs": [
+    {
+      "premise": "A man is playing a guitar on stage.",
+      "hypothesis": "A man is performing music."
+    },
+    {
+      "premise": "A man is playing a guitar on stage.",
+      "hypothesis": "The stage is empty."
+    },
+    {
+      "premise": "A man is playing a guitar on stage.",
+      "hypothesis": "The man is a famous musician."
+    },
+    {
+      "premise": "The user moved to Berlin in March 2024.",
+      "hypothesis": "The user lives in Berlin."
+    },
+    {
+      "premise": "The user moved to Berlin in March 2024.",
+      "hypothesis": "The user has never lived in Germany."
+    },
+    {
+      "premise": "The user moved to Berlin in March 2024.",
+      "hypothesis": "The user works as a nurse."
+    },
+    {
+      "premise": "My favourite colour is blue.",
+      "hypothesis": "My favourite colour is green."
+    },
+    {
+      "premise": "I stopped drinking coffee last year.",
+      "hypothesis": "I drink coffee every morning."
+    },
+    {
+      "premise": "The meeting was moved from Tuesday to Thursday.",
+      "hypothesis": "The meeting is on Thursday."
+    },
+    {
+      "premise": "(Note) Prices rose 3% in Q2; wages were flat.",
+      "hypothesis": "Real wages fell in Q2."
+    },
+    {
+      "premise": "Die Katze schl\u00e4ft auf dem Sofa.",
+      "hypothesis": "An animal is resting."
+    },
+    {
+      "premise": "  The server restarted twice overnight.\nNo data was lost.",
+      "hypothesis": "Data was lost during the restarts."
+    },
+    {
+      "premise": "The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members. The committee reviewed the annual budget line by line and recorded every objection raised by the members.",
+      "hypothesis": "The committee reviewed the budget."
+    }
+  ]
+}

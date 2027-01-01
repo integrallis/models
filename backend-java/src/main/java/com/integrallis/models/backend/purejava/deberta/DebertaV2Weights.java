@@ -157,9 +157,10 @@ final class DebertaV2Weights {
         withHead ? matrix(source, "pooler.dense.weight", config.poolerHiddenSize(), dim) : null,
         withHead ? vector(source, "pooler.dense.bias", config.poolerHiddenSize()) : null,
         withHead
-            ? matrix(source, "classifier.weight", 1, config.poolerHiddenSize()).values()
+            ? matrix(source, "classifier.weight", config.labelCount(), config.poolerHiddenSize())
+                .values()
             : null,
-        withHead ? vector(source, "classifier.bias", 1) : null);
+        withHead ? vector(source, "classifier.bias", config.labelCount()) : null);
   }
 
   Matrix wordEmbeddings() {

@@ -194,6 +194,17 @@ jobs:
           --no-daemon
           --stacktrace
 
+      # #355: the N-label DeBERTa head on cross-encoder/nli-deberta-v3-xsmall against the committed
+      # Transformers reference: labels, tokens (truncation included), every logit, predictions, and
+      # the one-logit reranker's refusal of a three-label checkpoint.
+      - name: Run NLI DeBERTa N-label head parity tests
+        working-directory: models
+        run: >
+          ./gradlew
+          :backend-java:nliDebertaIntegrationTest
+          --no-daemon
+          --stacktrace
+
       - name: Run MS MARCO MiniLM reranker equivalence tests
         working-directory: models
         run: >

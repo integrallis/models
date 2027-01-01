@@ -93,7 +93,36 @@ final class DebertaV2ForwardPass {
     this.relativeProjections = prepareRelativeProjections();
   }
 
+  /** The single logit of a one-label head, computed exactly as before the N-label head existed. */
   synchronized double score(int[] tokens) {
+    if (config.labelCount() != 1) {
+      throw new IllegalStateException(
+          "score() reads a one-logit head; this classifier has " + config.labelCount() + " labels");
+    }
+    pool(tokens);
+    return VectorUtil.dotProduct(pooled, weights.classifierWeight()) + weights.classifierBias()[0];
+  }
+
+  /**
+   * Every logit of the classifier head, in label order (#355): {@code classifier.weight} row {@code
+   * i} against the pooled state, plus {@code classifier.bias[i]}.
+   */
+  synchronized float[] logits(int[] tokens) {
+    pool(tokens);
+    int width = pooled.length;
+    float[] weight = weights.classifierWeight();
+    float[] logits = new float[config.labelCount()];
+    for (int label = 0; label < logits.length; label++) {
+      float sum = 0f;
+      for (int column = 0; column < width; column++) {
+        sum += pooled[column] * weight[label * width + column];
+      }
+      logits[label] = sum + weights.classifierBias()[label];
+    }
+    return logits;
+  }
+
+  private void pool(int[] tokens) {
     Objects.requireNonNull(tokens, "tokens");
     if (tokens.length == 0 || tokens.length > config.maxPositions()) {
       throw new IllegalArgumentException(
@@ -103,7 +132,6 @@ final class DebertaV2ForwardPass {
     projectSingle(pooled, hidden, 0, weights.pooler());
     addBias(pooled, 1, pooled.length, weights.poolerBias());
     TensorOps.geluErf(pooled, 0, pooled, 0, pooled.length);
-    return VectorUtil.dotProduct(pooled, weights.classifierWeight()) + weights.classifierBias()[0];
   }
 
   synchronized float[][] encode(int[] tokens, int[] positions) {
