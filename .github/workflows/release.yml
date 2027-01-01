@@ -226,8 +226,15 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 20
-          cache: npm
-          cache-dependency-path: models/docs/package-lock.json
+
+      # npm's cache (#587): restored here, saved only by docs.yml on a push to main. setup-node's own
+      # `cache: npm` saved from every pull request, which the Actions cache rules forbid.
+      - name: Restore the npm cache
+        id: restore-npm
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.npm
+          key: npm-docs-${{ hashFiles('models/docs/package-lock.json') }}
 
       - name: Build, test, and stage artifacts
         run: >
