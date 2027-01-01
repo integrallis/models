@@ -135,7 +135,7 @@ jobs:
           --stacktrace
 
       - name: Save the small pure-Java fixtures (main only)
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore-small-fixtures.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/fixture-cache-budget')) && steps.restore-small-fixtures.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v5
         with:
           path: ${{ steps.small-fixtures.outputs.paths }}

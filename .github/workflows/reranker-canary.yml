@@ -134,7 +134,7 @@ jobs:
           ${{ github.event.inputs.baselineVersion != '' && format('-Pcanary.baselineVersion={0}', github.event.inputs.baselineVersion) || '' }}
           ${{ github.event.inputs.injectSlowdown != '' && format('-Pcanary.injectSlowdown={0}', github.event.inputs.injectSlowdown) || '' }}
       - name: Save the canary fixtures (main only)
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore-canary-fixtures.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/fixture-cache-budget')) && steps.restore-canary-fixtures.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v5
         with:
           path: ${{ steps.canary-fixtures.outputs.paths }}
