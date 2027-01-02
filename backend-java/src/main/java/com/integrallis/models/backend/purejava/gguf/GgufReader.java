@@ -17,7 +17,10 @@ package com.integrallis.models.backend.purejava.gguf;
 
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
@@ -141,27 +144,69 @@ public final class GgufReader {
       return value;
     }
 
-    /** Reads a GGUF string: u64 length prefix followed by UTF-8 bytes. */
+    /**
+     * Reads a GGUF string: u64 length prefix followed by UTF-8 bytes. Invalid UTF-8 decodes to
+     * U+FFFD, as llama.cpp copies string values without validating them (gguf.cpp:325-340) and
+     * byte-level vocabularies store token pieces that are not whole UTF-8 sequences. Keys and
+     * tensor names go through {@link #readStrictString} instead.
+     */
     public String readString() {
+      return new String(readStringBytes(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Reads a GGUF string that must be valid UTF-8, such as a metadata key or a tensor name, where
+     * a lossy decode could make two different byte strings compare equal.
+     *
+     * @param description what the string is, for the error message
+     */
+    String readStrictString(String description) {
+      byte[] bytes = readStringBytes();
+      try {
+        return StandardCharsets.UTF_8
+            .newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes))
+            .toString();
+      } catch (CharacterCodingException invalid) {
+        throw new MalformedGgufException(description + " is not valid UTF-8", invalid);
+      }
+    }
+
+    private byte[] readStringBytes() {
       long length = readU64();
       if (length == 0) {
-        return "";
+        return new byte[0];
       }
       if (length < 0 || length > Integer.MAX_VALUE) {
         throw new MalformedGgufException(
             "string length " + Long.toUnsignedString(length) + " cannot be represented in Java");
       }
-      requireRemaining(length, "string payload");
-      int arrayLength = (int) length;
-      byte[] bytes = new byte[arrayLength];
-      MemorySegment.copy(segment, ValueLayout.JAVA_BYTE, offset, bytes, 0, arrayLength);
-      offset += length;
-      return new String(bytes, StandardCharsets.UTF_8);
+      return readBytes((int) length, "string payload");
     }
 
-    /** Reads a boolean (single byte, non-zero = true). */
+    /** Copies the next {@code length} bytes out of the segment. */
+    byte[] readBytes(int length, String valueType) {
+      requireRemaining(length, valueType);
+      byte[] bytes = new byte[length];
+      MemorySegment.copy(segment, ValueLayout.JAVA_BYTE, offset, bytes, 0, length);
+      offset += length;
+      return bytes;
+    }
+
+    /**
+     * Reads a boolean: one byte that must be 0 or 1. llama.cpp reads any non-zero byte as true
+     * (gguf.cpp:316-323); this parser refuses the other 254 values, which no writer produces.
+     */
     public boolean readBool() {
-      return readI8() != 0;
+      long at = offset;
+      int value = readU8();
+      if (value > 1) {
+        throw new MalformedGgufException(
+            "bool byte " + value + " at offset " + at + " is neither 0 nor 1");
+      }
+      return value == 1;
     }
 
     private void requireRemaining(long byteCount, String valueType) {

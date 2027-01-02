@@ -174,6 +174,16 @@ class GgufConsistencyTest {
         .hasMessageContaining("block size 32");
   }
 
+  /** The same rule guards every size computed from a tensor info, not only parsed ones. */
+  @Test
+  void byteSizeRefusesARowThatIsNotAWholeNumberOfBlocks() {
+    var info = new GgufTensorInfo("q", 2, new long[] {16, 2}, GgufTensorType.Q8_0, 0);
+
+    assertThatThrownBy(info::byteSize)
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("row of 16 elements is not a multiple of Q8_0 block size 32");
+  }
+
   // D6: upstream tensor types parse; removed ids are unsupported, not malformed.
 
   @Test

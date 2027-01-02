@@ -176,7 +176,7 @@ class GgufHeaderParserTest {
 
       assertThatThrownBy(() -> GgufHeaderParser.parse(segment))
           .isInstanceOf(IllegalArgumentException.class)
-          .hasMessageContaining("Unsupported GGUF version");
+          .hasMessageContaining("GGUF version 1 is not supported");
     }
   }
 

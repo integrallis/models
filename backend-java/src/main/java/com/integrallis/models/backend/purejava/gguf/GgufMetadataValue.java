@@ -34,6 +34,25 @@ public sealed interface GgufMetadataValue
         GgufMetadataValue.Int64Value,
         GgufMetadataValue.Float64Value {
 
+  /** The GGUF value type a value was read as. */
+  static GgufValueType typeOf(GgufMetadataValue value) {
+    return switch (value) {
+      case Uint8Value ignored -> GgufValueType.UINT8;
+      case Int8Value ignored -> GgufValueType.INT8;
+      case Uint16Value ignored -> GgufValueType.UINT16;
+      case Int16Value ignored -> GgufValueType.INT16;
+      case Uint32Value ignored -> GgufValueType.UINT32;
+      case Int32Value ignored -> GgufValueType.INT32;
+      case Float32Value ignored -> GgufValueType.FLOAT32;
+      case BoolValue ignored -> GgufValueType.BOOL;
+      case StringValue ignored -> GgufValueType.STRING;
+      case ArrayValue ignored -> GgufValueType.ARRAY;
+      case Uint64Value ignored -> GgufValueType.UINT64;
+      case Int64Value ignored -> GgufValueType.INT64;
+      case Float64Value ignored -> GgufValueType.FLOAT64;
+    };
+  }
+
   record Uint8Value(int value) implements GgufMetadataValue {}
 
   record Int8Value(byte value) implements GgufMetadataValue {}
@@ -60,7 +79,11 @@ public sealed interface GgufMetadataValue
       implements GgufMetadataValue {
     public ArrayValue {
       Objects.requireNonNull(elementType, "elementType");
-      elements = List.copyOf(elements);
+      // A parsed array arrives compact and already immutable; boxing it here would undo that.
+      elements =
+          elements instanceof GgufCompactArray compact && compact.elementType() == elementType
+              ? compact
+              : List.copyOf(elements);
     }
   }
 

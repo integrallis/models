@@ -59,6 +59,15 @@ public record GgufTensorInfo(
 
   /** Computes the byte size of this tensor's data. */
   public long byteSize() {
+    if (shape[0] % type.blockSize() != 0) {
+      throw new IllegalArgumentException(
+          "Tensor row of "
+              + shape[0]
+              + " elements is not a multiple of "
+              + type
+              + " block size "
+              + type.blockSize());
+    }
     long elements = elementCount();
     if (elements % type.blockSize() != 0) {
       throw new IllegalArgumentException(
