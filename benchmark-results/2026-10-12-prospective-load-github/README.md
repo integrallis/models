@@ -28,3 +28,12 @@ complete-pair receipts, CPU/JDK/artifact provenance and final status from one ho
 extract all four archives into `evidence/` and run the frozen `scripts/bonsai-load/analyze.py`.
 Intermediate20-pair checkpoint artifacts remain attached to the original GitHub run. The final
 archives include every observation from those checkpoints.
+
+### Home-path redaction (2027-01-01)
+
+On 2027-01-01 the archives under `raw-archives/` were repacked by
+`scripts/integrity/check-home-paths.py scrub`, because every member was owned by the operator's
+local account. The owner is now uid/gid 0 with empty user and group names. No member's content,
+name, order, mode or time changed, and the gzip timestamp is kept; Python's `tarfile` re-encodes
+the headers. The archives' bytes therefore differ from the originals, and `sha256` and
+`sizeBytes` in `raw-archives.json` are the repacked archives'.

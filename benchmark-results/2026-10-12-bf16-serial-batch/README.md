@@ -97,3 +97,13 @@ failure, and neither timing mode was discarded.
 All 232 source files, including the raw paths named above, are retained in
 `raw-evidence.tar.gz` under `benchmark-results/2026-10-12-bf16-serial-batch/`.
 `archive.json` records the source repository, immutable commit and archive hash.
+
+### Home-path redaction (2027-01-01)
+
+On 2027-01-01 `raw-evidence.tar.gz` was repacked by `scripts/integrity/check-home-paths.py scrub`:
+in three members (`local-focused-tests.log`, `local-spotless.log`, `source-diagnosis.json`) the
+operator's home directory was replaced with `~`, and nothing else in them changed. Every other
+member is byte-identical, and member names, order, modes, times, the `root` owner, the pax
+comment and the gzip timestamp are kept; Python's `tarfile` re-encodes the headers. The
+archive's bytes therefore differ from the original, and `archiveSha256` in `archive.json` is the
+repacked archive's.
