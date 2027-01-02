@@ -23,6 +23,9 @@ public final class GgufConstants {
   /** GGUF magic number: "GGUF" in little-endian (bytes 0x47, 0x47, 0x55, 0x46). */
   public static final int MAGIC = 0x46554747;
 
+  /** Metadata key declaring the tensor data alignment, a uint32 power of two. */
+  public static final String ALIGNMENT_KEY = "general.alignment";
+
   /** Default tensor data alignment in bytes. */
   public static final int DEFAULT_ALIGNMENT = 32;
 

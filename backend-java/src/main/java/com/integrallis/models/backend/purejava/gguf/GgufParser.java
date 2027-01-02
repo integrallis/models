@@ -24,10 +24,15 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Parses a GGUF file from disk using memory-mapped I/O for zero-copy tensor access. */
 public final class GgufParser {
+
+  /** llama.cpp's {@code GGML_MAX_NAME} (ggml.h:55-56): a name must be shorter than this. */
+  static final int MAX_TENSOR_NAME_BYTES = 64;
 
   private GgufParser() {}
 
@@ -62,8 +67,13 @@ public final class GgufParser {
     }
 
     List<GgufTensorInfo> tensorInfos = new ArrayList<>((int) header.tensorCount());
+    Set<String> names = new HashSet<>();
     for (long i = 0; i < header.tensorCount(); i++) {
-      String name = cursor.readString();
+      String name = readTensorName(cursor, i);
+      if (!names.add(name)) {
+        // gguf.cpp:655-660; GgufFile.getTensor would otherwise return only the first.
+        throw new MalformedGgufException("duplicate tensor name '" + name + "' at tensor " + i);
+      }
       int nDimensions = cursor.readU32();
       if (nDimensions < 1 || nDimensions > 4) {
         throw new MalformedGgufException(
@@ -81,12 +91,18 @@ public final class GgufParser {
         }
       }
       int typeId = cursor.readU32();
-      GgufTensorType type;
-      try {
-        type = GgufTensorType.fromId(typeId);
-      } catch (IllegalArgumentException invalidType) {
+      GgufTensorType type = tensorType(name, typeId);
+      // gguf.cpp:733-741: a block never straddles two rows.
+      if (shape[0] % type.blockSize() != 0) {
         throw new MalformedGgufException(
-            "tensor '" + name + "' has invalid type " + typeId, invalidType);
+            "tensor '"
+                + name
+                + "' ("
+                + type
+                + ") has "
+                + shape[0]
+                + " elements per row, which is not a multiple of its block size "
+                + type.blockSize());
       }
       long offset = cursor.readU64();
       if (offset < 0) {
@@ -101,14 +117,7 @@ public final class GgufParser {
       }
     }
 
-    // Compute aligned tensor data start
-    long alignment =
-        Integer.toUnsignedLong(
-            metadata.getUint32("general.alignment").orElse(GgufConstants.DEFAULT_ALIGNMENT));
-    if (alignment == 0 || (alignment & (alignment - 1)) != 0) {
-      throw new MalformedGgufException(
-          "general.alignment must be a positive power of two, but was " + alignment);
-    }
+    long alignment = alignment(metadata, segment.byteSize());
     validateTensorAlignment(tensorInfos, alignment);
     long tensorDataOffset = alignUp(cursor.offset(), alignment);
     if (tensorInfos.isEmpty()) {
@@ -127,6 +136,88 @@ public final class GgufParser {
     validateTensorRanges(tensorInfos, tensorDataOffset, segment.byteSize());
 
     return new GgufFile(header, metadata, tensorInfos, tensorDataOffset, segment);
+  }
+
+  /**
+   * Reads a tensor name as llama.cpp checks it (gguf.cpp:644-652): valid UTF-8, no NUL, and shorter
+   * than {@value #MAX_TENSOR_NAME_BYTES} bytes.
+   */
+  private static String readTensorName(GgufReader.Cursor cursor, long index) {
+    long start = cursor.offset();
+    String name = cursor.readStrictString("tensor name " + index);
+    if (name.indexOf('\0') >= 0) {
+      throw new MalformedGgufException("tensor name " + index + " contains a NUL byte");
+    }
+    long bytes = cursor.offset() - start - Long.BYTES;
+    if (bytes >= MAX_TENSOR_NAME_BYTES) {
+      throw new MalformedGgufException(
+          "tensor name "
+              + index
+              + " is "
+              + bytes
+              + " bytes; llama.cpp allows at most "
+              + (MAX_TENSOR_NAME_BYTES - 1));
+    }
+    return name;
+  }
+
+  /**
+   * Resolves a tensor type id. An id llama.cpp assigned and later removed is unsupported; any other
+   * id this table does not hold is malformed.
+   */
+  private static GgufTensorType tensorType(String name, int typeId) {
+    try {
+      return GgufTensorType.fromId(typeId);
+    } catch (IllegalArgumentException invalidType) {
+      var removed = GgufTensorType.removedUpstream(typeId);
+      if (removed.isPresent()) {
+        throw new UnsupportedGgufException(
+            "tensor '"
+                + name
+                + "' has tensor type "
+                + typeId
+                + " ("
+                + removed.get()
+                + "), which llama.cpp has removed from GGUF files");
+      }
+      throw new MalformedGgufException(
+          "tensor '" + name + "' has invalid type " + Integer.toUnsignedString(typeId),
+          invalidType);
+    }
+  }
+
+  /**
+   * The file's {@code general.alignment}, 32 when absent. As in llama.cpp (gguf.cpp:608-622) a key
+   * of any type but uint32 is an error rather than a silent fallback to 32, which would read every
+   * tensor from the wrong offset; so is a value that is not a power of two. A value larger than the
+   * whole file cannot describe any layout of it.
+   */
+  private static long alignment(GgufMetadata metadata, long fileSize) {
+    var declared = metadata.get(GgufConstants.ALIGNMENT_KEY);
+    if (declared.isEmpty()) {
+      return GgufConstants.DEFAULT_ALIGNMENT;
+    }
+    if (!(declared.get() instanceof GgufMetadataValue.Uint32Value uint32)) {
+      throw new MalformedGgufException(
+          GgufConstants.ALIGNMENT_KEY
+              + " must be of type UINT32, but is "
+              + GgufMetadataValue.typeOf(declared.get()));
+    }
+    long alignment = Integer.toUnsignedLong(uint32.value());
+    if (alignment == 0 || (alignment & (alignment - 1)) != 0) {
+      throw new MalformedGgufException(
+          "general.alignment must be a positive power of two, but was " + alignment);
+    }
+    if (alignment > fileSize) {
+      throw new MalformedGgufException(
+          GgufConstants.ALIGNMENT_KEY
+              + " "
+              + alignment
+              + " is larger than the file ("
+              + fileSize
+              + " bytes)");
+    }
+    return alignment;
   }
 
   /**

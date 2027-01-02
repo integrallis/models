@@ -112,12 +112,7 @@ public final class GgufEmbeddedFiles {
   }
 
   private static byte[] uint8Array(GgufMetadataValue value, String key) {
-    GgufMetadataValue.ArrayValue array = requireArray(value, key, GgufValueType.UINT8);
-    byte[] result = new byte[array.elements().size()];
-    for (int index = 0; index < result.length; index++) {
-      result[index] = (byte) ((GgufMetadataValue.Uint8Value) array.elements().get(index)).value();
-    }
-    return result;
+    return GgufCompactArray.bytesOf(requireArray(value, key, GgufValueType.UINT8)).orElseThrow();
   }
 
   private static GgufMetadataValue.ArrayValue requireArray(

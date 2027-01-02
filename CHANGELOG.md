@@ -6,6 +6,23 @@ All notable changes to models are documented here.
 
 ### Fixed
 
+- The GGUF parser now makes the consistency checks llama.cpp's reader makes (#592).
+  `general.alignment` of any type but uint32 is rejected, where it was ignored and tensors were
+  read from the wrong offset; so is an alignment larger than the file. Duplicate tensor names,
+  duplicate, empty or NUL-bearing metadata keys, keys and tensor names that are not valid UTF-8,
+  tensor names of 64 bytes or more or containing NUL, bool bytes other than 0 and 1, and rows that
+  are not a whole number of blocks (`ne[0] % block size`, where only the element total was
+  checked) are rejected with `MalformedGgufException`. String values still decode leniently, as
+  in llama.cpp. The version is checked before the counts, so a big-endian or version-1 file is
+  named as such with the new `UnsupportedGgufException` instead of failing on a tensor count.
+  Metadata arrays are stored as their bytes (numbers, bools) or a `String[]` rather than one
+  record per element, and parsing charges their heap against a budget (half the maximum heap, or
+  `-Dmodels.gguf.metadataBudgetBytes`), so an oversized array fails with
+  `MalformedGgufException` instead of `OutOfMemoryError`. `GgufTensorType` adds llama.cpp's
+  IQ2_XXS, IQ2_XS, IQ3_XXS, IQ1_S, IQ4_NL, IQ3_S, IQ2_S, IQ4_XS, IQ1_M, I8, I16, I32, I64, F64,
+  NVFP4, Q1_0, Q2_0 and F8_E4M3 with their upstream ids and block sizes. They parse, and reading
+  one without a kernel fails with "unsupported tensor type"; an id llama.cpp removed
+  (Q4_0_4_4 and others) is reported as unsupported, not malformed.
 - No tracked file names a local account or the coding tool's directories any more. The
   operator's home directory in 229 committed raw logs, fleet and JMH JSON files and recorded
   commands (26 of them gzip-compressed) is replaced with `~`, a flattened `-Users-<name>-` path
