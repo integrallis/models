@@ -9,7 +9,7 @@ import tarfile
 import zipfile
 
 source = Path('/private/tmp/flint-merge-worktree')
-harness = Path('/Users/briansam-bodden/Code/java-ai/projects/models')
+harness = Path('~/Code/java-ai/projects/models')
 release_revision = sys.argv[1]
 assert len(release_revision) == 40 and all(c in '0123456789abcdef' for c in release_revision)
 campaign = 'flint-released-058-20261030-' + release_revision[:8]

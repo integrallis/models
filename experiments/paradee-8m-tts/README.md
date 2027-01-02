@@ -375,3 +375,16 @@ differed by 2.68x in p95 real-time factor on this machine, so one pass is not a 
 UTMOS and any naturalness judgement are not reproduced. Round-trip WER is intelligibility. The
 card's figures (5.8% / 4.40 / 62x) are the publisher's until step 1 re-derives the first and third
 on this machine.
+
+### Home-path redaction (2027-01-01)
+
+On 2027-01-01 the operator's home directory in this record's files was replaced with `~` (and
+the account name inside a flattened temporary path with `<user>`) by
+`scripts/integrity/check-home-paths.py scrub`; nothing else in any file changed, and a
+gzip-compressed log was recompressed with its original timestamp. The redacted files' bytes
+therefore differ from what the run wrote, and the hashes (and byte sizes, where recorded) that
+cover them were updated to the redacted bytes:
+
+- `evidence/box-0.5.12/catalog-entry.json`: `evidence/devbox/verdict.json`
+- `evidence/box/catalog-entry.json`: `evidence/devbox/verdict.json`
+- `evidence/devbox/catalog-entry.json`: `evidence/devbox/verdict.json`

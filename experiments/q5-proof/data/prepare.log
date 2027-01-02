@@ -38,7 +38,7 @@ socket.gaierror: [Errno 8] nodename nor servname provided, or not known
 During handling of the above exception, another exception occurred:
 
 Traceback (most recent call last):
-  File "/Users/briansam-bodden/Code/java-ai/projects/models-q5-proof/experiments/q5-proof/prepare-data.py", line 5, in <module>
+  File "~/Code/java-ai/projects/models-q5-proof/experiments/q5-proof/prepare-data.py", line 5, in <module>
     if not archive.exists():urllib.request.urlretrieve(url,archive)
                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
   File "/usr/local/Cellar/python@3.14/3.14.8/Frameworks/Python.framework/Versions/3.14/lib/python3.14/urllib/request.py", line 212, in urlretrieve

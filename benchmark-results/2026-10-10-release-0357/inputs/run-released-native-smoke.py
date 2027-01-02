@@ -48,7 +48,7 @@ if fixture.stat().st_size != model['sizeBytes'] or digest(fixture) != model['sha
     raise ValueError('Fixture does not match the pinned catalog artifact')
 out = args.output.resolve()
 out.mkdir(parents=True, exist_ok=False)
-java = '/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java'
+java = '~/.sdkman/candidates/java/25.0.3-tem/bin/java'
 command = [java, '--add-modules', 'jdk.incubator.vector', '--enable-native-access=ALL-UNNAMED',
     '-cp', str(runtime / 'lib/*'), 'com.integrallis.models.rag.RagBenchmarkCli',
     '--framework', 'plain-java', '--backend', 'rust-ffm', '--backend-version', prior['backendVersion'],

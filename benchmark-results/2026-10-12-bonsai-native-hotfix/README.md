@@ -37,3 +37,14 @@ To recover original files without restoring long paths into a Windows checkout, 
 from the archive or use `git show` at the recorded revision. Re-running old launchers is not a
 current qualification procedure. The existing evidence-reference integrity check continues to
 validate the short repository citations; no baseline exception was added.
+
+### Home-path redaction (2027-01-01)
+
+On 2027-01-01 the operator's home directory in this record's files was replaced with `~` (and
+the account name inside a flattened temporary path with `<user>`) by
+`scripts/integrity/check-home-paths.py scrub`; nothing else in any file changed, and a
+gzip-compressed log was recompressed with its original timestamp. The redacted files' bytes
+therefore differ from what the run wrote, and the hashes (and byte sizes, where recorded) that
+cover them were updated to the redacted bytes:
+
+- `archive.json`: `bonsai2-actual-header.json`

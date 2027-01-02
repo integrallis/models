@@ -69,6 +69,17 @@ def oversized_tracked_path(root):
     subprocess.run(["git", "add", "--force", "--", path], cwd=root, check=True)
 
 
+def home_path_in_tracked_log(root):
+    # Like oversized_tracked_path: the copied tree has no Git metadata, so give the guard an index
+    # holding the shape that was committed 229 times, a JMH invoker line from a workstation.
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    path = "benchmark-results/mutation-home-path/jmh.log"
+    target = root / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("# VM invoker: /" + "Users/someone/.sdkman/candidates/java/25/bin/java\n")
+    subprocess.run(["git", "add", "--force", "--", path], cwd=root, check=True)
+
+
 def documented_modeljars_version():
     """The version this tree documents, read rather than pinned.
 
@@ -107,6 +118,13 @@ MUTATIONS = [
         ["python3", "scripts/integrity/check-portable-paths.py"],
         oversized_tracked_path,
         "historical benchmark XML whose tracked path prevented Windows checkout",
+    ),
+    (
+        "home-paths/workstation-path-in-raw-log",
+        ["python3", "scripts/integrity/check-home-paths.py"],
+        home_path_in_tracked_log,
+        "a raw log naming the operator's home directory -- 229 committed files carried one until "
+        "2027-01-01 in a public repository",
     ),
     (
         "evidence-references/unresolvable-path",

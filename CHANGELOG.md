@@ -4,6 +4,19 @@ All notable changes to models are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- No tracked file names a local account any more. The operator's home directory in 229 committed
+  raw logs, fleet and JMH JSON files and recorded commands (26 of them gzip-compressed) is
+  replaced with `~`, a flattened `-Users-<name>-` path segment with `<user>`, and the 27 manifests
+  and `SHA256SUMS` files whose hashes cover those files are updated, with a redaction note in each
+  record. `scripts/integrity/check-home-paths.py`, run in CI, by `complianceCheck` through the new
+  `verifyHomePaths` task, and proved by `mutation-check.py`, now fails on any tracked text or
+  gzip-compressed text holding a home directory (`/Users/<name>`, `/home/<name>`), its flattened
+  form, Spring's `started by <name>`, or a known account name. GitHub's `runner` and
+  `runneradmin`, `ubuntu`, `root`, Jupyter's `jovyan`, the placeholder `user` and macOS's `Shared`
+  are allowed. Ported from the memory repository's guard; git history is not rewritten.
+
 ### Added
 
 - `SafetensorsPairClassifier` (backend-java) loads a `DebertaV2ForSequenceClassification`

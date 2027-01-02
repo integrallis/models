@@ -2104,10 +2104,20 @@ tasks.named("check") {
     dependsOn("verifyLockfiles", "verifyPerformanceClaims")
 }
 
+// The repository is public: no tracked file may carry the operator's home directory or account
+// name. Raw logs, fleet and JMH JSON and recorded commands captured on a workstation carried it in
+// 229 files before this guard. Its fixtures run with the other scripts/integrity tests in CI.
+tasks.register<Exec>("verifyHomePaths") {
+    group = "verification"
+    description = "Fail when a tracked file names a local home directory or account"
+    commandLine("python3", "scripts/integrity/check-home-paths.py")
+}
+
 tasks.register("complianceCheck") {
     group = "verification"
     description = "Run all compliance verification tasks"
     dependsOn(
+        "verifyHomePaths",
         "verifySbom",
         "verifyGovernanceFiles",
         "verifyLockfiles",

@@ -32,7 +32,7 @@ correct; 3/9 used extractive fallback. There was no truncation. Settings are `ge
 `-Dmodels.*` tuning property was used; sampling controls stayed at their defaults.
 
 The raw report is `default-correctness/models-pure-java.json`, SHA-256
-`5ad785faee6fb91ae6a70d4d121e6276a81a4992fea700bd989cda990fc68df6`.
+`166e015fb48f13af0293b2d85a36f32d81a4cd2333d9710b10e981b6abf45990`.
 Console output is retained beside it. This single-arm regression run is not a new comparative
 qualification or a speed comparison with earlier reports. `peakRssBytes=0` means RSS was not measured.
 
@@ -60,3 +60,14 @@ The benchmark distribution was freshly prepared with `:models-rag-bench:installD
 staged repository. `run-inputs.json` supplies the exact smoke command. After publication, repeat the
 smoke using the final Central JARs and retain a separate report before binding released evidence.
 Historical 0.3.54 outcomes remain unchanged.
+
+### Home-path redaction (2027-01-01)
+
+On 2027-01-01 the operator's home directory in this record's files was replaced with `~` (and
+the account name inside a flattened temporary path with `<user>`) by
+`scripts/integrity/check-home-paths.py scrub`; nothing else in any file changed, and a
+gzip-compressed log was recompressed with its original timestamp. The redacted files' bytes
+therefore differ from what the run wrote, and the hashes (and byte sizes, where recorded) that
+cover them were updated to the redacted bytes:
+
+- `NOTES.md`: `default-correctness/models-pure-java.json`

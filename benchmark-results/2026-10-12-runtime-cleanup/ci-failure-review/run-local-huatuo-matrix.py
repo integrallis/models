@@ -1,6 +1,6 @@
 from pathlib import Path
 import json,subprocess,time,hashlib
-repo=Path('/Users/briansam-bodden/Code/java-ai/projects/models-final-integration');root=repo/'benchmark-results/2026-10-12-runtime-cleanup/ci-failure-review';m=json.loads((root/'huatuo-candidate/manifest.json').read_text());base=m['command'];lib=repo/'models-bench/build/install/models-bench/lib';results=[]
+repo=Path('~/Code/java-ai/projects/models-final-integration');root=repo/'benchmark-results/2026-10-12-runtime-cleanup/ci-failure-review';m=json.loads((root/'huatuo-candidate/manifest.json').read_text());base=m['command'];lib=repo/'models-bench/build/install/models-bench/lib';results=[]
 for name,opts,published in [('published-core-control',[],True),('panama-serial',['-Dvectors.gguf.parallel=false'],False),('panama-no-fma',['-Dvectors.gguf.parallel=false','-Dvectors.useVectorFMA=false','-Dvectors.useScalarFMA=false'],False),('panama-128',['-Dvectors.gguf.parallel=false','-Dvectors.maxBits=128'],False),('scalar',['-Dvectors.forceScalar=true','-Dvectors.gguf.parallel=false'],False)]:
  out=root/('huatuo-'+name);out.mkdir(exist_ok=True);cmd=base.copy();cmd[-1]=str(out/'report.json');cmd[1:1]=opts
  if published:

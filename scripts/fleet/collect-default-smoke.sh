@@ -25,7 +25,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-TOOLS=/Users/briansam-bodden/Code/java-ai/articles/models-deep-dive/tools
+TOOLS=~/Code/java-ai/articles/models-deep-dive/tools
 
 SHARD=${SHARD:?SHARD is required}
 MANIFEST="$HERE/fleet-shard-$SHARD.json"

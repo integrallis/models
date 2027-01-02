@@ -1,6 +1,6 @@
 """Does a held-out temperature move the hard-tier Calibration axis? Post-processing only."""
 import json, math, sys, hashlib
-BENCH = "/Users/briansam-bodden/Code/java-ai/references/openjev/gh-jevbench"
+BENCH = "~/Code/java-ai/references/openjev/gh-jevbench"
 sys.path.insert(0, BENCH)
 from jevbench import composite_v12 as c
 from jevbench import metrics as m

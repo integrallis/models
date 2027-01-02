@@ -14,7 +14,7 @@ add_generation_prompt=True, enable_thinking=False, reproduced verbatim.
 """
 import json, sys
 
-BENCH = "/Users/briansam-bodden/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
+BENCH = "~/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
 SYS = ("Apply the supplied criterion to the supplied evidence. Choose exactly one listed option. "
        "Respond with only its uppercase letter, with no explanation or reasoning.")
 LETTERS = "ABCDEFGHIJKLMNOP"

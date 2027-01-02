@@ -1,5 +1,5 @@
 WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
@@ -195,7 +195,7 @@ NativeLibraryLocatorTest > systemLocatorRejectsAnExplicitPathWithTheWrongDigest(
 WARNING: Using incubator modules: jdk.incubator.vector
 
 WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
-WARNING: sun.misc.Unsafe::objectFieldOffset has been called by net.bytebuddy.dynamic.loading.ClassInjector$UsingUnsafe$Dispatcher$CreationAction (file:/Users/briansam-bodden/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy/1.17.7/3856bfab61beb23e099a0d6629f2ba8de4b98ace/byte-buddy-1.17.7.jar)
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by net.bytebuddy.dynamic.loading.ClassInjector$UsingUnsafe$Dispatcher$CreationAction (file:~/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy/1.17.7/3856bfab61beb23e099a0d6629f2ba8de4b98ace/byte-buddy-1.17.7.jar)
 WARNING: Please consider reporting this to the maintainers of class net.bytebuddy.dynamic.loading.ClassInjector$UsingUnsafe$Dispatcher$CreationAction
 WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
 
@@ -214,9 +214,9 @@ FfmAppleFoundationModelsStubBridgeIntegrationTest > loadsNativeStubThroughFfmBri
 > Task :backend-cuda:verifyRustToolchain
 
 > Task :backend-cuda:compilePtx
-   Compiling compiler_builtins v0.1.160 (/Users/briansam-bodden/.rustup/toolchains/nightly-2026-09-17-x86_64-apple-darwin/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
-   Compiling core v0.0.0 (/Users/briansam-bodden/.rustup/toolchains/nightly-2026-09-17-x86_64-apple-darwin/lib/rustlib/src/rust/library/core)
-   Compiling models-cuda-kernels v0.3.46 (/Users/briansam-bodden/Code/java-ai/projects/models-final-integration/backend-cuda/src/main/rust/models-cuda-kernels)
+   Compiling compiler_builtins v0.1.160 (~/.rustup/toolchains/nightly-2026-09-17-x86_64-apple-darwin/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (~/.rustup/toolchains/nightly-2026-09-17-x86_64-apple-darwin/lib/rustlib/src/rust/library/core)
+   Compiling models-cuda-kernels v0.3.46 (~/Code/java-ai/projects/models-final-integration/backend-cuda/src/main/rust/models-cuda-kernels)
     Finished `release` profile [optimized] target(s) in 7m 15s
 
 > Task :backend-apple:check
@@ -231,11 +231,11 @@ FfmAppleFoundationModelsStubBridgeIntegrationTest > loadsNativeStubThroughFfmBri
 > Task :backend-cuda:assemble
 
 > Task :backend-cuda:cargoClippy
-    Checking models-cuda-kernels v0.3.46 (/Users/briansam-bodden/Code/java-ai/projects/models-final-integration/backend-cuda/src/main/rust/models-cuda-kernels)
+    Checking models-cuda-kernels v0.3.46 (~/Code/java-ai/projects/models-final-integration/backend-cuda/src/main/rust/models-cuda-kernels)
     Finished `release` profile [optimized] target(s) in 2.19s
 
 > Task :backend-cuda:cargoTestHost
-   Compiling models-cuda-kernels v0.3.46 (/Users/briansam-bodden/Code/java-ai/projects/models-final-integration/backend-cuda/src/main/rust/models-cuda-kernels)
+   Compiling models-cuda-kernels v0.3.46 (~/Code/java-ai/projects/models-final-integration/backend-cuda/src/main/rust/models-cuda-kernels)
     Finished `release` profile [optimized] target(s) in 1m 08s
      Running unittests src/lib.rs (build/rust-target/release/deps/models_cuda_kernels-9dbb737597e028b6)
 
@@ -2411,11 +2411,11 @@ UnigramTokenizerTest > rejectsMalformedPrecompiledCharacterMapsAtConstruction() 
 > Task :backend-native:assemble
 
 > Task :backend-native:cargoClippy
-    Checking jmodels-kernels v0.3.59 (/Users/briansam-bodden/Code/java-ai/projects/models-final-integration/backend-native/src/main/rust/model-kernels)
+    Checking jmodels-kernels v0.3.59 (~/Code/java-ai/projects/models-final-integration/backend-native/src/main/rust/model-kernels)
     Finished `release` profile [optimized] target(s) in 7.07s
 
 > Task :backend-native:cargoTest
-   Compiling jmodels-kernels v0.3.59 (/Users/briansam-bodden/Code/java-ai/projects/models-final-integration/backend-native/src/main/rust/model-kernels)
+   Compiling jmodels-kernels v0.3.59 (~/Code/java-ai/projects/models-final-integration/backend-native/src/main/rust/model-kernels)
 
 > Task :backend-java:spotbugsMain
 
@@ -2465,7 +2465,7 @@ test result: ok. 32 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fin
 > Task :backend-java:build
 
 > Task :backend-native:cargoBuildRelease
-   Compiling jmodels-kernels v0.3.59 (/Users/briansam-bodden/Code/java-ai/projects/models-final-integration/backend-native/src/main/rust/model-kernels)
+   Compiling jmodels-kernels v0.3.59 (~/Code/java-ai/projects/models-final-integration/backend-native/src/main/rust/model-kernels)
     Finished `release` profile [optimized] target(s) in 31.23s
 
 > Task :backend-native:compileTestJava
@@ -5226,7 +5226,7 @@ Unknown keyword deprecated - you should define your own Meta Schema. If the keyw
 
 > Task :complianceCheck
 
-[Incubating] Problems report is available at: file:///Users/briansam-bodden/Code/java-ai/projects/models-final-integration/build/reports/problems/problems-report.html
+[Incubating] Problems report is available at: file://~/Code/java-ai/projects/models-final-integration/build/reports/problems/problems-report.html
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
 

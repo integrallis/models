@@ -17,7 +17,7 @@ import collections
 import json
 import sys
 
-sys.path.insert(0, "/Users/briansam-bodden/Code/java-ai/references/openjev/gh-jevbench")
+sys.path.insert(0, "~/Code/java-ai/references/openjev/gh-jevbench")
 from jevbench import scoring  # noqa: E402
 
 

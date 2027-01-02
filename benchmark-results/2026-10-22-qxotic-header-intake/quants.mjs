@@ -1,4 +1,4 @@
-import { inspectGguf } from "/Users/briansam-bodden/Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs";
+import { inspectGguf } from "~/Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs";
 const T = [
   ["maple",   "deepgrove/maple-preview-GGUF",                      "maple-preview-TQ1_0-head-Q4_K.gguf"],
   ["mellum",  "JetBrains/Mellum2-12B-A2.5B-Instruct-GGUF-Q8_0",    "Mellum2-12B-A2.5B-Instruct-Q8_0.gguf"],

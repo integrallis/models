@@ -31,6 +31,9 @@ jobs:
       - name: Check Windows checkout path lengths
         run: python3 scripts/integrity/check-portable-paths.py
 
+      - name: Check no tracked file names a local account
+        run: python3 scripts/integrity/check-home-paths.py
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

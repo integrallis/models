@@ -8,20 +8,20 @@ The above exception was the direct cause of the following exception:
 
 Traceback (most recent call last):
   File "<stdin>", line 9, in <module>
-  File "/Users/briansam-bodden/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/utils/_validators.py", line 89, in _inner_fn
+  File "~/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/utils/_validators.py", line 89, in _inner_fn
     return fn(*args, **kwargs)
-  File "/Users/briansam-bodden/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/utils/_http.py", line 276, in _inner
+  File "~/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/utils/_http.py", line 276, in _inner
     return fn(*args, **kwargs)
-  File "/Users/briansam-bodden/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/file_download.py", line 1047, in hf_hub_download
+  File "~/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/file_download.py", line 1047, in hf_hub_download
     return _hf_hub_download_to_cache_dir(
         # Destination
     ...<15 lines>...
         dry_run=dry_run,
     )
-  File "/Users/briansam-bodden/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/file_download.py", line 1194, in _hf_hub_download_to_cache_dir
+  File "~/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/file_download.py", line 1194, in _hf_hub_download_to_cache_dir
     _raise_on_head_call_error(head_call_error, force_download, local_files_only)
     ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/briansam-bodden/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/file_download.py", line 1953, in _raise_on_head_call_error
+  File "~/.cache/uv/archive-v0/mkU4OMAfnLVZ44GR/lib/python3.13/site-packages/huggingface_hub/file_download.py", line 1953, in _raise_on_head_call_error
     raise head_call_error
 huggingface_hub.errors.GatedRepoError: 401 Client Error. (Request ID: Root=1-6acd32d2-01b1d6c856378d1c629d5c85;0c4ab56f-90d3-4722-8dcb-1887db6242b3)
 

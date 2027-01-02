@@ -1,5 +1,5 @@
 WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
@@ -7976,7 +7976,7 @@ ChannelOutputTest > writeScalars_readBack() PASSED
 ChannelOutputTest > writeFloats_fromMemorySegment() PASSED
 
 WARNING: A restricted method in java.lang.foreign.Linker has been called
-WARNING: java.lang.foreign.Linker::downcallHandle has been called by com.integrallis.vectors.storage.io.MadviseUtil in an unnamed module (file:/Users/briansam-bodden/Code/java-ai/projects/vectors-final-integration/vectors-storage/build/classes/java/main/)
+WARNING: java.lang.foreign.Linker::downcallHandle has been called by com.integrallis.vectors.storage.io.MadviseUtil in an unnamed module (file:~/Code/java-ai/projects/vectors-final-integration/vectors-storage/build/classes/java/main/)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
@@ -8249,7 +8249,7 @@ S3LiveStorageBackendIT > conditionalPut_failsWhenKeyExistsAndEtagIsNull() SKIPPE
 S3LiveStorageBackendIT > openStreamsStoredValue() SKIPPED
 
 WARNING: A restricted method in java.lang.foreign.Linker has been called
-WARNING: java.lang.foreign.Linker::downcallHandle has been called by com.integrallis.vectors.storage.io.MadviseUtil in an unnamed module (file:/Users/briansam-bodden/Code/java-ai/projects/vectors-final-integration/vectors-storage/build/classes/java/main/)
+WARNING: java.lang.foreign.Linker::downcallHandle has been called by com.integrallis.vectors.storage.io.MadviseUtil in an unnamed module (file:~/Code/java-ai/projects/vectors-final-integration/vectors-storage/build/classes/java/main/)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
@@ -8431,7 +8431,7 @@ DatasetLoaderTest > skipsRowsWithMissingOrInvalidVector() PASSED
 DatasetLoaderTest > generatesIdsWhenIdColumnNullAndNullTextWhenTextColumnNull() PASSED
 
 WARNING: A restricted method in java.lang.foreign.SymbolLookup has been called
-WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by smile.linalg.lapack.clapack_h_1 in an unnamed module (file:/Users/briansam-bodden/.gradle/caches/modules-2/files-2.1/com.github.haifengl/smile-base/6.0.0/5d6d20a9500347b273eaa3c3477559e5d8ddd14b/smile-base-6.0.0.jar)
+WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by smile.linalg.lapack.clapack_h_1 in an unnamed module (file:~/.gradle/caches/modules-2/files-2.1/com.github.haifengl/smile-base/6.0.0/5d6d20a9500347b273eaa3c3477559e5d8ddd14b/smile-base-6.0.0.jar)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
@@ -8640,7 +8640,7 @@ warning: [incubating] using incubating module(s): jdk.incubator.vector
 > Task :vectors-studio-web:sourcesJar
 > Task :vectors-studio-web:assemble
 WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
-WARNING: sun.misc.Unsafe::arrayBaseOffset has been called by org.apache.arrow.memory.util.MemoryUtil (file:/Users/briansam-bodden/.gradle/caches/modules-2/files-2.1/org.apache.arrow/arrow-memory-core/19.0.0/eaa0a61d89eda28d4c9154af65f31ea0493f9658/arrow-memory-core-19.0.0.jar)
+WARNING: sun.misc.Unsafe::arrayBaseOffset has been called by org.apache.arrow.memory.util.MemoryUtil (file:~/.gradle/caches/modules-2/files-2.1/org.apache.arrow/arrow-memory-core/19.0.0/eaa0a61d89eda28d4c9154af65f31ea0493f9658/arrow-memory-core-19.0.0.jar)
 WARNING: Please consider reporting this to the maintainers of class org.apache.arrow.memory.util.MemoryUtil
 WARNING: sun.misc.Unsafe::arrayBaseOffset will be removed in a future release
 
@@ -10424,7 +10424,7 @@ WARNING: Using incubator modules: jdk.incubator.vector
 > Task :verifyPublishedConsumerGraph
 
 WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
-WARNING: sun.misc.Unsafe::objectFieldOffset has been called by net.bytebuddy.dynamic.loading.ClassInjector$UsingUnsafe$Dispatcher$CreationAction (file:/Users/briansam-bodden/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy/1.17.5/88450f120903b7e72470462cdbd2b75a3842223c/byte-buddy-1.17.5.jar)
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by net.bytebuddy.dynamic.loading.ClassInjector$UsingUnsafe$Dispatcher$CreationAction (file:~/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy/1.17.5/88450f120903b7e72470462cdbd2b75a3842223c/byte-buddy-1.17.5.jar)
 WARNING: Please consider reporting this to the maintainers of class net.bytebuddy.dynamic.loading.ClassInjector$UsingUnsafe$Dispatcher$CreationAction
 WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
 
@@ -10654,7 +10654,7 @@ vectors-vcr-testng: Gradle PASS; Maven graph matches
 
 > Task :complianceCheck
 
-[Incubating] Problems report is available at: file:///Users/briansam-bodden/Code/java-ai/projects/vectors-final-integration/build/reports/problems/problems-report.html
+[Incubating] Problems report is available at: file://~/Code/java-ai/projects/vectors-final-integration/build/reports/problems/problems-report.html
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
 

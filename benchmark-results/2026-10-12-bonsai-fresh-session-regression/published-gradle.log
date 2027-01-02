@@ -1,5 +1,5 @@
 WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
@@ -20,12 +20,12 @@ WARNING: Restricted methods will be blocked in a future release unless native ac
 > Task :models-runtime:jar
 
 > Task :backend-java:downloadBonsai2Ptq10Model
-/Users/briansam-bodden/.jvllm/models/Ternary-Bonsai-2-27B-PTQ1_0.gguf
+~/.jvllm/models/Ternary-Bonsai-2-27B-PTQ1_0.gguf
 
 > Task :backend-java:jar
 
 > Task :backend-native:cargoBuildRelease
-   Compiling jmodels-kernels v0.3.59 (/Users/briansam-bodden/Code/java-ai/projects/models-bonsai-fresh-regression/backend-native/src/main/rust/model-kernels)
+   Compiling jmodels-kernels v0.3.59 (~/Code/java-ai/projects/models-bonsai-fresh-regression/backend-native/src/main/rust/model-kernels)
     Finished `release` profile [optimized] target(s) in 13.77s
 
 > Task :backend-native:compileJava UP-TO-DATE
@@ -68,7 +68,7 @@ FAILURE: Build failed with an exception.
 
 * What went wrong:
 Execution failed for task ':backend-native:bonsai2NativeSlowTest'.
-> There were failing tests. See the report at: file:///Users/briansam-bodden/Code/java-ai/projects/models-bonsai-fresh-regression/backend-native/build/reports/tests/bonsai2NativeSlowTest/index.html
+> There were failing tests. See the report at: file://~/Code/java-ai/projects/models-bonsai-fresh-regression/backend-native/build/reports/tests/bonsai2NativeSlowTest/index.html
 
 * Try:
 > Run with --scan to get full insights from a Build Scan (powered by Develocity).
