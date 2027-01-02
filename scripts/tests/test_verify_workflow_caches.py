@@ -2,7 +2,8 @@
 
 Run: python3 -I -m unittest discover -s scripts/tests -p 'test_verify_workflow_caches.py'
 Each case writes a real .github tree beside a copy of the repository's model-fixtures.properties
-and runs the guard on it. verifyGithubWorkflows runs this suite.
+and runs the guard on it. verifyGithubWorkflows runs this suite. Out of scope, as in the guard:
+run: steps calling the cache HTTP API, and scripts using the @actions/cache package.
 """
 
 import importlib.util
@@ -215,6 +216,190 @@ class CacheGuardTest(unittest.TestCase):
                   ~/.jvllm/models/not-a-pinned-model.gguf
                 key: unknown
             """)}, "is not a pinned fixture")
+
+    # The bypasses of the line-based guard, which a parsed tree removes as a class (#588 review).
+    def test_a_flow_mapping_step_is_parsed(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - {uses: actions/cache@v5, with: {path: x, key: y}}
+            """)}, "actions/cache can save")
+
+    def test_an_alias_of_a_cache_step_in_another_job_is_resolved(self):
+        self.assert_refused({"workflows/a.yml": textwrap.dedent("""
+            name: fixture
+            on: [push]
+            jobs:
+              a:
+                runs-on: x
+                steps:
+                  - &restore {uses: actions/cache/restore@v5, with: {path: x, key: y}}
+                  - &combined {uses: actions/cache@v5, with: {path: x, key: y}}
+              b:
+                runs-on: x
+                steps:
+                  - *restore
+                  - *combined
+            """)}, "actions/cache can save")
+
+    def test_a_flow_map_cache_input_on_a_setup_action_is_parsed(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: actions/setup-node@v6
+              with: {node-version: 22, cache: npm}
+            """)}, "actions/setup-node caches by itself")
+
+    def test_a_save_of_the_models_parent_directory_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - if: """ + GATE + """
+              uses: actions/cache/save@v5
+              with:
+                path: ~/.jvllm
+                key: k
+            """)}, "neither a pinned fixture nor an allowed path")
+
+    def test_a_save_path_built_from_env_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - if: """ + GATE + """
+              uses: actions/cache/save@v5
+              with:
+                path: ${{ env.MODELS }}/Qwen3-8B-Q4_K_M.gguf
+                key: k
+            """)}, "may not interpolate")
+
+    def test_a_save_path_built_from_the_matrix_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - if: """ + GATE + """
+              uses: actions/cache/save@v5
+              with:
+                path: ${{ matrix.path }}
+                key: k
+            """)}, "may not interpolate")
+
+    def test_a_save_in_a_matrix_job_is_refused(self):
+        text = workflow("""
+            - if: """ + GATE + """
+              uses: actions/cache/save@v5
+              with:
+                path: ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
+                key: k
+            """).replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        os: [a, b]\n")
+        self.assert_refused({"workflows/a.yml": text}, "races every leg")
+
+    def test_a_local_action_outside_github_actions_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: ./tools/ci/x
+            """)}, "outside .github/actions")
+
+    def test_a_local_action_under_the_checkout_directory_is_scanned(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: ./models/.github/actions/warm
+            """), "actions/warm/action.yml": textwrap.dedent("""
+            runs:
+              using: composite
+              steps:
+                - uses: actions/cache@v5
+                  with: {path: x, key: y}
+            """)}, "actions/cache can save")
+
+    def test_an_external_reusable_workflow_is_refused(self):
+        self.assert_refused({"workflows/a.yml": textwrap.dedent("""
+            name: fixture
+            on: [pull_request]
+            jobs:
+              a:
+                uses: someorg/repo/.github/workflows/cache-everything.yml@main
+            """)}, "from another repository is not allowed")
+
+    # Gate forms a parser makes visible.
+    def test_a_gate_interpolated_in_halves_is_an_always_true_string_and_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - if: ${{ github.event_name == 'push' }} && ${{ github.ref == 'refs/heads/main' }}
+              uses: actions/cache/save@v5
+              with:
+                path: ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
+                key: k
+            """)}, "a save must be gated")
+
+    def test_a_required_gate_followed_by_an_interpolation_is_an_always_true_string(self):
+        # Both required conjuncts are present as text, so only the single-expression rule sees that
+        # GitHub evaluates this as a non-empty string, which is always true.
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && ${{ true }}
+              uses: actions/cache/save@v5
+              with:
+                path: ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
+                key: k
+            """)}, "a save must be gated")
+
+    def test_a_wrapped_gate_with_text_after_it_is_an_always_true_string(self):
+        # The interpolation alone is a valid gate; GitHub evaluates the whole value as a string.
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }} || true
+              uses: actions/cache/save@v5
+              with:
+                path: ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
+                key: k
+            """)}, "a save must be gated")
+
+    def test_a_folded_gate_with_an_or_on_its_second_line_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - if: >-
+                github.event_name == 'push' && github.ref == 'refs/heads/main'
+                || true
+              uses: actions/cache/save@v5
+              with:
+                path: ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
+                key: k
+            """)}, "a save must be gated")
+
+    def test_a_folded_gate_that_is_a_plain_conjunction_passes(self):
+        self.assertEqual(self.run_guard({"workflows/a.yml": workflow("""
+            - if: >-
+                github.event_name == 'push' &&
+                github.ref == 'refs/heads/main'
+              uses: actions/cache/save@v5
+              with:
+                path: ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf
+                key: k
+            """)}), [])
+
+    def test_a_job_level_gate_does_not_gate_the_step(self):
+        text = workflow("""
+            - uses: actions/cache/save@v5
+              with: {path: ~/.jvllm/models/Qwen3-0.6B-Q4_0.gguf, key: k}
+            """).replace("    runs-on: ubuntu-latest\n",
+                         "    runs-on: ubuntu-latest\n    if: github.event_name == 'push' && github.ref == 'refs/heads/main'\n")
+        self.assert_refused({"workflows/a.yml": text}, "a save must be gated")
+
+    def test_a_save_inside_a_composite_action_is_refused(self):
+        self.assert_refused({"actions/x/action.yml": textwrap.dedent("""
+            runs:
+              using: composite
+              steps:
+                - if: """ + GATE + """
+                  uses: actions/cache/save@v5
+                  with: {path: ~/.npm, key: k}
+            """)}, "a save inside an action")
+
+    def test_a_literal_key_may_interpolate_only_hash_files(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - if: """ + GATE + """
+              uses: actions/cache/save@v5
+              with:
+                path: ~/.npm
+                key: npm-${{ matrix.os }}
+            """)}, "may interpolate only hashFiles")
+
+    def test_the_guard_fails_closed_without_a_yaml_parser(self):
+        previous = GUARD.RUBY
+        GUARD.RUBY = "no-such-ruby-interpreter"
+        try:
+            self.assert_refused({"workflows/a.yml": workflow("""
+                - run: echo
+                """)}, "cannot be parsed")
+        finally:
+            GUARD.RUBY = previous
+
+    def test_a_file_that_does_not_parse_fails(self):
+        self.assert_refused({"workflows/a.yml": "jobs: [unclosed\n"}, "YAML parse failed")
 
     def test_one_key_saved_by_two_steps_is_refused(self):
         save = """
