@@ -1,7 +1,7 @@
 """Launch only this experiment's two bounded workers, with immutable payload and receipts."""
 import datetime,hashlib,json,pathlib,subprocess,sys
 
-root=pathlib.Path('~/Code/java-ai/projects/models-gdn-proof');out=root/'benchmark-results/2026-10-11-gdn-proof'
+root=pathlib.Path.home() / 'Code/java-ai/projects/models-gdn-proof';out=root/'benchmark-results/2026-10-11-gdn-proof'
 version=sys.argv[1] if len(sys.argv)>1 else 'v1'
 archFilter=sys.argv[2] if len(sys.argv)>2 else 'both'
 meta=json.loads((out/f'payload-{version}.json').read_text());runName=meta['runName']

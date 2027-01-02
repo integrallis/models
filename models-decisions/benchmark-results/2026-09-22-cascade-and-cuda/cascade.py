@@ -4,9 +4,10 @@ No new inference: joins two arms already run on the same 231 JevBench items on t
 Threshold is fitted on one half and reported on the other, because every in-sample gate this
 project has fitted so far has evaporated when held out.
 """
+import os
 import json, math, hashlib, statistics, sys
 
-BENCH = "~/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
+BENCH = os.path.expanduser("~/Code/java-ai/references/openjev/gh-jevbench/datasets/public")
 
 def load_gold():
     gold = {}

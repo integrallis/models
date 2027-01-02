@@ -77,3 +77,8 @@ therefore differ from what the run wrote, and the hashes (and byte sizes, where 
 cover them were updated to the redacted bytes:
 
 - `inputs.json`: `embeddings/bartowski_granite_embedding_107m_multilingual_gguf_q4_k_s.log`, `embeddings/bartowski_granite_embedding_107m_multilingual_gguf_q5_k_m.log`, `embeddings/bartowski_granite_embedding_107m_multilingual_gguf_q5_k_s.log`, `embeddings/harness-build.log`, `embeddings/liquidai_lfm2_5_embedding_350m_gguf_bf16.log`, `embeddings/liquidai_lfm2_5_embedding_350m_gguf_f16.log`, `embeddings/liquidai_lfm2_5_embedding_350m_gguf_q4_0.log`, `embeddings/liquidai_lfm2_5_embedding_350m_gguf_q8_0.log`, `embeddings/run-inputs.json`, `embeddings/second_state_all_minilm_l6_v2_embedding_gguf_q4_k_s.log`, `inputs/embedding-local-installation.json`, `inputs/qwen-local-installation.json`, `inputs/run-released-embedding-smokes.py`, `inputs/run-released-native-smoke.py`, `inputs/run-released-qwen-smoke.py`, `native/default-correctness/console.log`, `native/default-correctness/models-rust-ffm.json`, `native/default-correctness/run-inputs.json`, `qwen-bf16/default-correctness/central-resolution.log`, `qwen-bf16/default-correctness/console.log`, `qwen-bf16/default-correctness/harness-build.log`, `qwen-bf16/default-correctness/models-pure-java.json`, `qwen-bf16/default-correctness/run-inputs.json`
+
+A literal `~` is not expanded by Python, Node or Gradle, so the redacted scripts here build the
+home directory at run time instead (`Path.home()`, `os.path.expanduser`, `os.homedir()`). On the
+operator's machine each resolves to the same path the original literal named, and the hashes
+above are those of the corrected scripts.

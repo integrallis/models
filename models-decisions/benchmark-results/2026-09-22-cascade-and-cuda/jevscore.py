@@ -17,7 +17,7 @@ rule matters more than any measurement it consumes.
 """
 import json, math, sys, os, hashlib
 
-BENCH = "~/Code/java-ai/references/openjev/gh-jevbench"
+BENCH = os.path.expanduser("~/Code/java-ai/references/openjev/gh-jevbench")
 sys.path.insert(0, BENCH)
 from jevbench import composite_v12 as c  # noqa: E402
 from jevbench import metrics as m  # noqa: E402

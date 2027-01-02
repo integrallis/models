@@ -1,7 +1,8 @@
 """Same-model cascade: letter-logits (1 forward) proposes, candidate scoring (k forwards) verifies.
 Both share the frozen prefix, so the proposer costs one extra logit read, not a second prefill."""
+import os
 import json, math, hashlib
-BENCH="~/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
+BENCH=os.path.expanduser("~/Code/java-ai/references/openjev/gh-jevbench/datasets/public")
 def load_gold():
     g={}
     for s in ("easy","original","hard"):

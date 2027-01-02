@@ -1,4 +1,7 @@
-import { inspectGguf } from "~/Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const { inspectGguf } = await import(pathToFileURL(join(homedir(), "Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs")).href);
 const T = [
   ["maple",   "deepgrove/maple-preview-GGUF",                      "maple-preview-TQ1_0-head-Q4_K.gguf"],
   ["mellum",  "JetBrains/Mellum2-12B-A2.5B-Instruct-GGUF-Q8_0",    "Mellum2-12B-A2.5B-Instruct-Q8_0.gguf"],

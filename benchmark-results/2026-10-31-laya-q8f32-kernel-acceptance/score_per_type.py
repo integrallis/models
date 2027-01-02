@@ -13,11 +13,12 @@ exist.
 
 Usage: python3 score_per_type.py <cohort.jsonl> <arm.tsv>
 """
+import os
 import collections
 import json
 import sys
 
-sys.path.insert(0, "~/Code/java-ai/references/openjev/gh-jevbench")
+sys.path.insert(0, os.path.expanduser("~/Code/java-ai/references/openjev/gh-jevbench"))
 from jevbench import scoring  # noqa: E402
 
 

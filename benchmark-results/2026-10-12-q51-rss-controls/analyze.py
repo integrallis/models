@@ -1,6 +1,6 @@
 from pathlib import Path
 import json,math,random,statistics,re
-base=Path('~/Code/java-ai/projects/models-gdn-proof/benchmark-results/2026-10-11-gdn-proof/remote-q51-rss-controls-v2');result=[]
+base=Path.home() / 'Code/java-ai/projects/models-gdn-proof/benchmark-results/2026-10-11-gdn-proof/remote-q51-rss-controls-v2';result=[]
 for arch in ['x86','arm']:
  for arm in ['candidate','scalar-parallel','simd-serial','scalar-serial']:
   stats={m:[] for m in ['latency','allocation','peakRss','load']}

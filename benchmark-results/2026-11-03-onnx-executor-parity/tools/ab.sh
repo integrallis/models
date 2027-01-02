@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: ab.sh <label> [shadow-jar...]  -- runs the released 0.5.12 arm on 50 Harvard sentences, af_heart
-W=<scratch>/scratchpad/ortprof
+W="${ORTPROF_DIR:?set ORTPROF_DIR to the scratch directory holding cp.txt and harvard-50.json}"
 A=~/Code/java-ai/projects/models-paradee/experiments/paradee-8m-tts/comparator/.artifacts
 label=$1; shift; pre=""; for j in "$@"; do pre="$pre$j:"; done
 out=$W/run-$label-$RANDOM; mkdir -p $out

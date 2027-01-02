@@ -8,3 +8,8 @@ therefore differ from what the run wrote, and the hashes (and byte sizes, where 
 cover them were updated to the redacted bytes:
 
 - `SHA256SUMS`: `probe-complete.mjs`, `probe-decoders.mjs`, `probe-kokoro.mjs`, `probe.mjs`
+
+A literal `~` is not expanded by Python, Node or Gradle, so the redacted scripts here build the
+home directory at run time instead (`Path.home()`, `os.path.expanduser`, `os.homedir()`). On the
+operator's machine each resolves to the same path the original literal named, and the hashes
+above are those of the corrected scripts.
