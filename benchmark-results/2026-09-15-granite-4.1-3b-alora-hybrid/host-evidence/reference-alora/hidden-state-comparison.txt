@@ -181,7 +181,7 @@ before: PROBE A:single-token-invocation step=2 top5=[1203  back 36.707] [1445 ba
 before: PROBE A:single-token-invocation step=3 top5=[1 " 36.597] [100257  23.814] [909 ") 23.734] [21230 "' 22.930] [3343 ". 22.479] 
 before: PROBE A:single-token-invocation step=4 top5=[100257  33.254] [374  is 22.461] [320  ( 21.814] [78191 assistant 20.899] [653  un 19.225] 
 before: PROBE A:single-token-invocation generated=[1, 56893, 1203, 1, 100257] text="kick back"
-before: PROBE hidden states written to /private/tmp/claude-501/-Users-<user>-Code-java-ai/4c71d8c7-b99d-4a85-a519-609a32f041f0/scratchpad/our-hidden-57115f0a.json
+before: PROBE hidden states written to <scratch>/scratchpad/our-hidden-57115f0a.json
 before: PROBE B:batched-invocation step=0 top5=[1 " 30.646] [9399 answer 21.473] [98046 "c 18.662] [30309 "( 18.320] [21230 "' 17.652] 
 before: PROBE B:batched-invocation step=1 top5=[56893 kick 23.915] [9399 answer 23.873] [359 un 21.360] [84247 citation 18.387] [78191 assistant 17.318] 
 before: PROBE B:batched-invocation step=2 top5=[1203  back 36.707] [1445 back 27.068] [1 " 26.397] [100257  24.829] [15825 -back 23.730] 
@@ -207,7 +207,7 @@ after:  PROBE A:single-token-invocation step=2 top5=[481 able 40.654] [2968 abil
 after:  PROBE A:single-token-invocation step=3 top5=[1 " 40.926] [21230 "' 24.563] [702 "\n 21.748] [98046 "c 21.279] [41887 "s 21.190] 
 after:  PROBE A:single-token-invocation step=4 top5=[100257  41.834] [320  ( 23.202] [9399 answer 21.658] [477  or 20.869] [78191 assistant 20.626] 
 after:  PROBE A:single-token-invocation generated=[1, 9399, 481, 1, 100257] text="answerable"
-after:  PROBE hidden states written to /private/tmp/claude-501/-Users-<user>-Code-java-ai/4c71d8c7-b99d-4a85-a519-609a32f041f0/scratchpad/our-hidden-fixed-57115f0a.json
+after:  PROBE hidden states written to <scratch>/scratchpad/our-hidden-fixed-57115f0a.json
 after:  PROBE B:batched-invocation step=0 top5=[1 " 28.754] [9399 answer 20.943] [93767 "label 16.763] [30309 "( 16.641] [98046 "c 16.374] 
 after:  PROBE B:batched-invocation step=1 top5=[9399 answer 25.164] [359 un 23.327] [5098 term 17.344] [798 key 16.423] [84247 citation 15.568] 
 after:  PROBE B:batched-invocation step=2 top5=[481 able 40.654] [2968 ability 26.016] [1 " 25.526] [2915 ably 23.414] [5012 _un 23.094] 

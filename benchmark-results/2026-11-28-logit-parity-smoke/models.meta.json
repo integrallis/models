@@ -2,7 +2,7 @@
   "schemaVersion" : 1,
   "createdAt" : "2026-11-28T23:40:37.195339Z",
   "command" : "benchmark",
-  "arguments" : [ "--backend", "pure-java", "--model", "~/.jvllm/models/Qwen3-1.7B-Q8_0.gguf", "--model-id", "qwen3-1.7b-q8_0", "--prompt-file", "~/Code/java-ai/projects/models-validation-gates/models-bench/prompts/completion.txt", "--max-tokens", "64", "--warmups", "0", "--iterations", "10", "--context", "2048", "--threads", "12", "--output", "/private/tmp/claude-501/-Users-<user>-Code-java-ai/da423d3c-e05e-446e-9068-d5b658867e9d/scratchpad/kl-smoke/models.json" ],
+  "arguments" : [ "--backend", "pure-java", "--model", "~/.jvllm/models/Qwen3-1.7B-Q8_0.gguf", "--model-id", "qwen3-1.7b-q8_0", "--prompt-file", "~/Code/java-ai/projects/models-validation-gates/models-bench/prompts/completion.txt", "--max-tokens", "64", "--warmups", "0", "--iterations", "10", "--context", "2048", "--threads", "12", "--output", "<scratch>/scratchpad/kl-smoke/models.json" ],
   "allowDirty" : false,
   "source" : {
     "workTree" : "~/Code/java-ai/projects/models-validation-gates",
