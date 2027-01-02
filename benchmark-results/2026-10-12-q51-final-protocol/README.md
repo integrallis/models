@@ -9,3 +9,10 @@ All timing processes use 32 fixed warm requests and three measured requests, wit
 The original metadata inherited stale descriptive fields in v4; actual `inputs.sha256`, runtime class inventories, and JAR hashes are authoritative. v5 onward refreshes the complete file hashes. The final v7 candidate is a component-only experimental JAR built by replacing the tested Gradle TensorOps.class in the frozen actual d2d0 JAR; it is not represented as a fresh complete release artifact.
 
 The first ARM v4 worker stopped before inference because its Python lacked hashlib.file_digest. The replacement uses portable chunked SHA256. The unsuccessful receipt and terminated host remain accounted for. Every host has an automatic deadline; v7 launch has an additional explicit 22:15 cutoff and 15-minute duration.
+
+### Home-path redaction (2027-01-01)
+
+The SHA-256 recorded here for the shipped `actual-runtime-jars.json` is left as the boxes received
+it. Its committed copy, `../2026-10-12-runtime-cleanup/final-runtime-jars-d2d0fb4f.json`, had the
+operator's home directory replaced with `~` on 2027-01-01, so it no longer hashes to that value;
+see `../2026-10-12-runtime-cleanup/REDACTION.md`.

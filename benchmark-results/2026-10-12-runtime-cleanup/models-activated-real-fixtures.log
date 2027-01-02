@@ -1,5 +1,5 @@
 WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
@@ -22,7 +22,7 @@ Daemon will be stopped at the end of the build
 > Task :models-runtime:jar UP-TO-DATE
 
 > Task :backend-java:downloadQwen317BQ80Model
-/Users/briansam-bodden/.jvllm/models/Qwen3-1.7B-Q8_0.gguf
+~/.jvllm/models/Qwen3-1.7B-Q8_0.gguf
 
 > Task :backend-java:jar
 > Task :models-router:compileJava UP-TO-DATE
@@ -40,7 +40,7 @@ Daemon will be stopped at the end of the build
 WARNING: Using incubator modules: jdk.incubator.vector
 
 Qwen3ActivatedLangChain4jToolCallingIntegrationTest > invokesOneToolNarratesItsResultAndAbstainsOnOrdinaryChat() FAILED
-    java.io.UncheckedIOException: Failed to load model: /Users/briansam-bodden/.jvllm/models/Qwen3-1.7B-Q8_0.gguf
+    java.io.UncheckedIOException: Failed to load model: ~/.jvllm/models/Qwen3-1.7B-Q8_0.gguf
         at com.integrallis.models.backend.purejava.PureJavaBackend.load(PureJavaBackend.java:553)
         at com.integrallis.models.backend.purejava.PureJavaBackend.loadActivatedAdapter(PureJavaBackend.java:266)
         at com.integrallis.models.backend.purejava.PureJavaBackend.loadActivatedAdapter(PureJavaBackend.java:249)
@@ -48,7 +48,7 @@ Qwen3ActivatedLangChain4jToolCallingIntegrationTest > invokesOneToolNarratesItsR
         at com.integrallis.models.langchain4j.Qwen3ActivatedLangChain4jToolCallingIntegrationTest.invokesOneToolNarratesItsResultAndAbstainsOnOrdinaryChat(Qwen3ActivatedLangChain4jToolCallingIntegrationTest.java:64)
 
         Caused by:
-        java.io.IOException: adapter metadata does not exist: /Users/briansam-bodden/.modeljars/experimental/qwen3-alora-r32-v2/adapter/models-activated-lora.json
+        java.io.IOException: adapter metadata does not exist: ~/.modeljars/experimental/qwen3-alora-r32-v2/adapter/models-activated-lora.json
             at com.integrallis.models.backend.purejava.lora.ActivatedLoraAdapter.readMetadata(ActivatedLoraAdapter.java:455)
             at com.integrallis.models.backend.purejava.lora.ActivatedLoraAdapter.open(ActivatedLoraAdapter.java:250)
             at com.integrallis.models.backend.purejava.lora.ActivatedLoraAdapter.open(ActivatedLoraAdapter.java:236)
@@ -64,7 +64,7 @@ FAILURE: Build failed with an exception.
 
 * What went wrong:
 Execution failed for task ':models-langchain4j:qwen3ActivatedLangChain4jToolCallingIntegrationTest'.
-> There were failing tests. See the report at: file:///Users/briansam-bodden/Code/java-ai/projects/models-final-integration/models-langchain4j/build/reports/tests/qwen3ActivatedLangChain4jToolCallingIntegrationTest/index.html
+> There were failing tests. See the report at: file://~/Code/java-ai/projects/models-final-integration/models-langchain4j/build/reports/tests/qwen3ActivatedLangChain4jToolCallingIntegrationTest/index.html
 
 * Try:
 > Run with --scan to get full insights from a Build Scan (powered by Develocity).

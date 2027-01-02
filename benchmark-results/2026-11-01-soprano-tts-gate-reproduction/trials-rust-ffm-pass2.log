@@ -1,24 +1,24 @@
 WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
-Initialized native services in: /Users/briansam-bodden/.gradle/native
-Initialized jansi services in: /Users/briansam-bodden/.gradle/native
-The client will now receive all logging from the daemon (pid: 88393). The daemon log file: /Users/briansam-bodden/.gradle/daemon/9.4.1/daemon-88393.out.log
+Initialized native services in: ~/.gradle/native
+Initialized jansi services in: ~/.gradle/native
+The client will now receive all logging from the daemon (pid: 88393). The daemon log file: ~/.gradle/daemon/9.4.1/daemon-88393.out.log
 Starting 5th build in daemon [uptime: 3 mins 48.895 secs, performance: 100%, GC rate: 0.00/s, heap usage: 1% of 512 MiB, non-heap usage: 27% of 384 MiB]
 Using 12 worker leases.
 Operational build model parameters: {cachingModelBuilding=false, configurationCache=false, configurationCacheDisabledReason=null, configurationCacheParallelLoad=false, configurationCacheParallelStore=false, configureOnDemand=false, invalidateCoupledProjects=false, isolatedProjects=false, modelAsProjectDependency=false, modelBuilding=false, parallelModelBuilding=false, parallelProjectConfiguration=false, parallelProjectExecution=false, resilientModelBuilding=false}
-Now considering [/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel, /Users/briansam-bodden/Code/java-ai/projects/models-gliner25-decide] as hierarchies to watch
+Now considering [~/Code/java-ai/projects/models-q8f32-kernel, ~/Code/java-ai/projects/models-gliner25-decide] as hierarchies to watch
 Watching the file system is configured to be enabled if available
 File system watching is active
 Starting Build
-Settings evaluated using settings file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/settings.gradle.kts'.
-Projects loaded. Root project using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/build.gradle.kts'.
+Settings evaluated using settings file '~/Code/java-ai/projects/models-q8f32-kernel/settings.gradle.kts'.
+Projects loaded. Root project using build file '~/Code/java-ai/projects/models-q8f32-kernel/build.gradle.kts'.
 Included projects: [root project 'models', project ':backend-apple', project ':backend-cuda', project ':backend-java', project ':backend-native', project ':docs', project ':models', project ':models-accelerator-bench', project ':models-api', project ':models-audio', project ':models-backend-onnx', project ':models-bench', project ':models-decisions', project ':models-embedding', project ':models-langchain4j', project ':models-quarkus', project ':models-rag', project ':models-rag-bench', project ':models-router', project ':models-runtime', project ':models-semantic-kernel', project ':models-semantic-order', project ':models-spring-ai', project ':models-spring-boot-starter', project ':models-test']
 
 > Configure project :
-Evaluating root project 'models' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/build.gradle.kts'.
+Evaluating root project 'models' using build file '~/Code/java-ai/projects/models-q8f32-kernel/build.gradle.kts'.
 Resolved plugin [id: 'org.gradle.java']
 Resolved plugin [id: 'org.gradle.java-library']
 Resolved plugin [id: 'org.gradle.maven-publish']
@@ -30,93 +30,93 @@ Resolved plugin [id: 'com.integrallis.mfcqi', version: '0.7.0']
 Resolved plugin [id: 'org.gradle.jacoco']
 
 > Configure project :backend-apple
-Evaluating project ':backend-apple' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-backend-apple/build.gradle.kts'.
+Evaluating project ':backend-apple' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-backend-apple/build.gradle.kts'.
 
 > Configure project :backend-cuda
-Evaluating project ':backend-cuda' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/backend-cuda/build.gradle.kts'.
+Evaluating project ':backend-cuda' using build file '~/Code/java-ai/projects/models-q8f32-kernel/backend-cuda/build.gradle.kts'.
 
 > Configure project :backend-java
-Evaluating project ':backend-java' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/backend-java/build.gradle.kts'.
+Evaluating project ':backend-java' using build file '~/Code/java-ai/projects/models-q8f32-kernel/backend-java/build.gradle.kts'.
 
 > Configure project :backend-native
-Evaluating project ':backend-native' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/backend-native/build.gradle.kts'.
+Evaluating project ':backend-native' using build file '~/Code/java-ai/projects/models-q8f32-kernel/backend-native/build.gradle.kts'.
 
 > Configure project :docs
-Evaluating project ':docs' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/docs/build.gradle'.
+Evaluating project ':docs' using build file '~/Code/java-ai/projects/models-q8f32-kernel/docs/build.gradle'.
 Resolved plugin [id: 'base']
 Resolved plugin [id: 'com.github.node-gradle.node', version: '7.0.2']
 
 > Configure project :models
-Evaluating project ':models' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models/build.gradle.kts'.
+Evaluating project ':models' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models/build.gradle.kts'.
 
 > Configure project :models-accelerator-bench
-Evaluating project ':models-accelerator-bench' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-accelerator-bench/build.gradle.kts'.
+Evaluating project ':models-accelerator-bench' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-accelerator-bench/build.gradle.kts'.
 Resolved plugin [id: 'org.gradle.java']
 Resolved plugin [id: 'org.gradle.application']
 Resolved plugin [id: 'com.github.spotbugs']
 
 > Configure project :models-api
-Evaluating project ':models-api' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-api/build.gradle.kts'.
+Evaluating project ':models-api' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-api/build.gradle.kts'.
 
 > Configure project :models-audio
-Evaluating project ':models-audio' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-audio/build.gradle.kts'.
+Evaluating project ':models-audio' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-audio/build.gradle.kts'.
 
 > Configure project :models-backend-onnx
-Evaluating project ':models-backend-onnx' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-backend-onnx/build.gradle.kts'.
+Evaluating project ':models-backend-onnx' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-backend-onnx/build.gradle.kts'.
 
 > Configure project :models-bench
-Evaluating project ':models-bench' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-bench/build.gradle.kts'.
+Evaluating project ':models-bench' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-bench/build.gradle.kts'.
 Resolved plugin [id: 'org.gradle.java']
 Resolved plugin [id: 'org.gradle.application']
 Resolved plugin [id: 'com.github.spotbugs']
 Resolved plugin [id: 'me.champeau.jmh', version: '0.7.2']
 
 > Configure project :models-decisions
-Evaluating project ':models-decisions' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-decisions/build.gradle.kts'.
+Evaluating project ':models-decisions' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-decisions/build.gradle.kts'.
 
 > Configure project :models-embedding
-Evaluating project ':models-embedding' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-embedding/build.gradle.kts'.
+Evaluating project ':models-embedding' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-embedding/build.gradle.kts'.
 
 > Configure project :models-langchain4j
-Evaluating project ':models-langchain4j' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-langchain4j/build.gradle.kts'.
+Evaluating project ':models-langchain4j' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-langchain4j/build.gradle.kts'.
 
 > Configure project :models-quarkus
-Evaluating project ':models-quarkus' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-quarkus/build.gradle.kts'.
+Evaluating project ':models-quarkus' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-quarkus/build.gradle.kts'.
 
 > Configure project :models-rag
-Evaluating project ':models-rag' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-rag/build.gradle.kts'.
+Evaluating project ':models-rag' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-rag/build.gradle.kts'.
 
 > Configure project :models-rag-bench
-Evaluating project ':models-rag-bench' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-rag-bench/build.gradle.kts'.
+Evaluating project ':models-rag-bench' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-rag-bench/build.gradle.kts'.
 Resolved plugin [id: 'org.gradle.java']
 Resolved plugin [id: 'org.gradle.application']
 Resolved plugin [id: 'com.github.spotbugs']
 
 > Configure project :models-router
-Evaluating project ':models-router' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-router/build.gradle.kts'.
+Evaluating project ':models-router' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-router/build.gradle.kts'.
 
 > Configure project :models-runtime
-Evaluating project ':models-runtime' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-runtime/build.gradle.kts'.
+Evaluating project ':models-runtime' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-runtime/build.gradle.kts'.
 
 > Configure project :models-semantic-kernel
-Evaluating project ':models-semantic-kernel' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-semantic-kernel/build.gradle.kts'.
+Evaluating project ':models-semantic-kernel' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-semantic-kernel/build.gradle.kts'.
 
 > Configure project :models-semantic-order
-Evaluating project ':models-semantic-order' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-semantic-order/build.gradle.kts'.
+Evaluating project ':models-semantic-order' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-semantic-order/build.gradle.kts'.
 
 > Configure project :models-spring-ai
-Evaluating project ':models-spring-ai' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-spring-ai/build.gradle.kts'.
+Evaluating project ':models-spring-ai' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-spring-ai/build.gradle.kts'.
 
 > Configure project :models-spring-boot-starter
-Evaluating project ':models-spring-boot-starter' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-spring-boot-starter/build.gradle.kts'.
+Evaluating project ':models-spring-boot-starter' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-spring-boot-starter/build.gradle.kts'.
 
 > Configure project :models-test
-Evaluating project ':models-test' using build file '/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-test/build.gradle.kts'.
+Evaluating project ':models-test' using build file '~/Code/java-ai/projects/models-q8f32-kernel/models-test/build.gradle.kts'.
 All projects evaluated.
 Task path ':models-audio:sopranoIntegrationTest' matched project ':models-audio'
 Task name matched 'sopranoIntegrationTest'
 Selected primary task 'sopranoIntegrationTest' from project :models-audio
-Starting process 'command '/usr/libexec/java_home''. Working directory: /Users/briansam-bodden/.gradle/daemon/9.4.1 Command: /usr/libexec/java_home -V
+Starting process 'command '/usr/libexec/java_home''. Working directory: ~/.gradle/daemon/9.4.1 Command: /usr/libexec/java_home -V
 Successfully started process 'command '/usr/libexec/java_home''
 Java Toolchain auto-detection failed to find local MacOS system JVMs
 Tasks to be executed: [task ':models-api:compileJava', task ':backend-java:compileJava', task ':writeReleaseDependencyManifest', task ':backend-java:processResources', task ':backend-java:classes', task ':backend-java:jar', task ':backend-native:cargoBuildRelease', task ':backend-native:compileJava', task ':backend-native:processResources', task ':backend-native:classes', task ':backend-native:jar', task ':models-api:processResources', task ':models-api:classes', task ':models-api:jar', task ':models-runtime:compileJava', task ':models-audio:compileJava', task ':models-audio:processResources', task ':models-audio:classes', task ':models-audio:compileTestJava', task ':models-audio:processTestResources', task ':models-audio:testClasses', task ':models-runtime:processResources', task ':models-runtime:classes', task ':models-runtime:jar', task ':models-audio:sopranoIntegrationTest']
@@ -336,7 +336,7 @@ Caching disabled for task ':models-audio:sopranoIntegrationTest' because:
   Build cache is disabled
 Task ':models-audio:sopranoIntegrationTest' is not up-to-date because:
   Task.upToDateWhen is false.
-Starting process 'Gradle Test Executor 3'. Working directory: /Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-audio Command: /Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java -Dmodels.soprano.test.nativeLibrary=/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/backend-native/build/rust-target/release/libjmodels_kernels.dylib -Dorg.gradle.internal.worker.tmpdir=/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-audio/build/tmp/sopranoIntegrationTest/work --add-modules jdk.incubator.vector --enable-native-access=ALL-UNNAMED -javaagent:/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-audio/build/tmp/.cache/expanded/zip_27729b840c216bdc69a9315e04b27ab1/jacocoagent.jar=destfile=build/jacoco/sopranoIntegrationTest.exec,append=true,inclnolocationclasses=false,dumponexit=true,output=file,jmx=false @/Users/briansam-bodden/.gradle/.tmp/gradle-worker-classpath10727356804489191855txt -Xmx2g -Dfile.encoding=UTF-8 -Duser.country=US -Duser.language=en -Duser.variant -ea worker.org.gradle.process.internal.worker.GradleWorkerMain 'Gradle Test Executor 3'
+Starting process 'Gradle Test Executor 3'. Working directory: ~/Code/java-ai/projects/models-q8f32-kernel/models-audio Command: ~/.sdkman/candidates/java/25.0.3-tem/bin/java -Dmodels.soprano.test.nativeLibrary=~/Code/java-ai/projects/models-q8f32-kernel/backend-native/build/rust-target/release/libjmodels_kernels.dylib -Dorg.gradle.internal.worker.tmpdir=~/Code/java-ai/projects/models-q8f32-kernel/models-audio/build/tmp/sopranoIntegrationTest/work --add-modules jdk.incubator.vector --enable-native-access=ALL-UNNAMED -javaagent:~/Code/java-ai/projects/models-q8f32-kernel/models-audio/build/tmp/.cache/expanded/zip_27729b840c216bdc69a9315e04b27ab1/jacocoagent.jar=destfile=build/jacoco/sopranoIntegrationTest.exec,append=true,inclnolocationclasses=false,dumponexit=true,output=file,jmx=false @~/.gradle/.tmp/gradle-worker-classpath10727356804489191855txt -Xmx2g -Dfile.encoding=UTF-8 -Duser.country=US -Duser.language=en -Duser.variant -ea worker.org.gradle.process.internal.worker.GradleWorkerMain 'Gradle Test Executor 3'
 Successfully started process 'Gradle Test Executor 3'
 WARNING: Using incubator modules: jdk.incubator.vector
 
@@ -387,10 +387,10 @@ Gradle Test Executor 3 finished executing tests.
 
 > Task :models-audio:sopranoIntegrationTest
 Generating HTML test report...
-Finished generating test html results (0.053 secs) into: /Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-audio/build/reports/tests/sopranoIntegrationTest
-Finished generating test XML results (0.004 secs) into: /Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel/models-audio/build/test-results/sopranoIntegrationTest
+Finished generating test html results (0.053 secs) into: ~/Code/java-ai/projects/models-q8f32-kernel/models-audio/build/reports/tests/sopranoIntegrationTest
+Finished generating test XML results (0.004 secs) into: ~/Code/java-ai/projects/models-q8f32-kernel/models-audio/build/test-results/sopranoIntegrationTest
 
 BUILD SUCCESSFUL in 59s
 19 actionable tasks: 1 executed, 18 up-to-date
-Watched directory hierarchies: [/Users/briansam-bodden/Code/java-ai/projects/models-q8f32-kernel, /Users/briansam-bodden/Code/java-ai/projects/models-gliner25-decide]
+Watched directory hierarchies: [~/Code/java-ai/projects/models-q8f32-kernel, ~/Code/java-ai/projects/models-gliner25-decide]
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html

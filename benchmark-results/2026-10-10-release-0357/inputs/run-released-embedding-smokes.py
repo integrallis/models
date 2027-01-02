@@ -21,7 +21,7 @@ if prior.get('exitCode') != 0 or prior.get('verdict') != 'PASS':
 source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
 if source != prior['sourceSha']:
     raise ValueError('Benchmark source must match the verified release source')
-java = Path('/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java')
+java = Path('~/.sdkman/candidates/java/25.0.3-tem/bin/java')
 env = dict(os.environ, JAVA_HOME=str(java.parent.parent))
 env['PATH'] = str(java.parent) + os.pathsep + env['PATH']
 for key in ('JAVA_TOOL_OPTIONS', 'JAVA_OPTS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'):

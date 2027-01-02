@@ -16,4 +16,4 @@ iteration 1/1 case=idempotency correct=true retrieval=2.4ms ttft=2557.7ms decode
 iteration 1/1 case=priority-one correct=true retrieval=2.1ms ttft=1972.1ms decode=7.41 tok/s e2e=6025.8ms
 iteration 1/1 case=unsupported-lunar-vehicle correct=true retrieval=2.4ms ttft=2069.8ms decode=4.84 tok/s e2e=2487.6ms
 plain-java/pure-java/qwen_qwen2_5_0_5b_instruct_bf16: tier=PERFORMANCE_REDUCED success=9/9 p95-retrieval=33.3ms p95-ttft=4692.6ms p50-decode=6.91 tok/s p95-e2e=8784.4ms correct=100.0% model-answered=55.6% of-those-correct=100.0% extractive-fallback=33.3% truncated=0.0%
-report: /Users/briansam-bodden/Code/java-ai/projects/models/benchmark-results/2026-10-10-qwen-bf16/default-correctness/models-pure-java.json
+report: ~/Code/java-ai/projects/models/benchmark-results/2026-10-10-qwen-bf16/default-correctness/models-pure-java.json

@@ -17,7 +17,7 @@ args = parser.parse_args()
 workspace = Path(__file__).resolve().parent.parent
 root = workspace / 'projects/models'
 out = args.output.resolve()
-java = Path('/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java')
+java = Path('~/.sdkman/candidates/java/25.0.3-tem/bin/java')
 env = dict(os.environ, JAVA_HOME=str(java.parent.parent))
 env['PATH'] = str(java.parent) + os.pathsep + env['PATH']
 for key in ('JAVA_TOOL_OPTIONS', 'JAVA_OPTS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'):

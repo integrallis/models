@@ -6,7 +6,7 @@ project has fitted so far has evaporated when held out.
 """
 import json, math, hashlib, statistics, sys
 
-BENCH = "/Users/briansam-bodden/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
+BENCH = "~/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
 
 def load_gold():
     gold = {}

@@ -26,3 +26,10 @@ The definite scratch-allocation defects are fixed and actual-model allocation is
 The earlier blanket-native comparison is retained separately in `2026-10-12-q51-prior-route-final`. Its `prior` label means blanket native, whereas this experiment’s `prior` label means the frozen hybrid route. These controls must not be conflated. Ratios from distinct host experiments are not silently combined into a final release claim.
 
 Payload SHA256: `06adff0d10bf5986fa2d532d4134201989293b573c45ab000238bf48c59f84b5`. Cloud receipts and exact payload hashes are in `2026-10-12-q51-final-protocol`. Both workers had15-minute caps and were launched before22:15; termination was requested after all required results were collected.
+
+### Home-path redaction (2027-01-01)
+
+The SHA-256 recorded here for the shipped `actual-runtime-jars.json` is left as the boxes received
+it. Its committed copy, `../2026-10-12-runtime-cleanup/final-runtime-jars-d2d0fb4f.json`, had the
+operator's home directory replaced with `~` on 2027-01-01, so it no longer hashes to that value;
+see `../2026-10-12-runtime-cleanup/REDACTION.md`.

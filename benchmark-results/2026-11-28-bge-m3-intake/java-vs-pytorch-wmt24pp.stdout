@@ -1,5 +1,5 @@
 WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
@@ -56,13 +56,13 @@ BGE-M3 GGUF Q8_0 vs pytorch sentence-transformers (BAAI/bge-m3 float32, CPU) BAA
 min 0.9986985  mean 0.9993438  max component delta 0.005854  floor 0.9990
 unit length: held (max deviation 4.59e-09, floor 1e-03)
 NOT REPRODUCED in 682.1s
-report: /Users/briansam-bodden/Code/java-ai/projects/models-483/benchmark-results/2026-11-28-bge-m3-intake/java-vs-pytorch-wmt24pp.json
+report: ~/Code/java-ai/projects/models-483/benchmark-results/2026-11-28-bge-m3-intake/java-vs-pytorch-wmt24pp.json
 
 FAILURE: Build failed with an exception.
 
 * What went wrong:
 Execution failed for task ':models-bench:run'.
-> Process 'command '/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java'' finished with non-zero exit value 1
+> Process 'command '~/.sdkman/candidates/java/25.0.3-tem/bin/java'' finished with non-zero exit value 1
 
 * Try:
 > Run with --stacktrace option to get the stack trace.

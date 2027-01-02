@@ -1,5 +1,5 @@
 import collections,datetime,hashlib,json,pathlib,subprocess,time
-root=pathlib.Path('/Users/briansam-bodden/Code/java-ai/projects/models');out=root/'benchmark-results/2026-10-11-bonsai-production';receipt=out/'catalog-baseline-fleet.json';assert not receipt.exists()
+root=pathlib.Path('~/Code/java-ai/projects/models');out=root/'benchmark-results/2026-10-11-bonsai-production';receipt=out/'catalog-baseline-fleet.json';assert not receipt.exists()
 meta=json.loads(pathlib.Path('/tmp/bonsai-catalog-baseline-payload.json').read_text());worker=root/'scripts/fleet/smoke-worker.sh';worker_sha=hashlib.sha256(worker.read_bytes()).hexdigest();worker_uri='s3://models-qual-077051030817/payload/smoke-worker-b85cd653.sh'
 subprocess.run(['aws','s3','cp',str(worker),worker_uri,'--only-show-errors'],check=True)
 ids={line.split('\t')[0] for line in (root/'benchmark-results/2026-10-09-catalogue-smoke-0354/ab-arm-0.3.54.tsv').read_text().splitlines()};groups=collections.defaultdict(list)

@@ -1,7 +1,7 @@
 """Upper bound: what would the cascade give if the proposer were FREE (shared prefill)?
 If even a free proposer cannot hold accuracy, the idea dies regardless of engineering."""
 import json, math, hashlib
-BENCH = "/Users/briansam-bodden/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
+BENCH = "~/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
 def load_gold():
     g={}
     for s in ("easy","original","hard"):

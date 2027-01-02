@@ -1,6 +1,6 @@
 """Risk-coverage: is the cheap model right when it is confident? Nothing else decides a cascade."""
 import json, math, hashlib
-BENCH = "/Users/briansam-bodden/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
+BENCH = "~/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
 
 def load_gold():
     g = {}

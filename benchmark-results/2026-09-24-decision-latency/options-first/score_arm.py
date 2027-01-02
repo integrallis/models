@@ -9,7 +9,7 @@ import json
 import sys
 from collections import defaultdict
 
-sys.path.insert(0, "/Users/briansam-bodden/Code/java-ai/references/openjev/gh-jevbench")
+sys.path.insert(0, "~/Code/java-ai/references/openjev/gh-jevbench")
 from jevbench import composite_v12 as cv  # noqa: E402
 from jevbench import metrics, scoring  # noqa: E402
 

@@ -1,4 +1,4 @@
-import { inspectGguf } from "/Users/briansam-bodden/Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs";
+import { inspectGguf } from "~/Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs";
 
 // WHY THIS EXISTS, and why the 2026-10-22 intake's absence claims cannot be trusted.
 //

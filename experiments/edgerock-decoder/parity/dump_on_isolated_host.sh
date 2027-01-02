@@ -17,7 +17,7 @@
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-TOOLS=/Users/briansam-bodden/Code/java-ai/articles/models-deep-dive/tools
+TOOLS=~/Code/java-ai/articles/models-deep-dive/tools
 OUT=${OUT:-$HERE/fixtures}
 LAYER=${LAYER:-3}
 TOKENS=${TOKENS:-3}
