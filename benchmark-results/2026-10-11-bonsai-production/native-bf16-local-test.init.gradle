@@ -1,6 +1,6 @@
 gradle.projectsEvaluated {
     def nativeProject = gradle.rootProject.project(':backend-native')
     nativeProject.tasks.named('bonsai2NativeSlowTest').configure {
-        classpath = nativeProject.files('~/Code/java-ai/projects/vectors/vectors-core/build/classes/java/main') + classpath
+        classpath = nativeProject.files(System.getProperty('user.home') + '/Code/java-ai/projects/vectors/vectors-core/build/classes/java/main') + classpath
     }
 }

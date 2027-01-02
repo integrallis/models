@@ -8,3 +8,8 @@ therefore differ from what the run wrote, and the hashes (and byte sizes, where 
 cover them were updated to the redacted bytes:
 
 - `SHA256SUMS`: `deployment/prepare-flint-released-campaign.py`, `validation/catalog-marker-publication-graph.log.gz`, `validation/catalog-publication-guard.log.gz`, `validation/catalog-released-validation.log.gz`, `validation/catalog-sdk-publication-graph.log.gz`, `validation/flint-catalog-external-publication-graph.log.gz`, `validation/flint-catalog-final-timestamp-guard.log.gz`, `validation/flint-catalog-full-ci-validation.log.gz`, `validation/flint-catalog-remote-only-graph.log.gz`
+
+A literal `~` is not expanded by Python, Node or Gradle, so the redacted scripts here build the
+home directory at run time instead (`Path.home()`, `os.path.expanduser`, `os.homedir()`). On the
+operator's machine each resolves to the same path the original literal named, and the hashes
+above are those of the corrected scripts.

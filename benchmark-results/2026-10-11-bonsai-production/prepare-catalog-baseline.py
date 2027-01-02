@@ -1,5 +1,5 @@
 import concurrent.futures,hashlib,json,pathlib,shutil,subprocess,tarfile,urllib.request
-root=pathlib.Path('~/Code/java-ai/projects/models')
+root=pathlib.Path.home() / 'Code/java-ai/projects/models'
 out=pathlib.Path('/tmp/models-rag-bench-0.3.58-bonsai-catalog-baseline');out.mkdir(exist_ok=False);(out/'lib').mkdir()
 revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 def fetch(source):

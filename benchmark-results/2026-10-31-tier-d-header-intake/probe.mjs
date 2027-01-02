@@ -1,4 +1,7 @@
-import { inspectGguf } from "~/Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const { inspectGguf } = await import(pathToFileURL(join(homedir(), "Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs")).href);
 // #284 says: "tdt_ctc-110m-q4_k.gguf (0.13 GB) was sized but never probed. Its architecture is
 // assumed from its filename, which is exactly the assumption the header intake exists to avoid.
 // Probe its header before planning around it." Doing that, plus inflect-v2 for #286.

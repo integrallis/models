@@ -1,4 +1,7 @@
-import { inspectGguf } from "~/Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const { inspectGguf } = await import(pathToFileURL(join(homedir(), "Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs")).href);
 // The artifacts #281 and #283 actually name. The 2026-10-22 intake probed DIFFERENT quants of
 // each (mellum Q8_0 from the -Instruct- repo, lfm2moe Q8_0), so the configs the two port issues
 // plan against have never been read. "Sized but never probed" is the exact trap that intake's

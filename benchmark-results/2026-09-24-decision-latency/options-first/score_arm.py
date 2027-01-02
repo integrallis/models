@@ -5,11 +5,12 @@ axis -- validity, argmax, ECE, the tier weights, the speed and cost curves -- co
 benchmark's own modules, imported rather than reimplemented. Reimplementing them is how three
 published numbers went wrong before.
 """
+import os
 import json
 import sys
 from collections import defaultdict
 
-sys.path.insert(0, "~/Code/java-ai/references/openjev/gh-jevbench")
+sys.path.insert(0, os.path.expanduser("~/Code/java-ai/references/openjev/gh-jevbench"))
 from jevbench import composite_v12 as cv  # noqa: E402
 from jevbench import metrics, scoring  # noqa: E402
 

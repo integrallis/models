@@ -1,4 +1,7 @@
-import { inspectGguf } from "~/Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const { inspectGguf } = await import(pathToFileURL(join(homedir(), "Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs")).href);
 
 // Every entry comes from qxotic's own test manifest, jinfer/scripts/models.txt.
 const TARGETS = [

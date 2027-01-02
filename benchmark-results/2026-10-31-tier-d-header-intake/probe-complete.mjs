@@ -1,4 +1,7 @@
-import { inspectGguf } from "~/Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const { inspectGguf } = await import(pathToFileURL(join(homedir(), "Code/java-ai/projects/model-jars-central-gate/tools/gguf-inspector.mjs")).href);
 
 // WHY THIS EXISTS, and why the 2026-10-22 intake's absence claims cannot be trusted.
 //

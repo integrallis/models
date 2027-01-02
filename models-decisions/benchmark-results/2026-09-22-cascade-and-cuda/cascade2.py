@@ -1,6 +1,7 @@
 """Cascade with the sequence-scoring 0.6B as proposer. Threshold fitted on one half only."""
+import os
 import json, math, hashlib
-BENCH = "~/Code/java-ai/references/openjev/gh-jevbench/datasets/public"
+BENCH = os.path.expanduser("~/Code/java-ai/references/openjev/gh-jevbench/datasets/public")
 
 def load_gold():
     g = {}

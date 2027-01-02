@@ -21,8 +21,15 @@ All notable changes to models are documented here.
   directory (`/Users/<name>`, `/home/<name>`), its flattened form, Spring's `started by <name>`, a
   known account name, the tool's directories, or an archive member owned by a person's account.
   GitHub's `runner` and `runneradmin`, `ubuntu`, `root`, Jupyter's `jovyan`, the placeholder
-  `user` and macOS's `Shared` are allowed. Ported from the memory repository's guard; git history
-  is not rewritten.
+  `user` and macOS's `Shared` are allowed. The guard reads every tracked file: UTF-8 and UTF-16
+  text, gzip, tar, zip and jar members at any depth, and other binaries as Latin-1, with
+  `kernel_ab` kept in `scripts/integrity/home-paths-baseline.json`. It matches upper-case,
+  `\`-separated, `C:\Users\`, JSON-escaped, URL-encoded and line-split home paths, and flags a
+  `~/` literal that Python, Node, Gradle or a quoted shell assignment would not expand. The 28
+  recorded scripts whose home path became `~` now build it at run time (`Path.home()`,
+  `os.path.expanduser`, `os.homedir()`, `user.home`, or `$ORTPROF_DIR` in `ab.sh`). Each script
+  was run beside origin/main's version and stops at the same point (the Gradle init script's path
+  was checked to equal the original literal), and the 9 hashes that cover them are updated. Ported from the memory repository's guard; git history is not rewritten.
 
 ### Added
 
