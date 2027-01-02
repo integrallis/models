@@ -62,7 +62,7 @@ class Gemma4WeightsTest {
     assertThat(full.keyProjection().rows()).isEqualTo(2);
     assertThat(full.queryNorm()).containsExactly(1.0f, 1.25f);
     assertThat(weights.expertLayout().layer(1).expert(1).gateUp().type())
-        .isEqualTo(GgufTensorType.Q4_K);
+        .isEqualTo(GgufTensorType.F32);
   }
 
   @Test
@@ -180,7 +180,10 @@ class Gemma4WeightsTest {
     fixture.f32(prefix + "ffn_gate_inp.weight", new long[] {4, 2}, sequence(1, 8));
     fixture.f32(prefix + "ffn_down_exps.scale", new long[] {2}, 0.5f, 1.5f);
     fixture.f32(prefix + "layer_output_scale.weight", new long[] {1}, 0.75f);
-    fixture.raw(prefix + "ffn_gate_up_exps.weight", new long[] {4, 64, 2}, GgufTensorType.Q4_K);
+    // F32, the routed-expert type besides Q4_K: this fixture's rows are 4 wide, and llama.cpp (and,
+    // since #592, GgufTensorInfo.byteSize) refuses a Q4_K row that is not a whole 256-element
+    // block.
+    fixture.raw(prefix + "ffn_gate_up_exps.weight", new long[] {4, 64, 2}, GgufTensorType.F32);
     fixture.raw(prefix + "ffn_down_exps.weight", new long[] {32, 4, 2}, GgufTensorType.Q8_0);
   }
 
