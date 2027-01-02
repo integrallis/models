@@ -340,23 +340,27 @@ def _path_hits(text):
     return found
 
 
-def _split_hits(text):
+def _split_hits(text, low=None):
     """Home directories split over a line break, or over a backslash-newline continuation: (start in
-    `text`, reason, names)."""
-    found = [(m.start(), "home directory split over lines", [m.group(2)])
-             for m in SPLIT_HOME.finditer(text) if _is_person(m.group(2))]
+    `text`, reason, names). Only the text near a directory name or a continuation is read."""
+    low = text.lower() if low is None else low
+    found, seen = [], set()
+    for at in _spots(low, ("users", "home")):
+        if "\n" in text[at:at + 16]:
+            lo = max(0, at - 8)
+            for m in SPLIT_HOME.finditer(text, lo, at + 16 + 128):
+                if _is_person(m.group(2)) and m.start() not in seen:
+                    seen.add(m.start())
+                    found.append((m.start(), "home directory split over lines", [m.group(2)]))
     if "\\\n" in text:
-        cuts, joined, last, length = [], [], 0, 0
         for m in re.finditer(r"\\\r?\n", text):
-            joined.append(text[last:m.start()])
-            length += m.start() - last
-            cuts.append((length, m.end() - m.start()))
-            last = m.end()
-        joined.append(text[last:])
-        flat = "".join(joined)
-        for start, reason, names in _path_hits(flat):
-            shift = sum(width for at, width in cuts if at <= start)
-            found.append((start + shift, reason + " split over lines", names))
+            lo, hi = max(0, m.start() - 64), m.end() + 64
+            piece = text[lo:m.start()] + text[m.end():hi]
+            for start, reason, names in _path_hits(piece):
+                # only a path the continuation split: one that starts before it and ends after it
+                if start < m.start() - lo and lo + start not in seen:
+                    seen.add(lo + start)
+                    found.append((lo + start, reason + " split over lines", names))
     return found
 
 
@@ -474,9 +478,16 @@ def _pattern_hits(rel, text, binary, known, lengths=None):
     Spring patterns capture are added to `known`."""
     hits = []
     if binary:
-        if _has(text, _FILE_LITERALS):
-            for start, reason, _ in _path_hits(text):
-                hits.append((rel, start, "in a binary: " + reason, text[max(0, start - 40):start + 80]))
+        low = text.lower()
+        reached = -1
+        for at in _spots(low, _LINE_LITERALS):
+            if at < reached:
+                continue
+            lo, reached = max(0, at - _WINDOW), at + _WINDOW
+            for start, reason, _ in _path_hits(text[lo:reached]):
+                hit = (rel, lo + start, "in a binary: " + reason, text[max(0, lo + start - 40):lo + start + 80])
+                if hit not in hits:
+                    hits.append(hit)
         return hits
     code = rel.rsplit("!", 1)[-1].endswith(_CODE_EXTENSIONS)
     if not _has(text, _FILE_LITERALS) and not (code and ("~/" in text or "<" in text)):
@@ -500,7 +511,7 @@ def _pattern_hits(rel, text, binary, known, lengths=None):
                 reasons.append("archive owner")
         if code and ("~" in line or "<" in line):
             reasons += _code_hits(rel, line)
-        if reasons:
+        if reasons and all(h[1] != number for h in hits[-3:]):
             hits.append((rel, number, ", ".join(reasons), line))
     seen = {h[1] for h in hits}
     lines = None
@@ -517,23 +528,39 @@ def _pattern_hits(rel, text, binary, known, lengths=None):
     return hits
 
 
-def _literal_lines(text):
-    """(line number, line) for each line holding one of the path literals, found with substring
-    searches over the whole text rather than a loop over every line: decompressed raw output runs
-    to gigabytes, and almost none of its lines can match."""
-    low = text.lower()
-    starts = set()
-    for literal in _LINE_LITERALS:
+_WINDOW = 512
+
+
+def _spots(low, literals):
+    """Every offset in `low` where one of `literals` starts."""
+    found = []
+    for literal in literals:
         at = low.find(literal)
         while at != -1:
-            starts.add(text.rfind("\n", 0, at) + 1)
+            found.append(at)
             at = low.find(literal, at + 1)
-    line_number, last = 1, 0
-    for start in sorted(starts):
-        line_number += text.count("\n", last, start)
-        last = start
-        end = text.find("\n", start)
-        yield line_number, text[start:end if end != -1 else len(text)].rstrip("\r")
+    return sorted(set(found))
+
+
+def _literal_lines(text, low=None):
+    """(line number, text) around each occurrence of a path literal, found with substring searches
+    over the whole text rather than a loop over every line: decompressed raw output runs to
+    gigabytes, and almost none of its lines can match. A line longer than the window (one-line
+    JSON of many megabytes) is read as the window either side of the occurrence, since a path is
+    local; each line is yielded once per window."""
+    low = text.lower() if low is None else low
+    number, counted, reached = 1, 0, -1
+    for at in _spots(low, _LINE_LITERALS):
+        if at < reached:
+            continue
+        newline = text.rfind("\n", max(0, at - _WINDOW), at)
+        start = newline + 1 if newline != -1 else max(0, at - _WINDOW)
+        end = text.find("\n", at, at + _WINDOW)
+        end = min(len(text), at + _WINDOW) if end == -1 else end
+        number += text.count("\n", counted, start)
+        counted = start
+        reached = end
+        yield number, text[start:end].rstrip("\r")
 
 
 def _name_hits(rel, text, hashes, flagged, lengths=None):
