@@ -68,8 +68,9 @@ SELF = frozenset({"check_home_paths.py", "test_check_home_paths.py", "check-home
                   "home_paths.py"})
 
 # Accounts that are not a person's.
-ALLOWED_ACCOUNTS = frozenset({"Default", "Public", "Shared", "jovyan", "root", "runner", "runneradmin", "ubuntu",
-                              "user"})
+ALLOWED_ACCOUNTS = frozenset({
+    "Default", "Public", "me", "Shared", "jovyan",
+    "root", "runner", "runneradmin", "ubuntu", "user"})
 _ALLOWED_LOWER = frozenset(a.lower() for a in ALLOWED_ACCOUNTS)
 USER = "<user>"
 
@@ -481,9 +482,9 @@ def _pattern_hits(rel, text, binary, known, lengths=None):
         low = text.lower()
         reached = -1
         for at in _spots(low, _LINE_LITERALS):
-            if at < reached:
+            if at + 256 < reached:
                 continue
-            lo, reached = max(0, at - _WINDOW), at + _WINDOW
+            lo, reached = max(0, at - _WINDOW), _token_end(text, at + _WINDOW)
             for start, reason, _ in _path_hits(text[lo:reached]):
                 hit = (rel, lo + start, "in a binary: " + reason, text[max(0, lo + start - 40):lo + start + 80])
                 if hit not in hits:
@@ -502,7 +503,7 @@ def _pattern_hits(rel, text, binary, known, lengths=None):
             found = _path_hits(line)
             reasons = sorted({reason for _, reason, _ in found})
             for _, _, names in found:
-                for name in names:
+                for name in (n for n in names if len(n) >= 3):
                     known[name_hash(name)] = _parts(name)
                     if lengths is not None:
                         lengths.add(len(name))
@@ -518,7 +519,7 @@ def _pattern_hits(rel, text, binary, known, lengths=None):
     for start, reason, names in _split_hits(text):
         lines = text.splitlines() if lines is None else lines
         number = text.count("\n", 0, start) + 1
-        for name in names:
+        for name in (n for n in names if len(n) >= 3):
             known[name_hash(name)] = _parts(name)
             if lengths is not None:
                 lengths.add(len(name))
@@ -542,6 +543,16 @@ def _spots(low, literals):
     return sorted(set(found))
 
 
+def _token_end(text, at):
+    """`at`, moved past the rest of any name it falls inside: a window that ends mid-name would
+    read a service account's home directory as a shorter name and learn the fragment as an
+    account."""
+    end = min(len(text), at)
+    while end < len(text) and end < at + 256 and (text[end].isalnum() or text[end] in "._-"):
+        end += 1
+    return end
+
+
 def _literal_lines(text, low=None):
     """(line number, text) around each occurrence of a path literal, found with substring searches
     over the whole text rather than a loop over every line: decompressed raw output runs to
@@ -551,14 +562,15 @@ def _literal_lines(text, low=None):
     low = text.lower() if low is None else low
     number, counted, reached = 1, 0, -1
     for at in _spots(low, _LINE_LITERALS):
-        if at < reached:
-            continue
+        if at + 256 < reached:
+            continue  # the previous window already holds this occurrence and the path after it
         newline = text.rfind("\n", max(0, at - _WINDOW), at)
         start = newline + 1 if newline != -1 else max(0, at - _WINDOW)
         end = text.find("\n", at, at + _WINDOW)
-        end = min(len(text), at + _WINDOW) if end == -1 else end
-        number += text.count("\n", counted, start)
-        counted = start
+        end = _token_end(text, at + _WINDOW) if end == -1 else end
+        if start >= counted:
+            number += text.count("\n", counted, start)
+            counted = start
         reached = end
         yield number, text[start:end].rstrip("\r")
 

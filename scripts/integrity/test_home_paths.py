@@ -155,6 +155,14 @@ class FindTest(unittest.TestCase):
         self.assertEqual([], self.hits({"ok.txt": ALLOWED}))
         self.assertEqual([], self.hits(CODE_OK))
 
+    def test_a_window_never_cuts_a_service_account_into_a_person(self):
+        # one long line: the window opened at "users" ends inside the service account's name
+        cut = "users" + " " * 505 + "/" + "home/runner/work/x" + "y" * 2000 + "\n"
+        self.assertEqual([], self.hits({"long.json": cut}))
+        # and a person's home directory in the same place is still read whole
+        cut = "users" + " " * 505 + "/" + "home/someone/work/x" + "y" * 2000 + "\n"
+        self.assertEqual([("long.json", 1, "home directory")], self.hits({"long.json": cut}))
+
     def test_a_baselined_binary_is_kept_and_a_stale_entry_fails(self):
         files = {"k.bin": b"\0" + MAC.encode() + b"/x"}
         with tempfile.TemporaryDirectory() as tmp:
