@@ -49,7 +49,7 @@ class CacheGuardTest(unittest.TestCase):
         self.assertEqual(self.run_guard({"workflows/ok.yml": workflow("""
             - name: Key
               id: keys
-              run: python3 -I scripts/fixture-cache-key.py props group qwen3_0_6b_q4_0 >> "$GITHUB_OUTPUT"
+              run: python3 -I scripts/fixture-cache-key.py backend-java/src/test/resources/model-fixtures.properties group qwen3_0_6b_q4_0 >> "$GITHUB_OUTPUT"
             - uses: actions/cache/restore@v5
               with:
                 path: ${{ steps.keys.outputs.paths }}
@@ -400,6 +400,155 @@ class CacheGuardTest(unittest.TestCase):
 
     def test_a_file_that_does_not_parse_fails(self):
         self.assert_refused({"workflows/a.yml": "jobs: [unclosed\n"}, "YAML parse failed")
+
+    # Round three (#588 review): what a lenient read of the file let through.
+    def run_raw(self, name, data):
+        directory = pathlib.Path(tempfile.mkdtemp(prefix="cache-guard-"))
+        self.addCleanup(shutil.rmtree, directory)
+        properties = directory / GUARD.PROPERTIES
+        properties.parent.mkdir(parents=True)
+        shutil.copy2(ROOT / GUARD.PROPERTIES, properties)
+        path = directory / ".github" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return GUARD.check(directory)[0]
+
+    def test_a_byte_order_mark_does_not_hide_the_workflow(self):
+        errors = self.run_raw("workflows/a.yml", b"\xef\xbb\xbf" + workflow("""
+            - uses: actions/cache@v5
+              with: {path: x, key: y}
+            """).encode())
+        self.assertTrue(any("actions/cache can save" in e for e in errors), errors)
+
+    def test_a_crlf_workflow_with_a_valid_gate_passes(self):
+        self.assertEqual(self.run_raw("workflows/a.yml", workflow("""
+            - if: """ + GATE + """
+              uses: actions/cache/save@v5
+              with:
+                path: ~/.npm
+                key: npm-${{ hashFiles('x') }}
+            """).replace("\n", "\r\n").encode()), [])
+
+    def test_a_workflow_without_jobs_is_refused(self):
+        self.assert_refused({"workflows/a.yml": "name: empty\non: [push]\n"}, "has no jobs mapping")
+
+    def test_an_action_without_runs_is_refused(self):
+        self.assert_refused({"actions/x/action.yml": "name: x\ndescription: nothing\n"}, "has no runs mapping")
+
+    def test_more_than_one_document_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("- run: echo") + "---\njobs: {}\n"},
+                            "exactly one YAML document")
+
+    def test_a_duplicate_key_is_refused_whichever_value_comes_last(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: actions/cache@v5
+              uses: actions/checkout@v5
+              with: {path: x, key: y}
+            """)}, "duplicate key uses")
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - name: s
+              if: always()
+              if: """ + GATE + """
+              uses: actions/cache/save@v5
+              with: {path: ~/.npm, key: k}
+            """)}, "duplicate key if")
+
+    def test_a_duplicate_jobs_key_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: actions/cache@v5
+              with: {path: x, key: y}
+            """) + "jobs:\n  b:\n    runs-on: x\n    steps:\n      - run: echo\n"}, "duplicate key jobs")
+
+    def test_a_merge_key_is_refused(self):
+        self.assert_refused({"workflows/a.yml": textwrap.dedent("""
+            name: fixture
+            on: [push]
+            jobs:
+              a:
+                runs-on: x
+                steps:
+                  - &base {uses: actions/checkout@v5}
+                  - <<: *base
+                    name: merged
+            """)}, "merge keys")
+
+    def test_an_explicit_tag_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: !!str actions/checkout@v5
+            """)}, "explicit tag")
+
+    def test_yaml_1_1_booleans_are_read_as_github_reads_them(self):
+        # GitHub's YAML 1.2 reader sees "no", "yes" and "off" as strings, not booleans.
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: astral-sh/setup-uv@v8
+              with: {enable-cache: no}
+            """)}, "setup-uv caches by default")
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: gradle/actions/setup-gradle@v6
+              with: {cache-read-only: yes}
+            """)}, "cache-read-only other than true")
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: actions/setup-java@v5
+              with: {distribution: temurin, java-version: 25, cache: off}
+            """)}, "actions/setup-java caches by itself")
+
+    def test_a_save_in_a_reusable_workflow_is_refused_whatever_calls_it(self):
+        saver = textwrap.dedent("""
+            name: saver
+            on: workflow_call
+            jobs:
+              s:
+                runs-on: x
+                steps:
+                  - if: """ + GATE + """
+                    uses: actions/cache/save@v5
+                    with: {path: ~/.npm, key: npm-literal}
+            """)
+        caller = textwrap.dedent("""
+            name: caller
+            on: [push]
+            jobs:
+              a:
+                strategy: {matrix: {n: [1, 2, 3]}}
+                uses: ./.github/workflows/saver.yml
+              b:
+                uses: ./.github/workflows/saver.yml
+            """)
+        self.assert_refused({"workflows/saver.yml": saver, "workflows/caller.yml": caller},
+                            "a save in a workflow_call workflow")
+
+    def key_step(self, run):
+        block = "".join("          " + line + "\n" for line in run.rstrip("\n").split("\n"))
+        return ("name: fixture\non: [push]\njobs:\n  job:\n    runs-on: ubuntu-latest\n    steps:\n"
+                "      - id: k\n        run: |\n" + block +
+                "      - if: " + GATE + "\n        uses: actions/cache/save@v5\n        with:\n"
+                "          path: ${{ steps.k.outputs.paths }}\n          key: ${{ steps.k.outputs.key }}\n")
+
+    INVOCATION = ("python3 -I scripts/fixture-cache-key.py backend-java/src/test/resources/model-fixtures.properties"
+                  " g qwen3_0_6b_q4_0 >> \"$GITHUB_OUTPUT\"")
+
+    def test_a_key_step_that_writes_its_own_paths_is_refused(self):
+        self.assert_refused({"workflows/a.yml": self.key_step(
+            self.INVOCATION + "\necho 'paths=~/.jvllm' >> \"$GITHUB_OUTPUT\"\n")}, "run exactly one invocation")
+
+    def test_a_key_invocation_in_a_comment_is_refused(self):
+        self.assert_refused({"workflows/a.yml": self.key_step(
+            "# " + self.INVOCATION + "\nprintf 'key=big\\npaths=~/.jvllm\\n' >> \"$GITHUB_OUTPUT\"\n")},
+            "run exactly one invocation")
+
+    def test_a_key_step_against_another_properties_file_is_refused(self):
+        self.assert_refused({"workflows/a.yml": self.key_step(self.INVOCATION.replace(
+            "backend-java/src/test/resources/model-fixtures.properties", "tiny.properties") + "\n")},
+            "run exactly one invocation")
+
+    def test_a_single_key_invocation_passes(self):
+        self.assertEqual(self.run_guard({"workflows/a.yml": self.key_step(self.INVOCATION + "\n")}), [])
+
+    def test_a_local_action_path_that_climbs_out_is_refused(self):
+        self.assert_refused({"workflows/a.yml": workflow("""
+            - uses: ./.github/actions/../../tools/x
+            """), "../tools/x/action.yml": "runs:\n  using: composite\n  steps: []\n"},
+            "outside .github/actions")
 
     def test_one_key_saved_by_two_steps_is_refused(self):
         save = """

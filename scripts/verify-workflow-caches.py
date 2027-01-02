@@ -8,9 +8,12 @@ restored only by that pull request. So every cache is restored anywhere and save
 main, each key by exactly one step, and the model fixtures those saves hold stay inside a byte budget.
 
 Parsing. Every file is read by a real YAML parser (Ruby's standard library Psych, through `ruby`,
-which GitHub's ubuntu runners and macOS both ship), so anchors, aliases, flow mappings and block
-scalars are resolved before any rule looks at them. If `ruby` is missing or a file does not parse, the
-guard fails: it never passes a file it could not read.
+which GitHub's ubuntu runners and macOS both ship). The file is read with any UTF-8 byte order mark
+stripped, and Psych's node tree is converted here so that the rules see what GitHub's YAML 1.2 reader
+sees: aliases are resolved, every scalar stays a string (YAML 1.1's yes/no/on/off are not booleans),
+and duplicate keys, merge keys (<<), explicit tags and more than one document are refused. If `ruby`
+is missing or a file does not parse, the guard fails: it never passes a file it could not read. A
+workflow without a `jobs` mapping, or an action without `runs`, is refused for the same reason.
 
 Scanned: .github/workflows/*.yml|*.yaml, every .github/actions/**/action.yml|action.yaml, and every
 local action a scanned file uses. The rules:
@@ -23,16 +26,19 @@ local action a scanned file uses. The rules:
   3. A save step's own `if:` is one expression (bare, or wrapped whole in a single ${{ }}), a plain
      conjunction containing `github.event_name == 'push'` and `github.ref == 'refs/heads/main'`, with
      no `||` and no always()/cancelled()/failure(). A job-level `if:` does not count.
-  4. A save step may not sit in a job with a `strategy:` (every leg would race for one key), nor in
-     a composite action (its callers' jobs cannot be checked from here).
+  4. A save step may not sit in a job with a `strategy:` (every leg would race for one key), in a
+     composite action, or in a workflow triggered by `workflow_call` (each caller, and each caller's
+     matrix leg, would run it): their callers cannot be checked from here.
   5. No key is saved by two steps. A key from scripts/fixture-cache-key.py is identified by its group
      name, a literal key by its text; a literal key may interpolate only hashFiles(...).
-  6. A save path line is one of: the `paths` output of a fixture-cache-key.py step in the same job;
+  6. A fixture-cache-key.py step is trusted only when its whole `run:` is one invocation against
+     PROPERTIES writing to $GITHUB_OUTPUT, so it cannot add outputs or point at another table.
+     A save path line is one of: the `paths` output of such a step in the same job;
      a literal ~/.jvllm/models/<pinned fixture file>; or a literal path in NON_FIXTURE_SAVE_PATHS.
      Any other ${{ }} in a save path, and any other path, is refused. The fixtures every save can
      store total at most BUDGET_BYTES.
   7. `uses: ./...` must point into .github/actions (directly, or under the `models/` checkout
-     directory); those actions are scanned too. A reusable workflow from another repository is
+     directory) with no `..` segment; those actions are scanned too. A reusable workflow from another repository is
      refused unless listed in ALLOWED_EXTERNAL_WORKFLOWS, which is empty.
 
 Out of scope, and not detected: a `run:` step that calls the cache service's HTTP API itself (curl),
@@ -65,15 +71,55 @@ SELF_CACHING = {
 GRADLE_SETUP = {"gradle/actions/setup-gradle", "gradle/gradle-build-action"}
 STATUS_FUNCTIONS = ("always()", "cancelled()", "failure()")
 REQUIRED_CONJUNCTS = {"github.event_name == 'push'", "github.ref == 'refs/heads/main'"}
-KEY_SCRIPT = re.compile(r"scripts/fixture-cache-key\.py\s+\S+\s+(\S+)((?:\s+[a-z0-9_]+)+)")
+KEY_SCRIPT = re.compile(r"scripts/fixture-cache-key\.py")
+# A key step's whole run: one invocation, against the real properties file, into $GITHUB_OUTPUT.
+KEY_STEP = re.compile(r"^python3 -I scripts/fixture-cache-key\.py\s+(\S+)\s+(\S+)((?:\s+[a-z0-9_]+)+)"
+                      r"\s+>>\s+\"\$GITHUB_OUTPUT\"$")
 WHOLE_OUTPUT = re.compile(r"^\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.(paths|key)\s*\}\}$")
 INTERPOLATION = re.compile(r"\$\{\{(.*?)\}\}", re.S)
 RUBY = "ruby"
+# Converts Psych's node tree to JSON, keeping every scalar as the string GitHub's YAML 1.2 reader
+# sees (YAML 1.1's yes/no/on/off stay strings), resolving aliases, and refusing what GitHub either
+# rejects or reads differently: duplicate keys, merge keys, explicit tags, non-scalar keys and more
+# than one document. Files are read with any UTF-8 byte order mark stripped.
 RUBY_LOADER = r"""
-require "yaml"; require "json"; require "date"
+require "psych"; require "json"
+def convert(node, anchors, where)
+  case node
+  when Psych::Nodes::Alias
+    raise "#{where}: alias *#{node.anchor} has no anchor" unless anchors.key?(node.anchor)
+    return anchors[node.anchor]
+  when Psych::Nodes::Scalar
+    raise "#{where}: explicit tag #{node.tag} is not allowed" if node.tag
+    value = node.value
+  when Psych::Nodes::Sequence
+    raise "#{where}: explicit tag #{node.tag} is not allowed" if node.tag
+    value = node.children.each_with_index.map { |child, i| convert(child, anchors, "#{where}[#{i}]") }
+  when Psych::Nodes::Mapping
+    raise "#{where}: explicit tag #{node.tag} is not allowed" if node.tag
+    value = {}
+    node.children.each_slice(2) do |key, child|
+      raise "#{where}: a mapping key must be a plain scalar" unless key.is_a?(Psych::Nodes::Scalar) && key.tag.nil?
+      raise "#{where}: merge keys (<<) are not allowed" if key.value == "<<"
+      raise "#{where}: duplicate key #{key.value}" if value.key?(key.value)
+      value[key.value] = convert(child, anchors, "#{where}.#{key.value}")
+    end
+  else
+    raise "#{where}: unexpected YAML node #{node.class}"
+  end
+  anchors[node.anchor] = value if node.respond_to?(:anchor) && node.anchor
+  value
+end
 out = {}
-ARGV.each do |path|
-  out[path] = YAML.safe_load(File.read(path), aliases: true, permitted_classes: [Date, Time, Symbol])
+begin
+  ARGV.each do |path|
+    stream = Psych.parse_stream(File.read(path, encoding: "bom|utf-8"))
+    raise "#{path}: expected exactly one YAML document, found #{stream.children.size}" unless stream.children.size == 1
+    out[path] = convert(stream.children[0].root, {}, path)
+  end
+rescue StandardError, Psych::SyntaxError => failure
+  warn failure.message
+  exit 1
 end
 puts JSON.generate(out)
 """
@@ -152,6 +198,8 @@ def steps_of(document):
 def local_action(root, reference):
     """The action file a `uses: ./...` names, or None when it is outside .github/actions."""
     relative = reference[2:].rstrip("/")
+    if ".." in relative.split("/"):
+        return None
     for prefix in CHECKOUT_DIRECTORIES:
         if relative.startswith(prefix + ".github/actions/"):
             directory = root / relative[len(prefix):]
@@ -178,7 +226,13 @@ def check(root):
     while pending:
         path, document = pending.pop(0)
         name = pathlib.Path(path).relative_to(root).as_posix()
-        is_action = "/.github/actions/" in "/" + name or name.startswith(".github/actions/")
+        is_action = not name.startswith(".github/workflows/")
+        if not isinstance(document, dict) or not isinstance(document.get("runs" if is_action else "jobs"), dict):
+            errors.append("%s: has no %s mapping, so it cannot be checked" % (name, "runs" if is_action else "jobs"))
+            continue
+        triggers = document.get("on")
+        reusable = (triggers == "workflow_call" or (isinstance(triggers, list) and "workflow_call" in triggers)
+                    or (isinstance(triggers, dict) and "workflow_call" in triggers))
         for job_id, job, steps in steps_of(document):
             where_job = "%s: job %s" % (name, job_id) if job_id else name
             if job is not None and "uses" in job:
@@ -188,13 +242,19 @@ def check(root):
                                   % reference)
             groups = {}
             for step in steps:
-                match = KEY_SCRIPT.search(text(step.get("run")))
-                if match and step.get("id") is not None:
-                    ids = match.group(2).split()
-                    for fixture in ids:
-                        if fixture not in table:
-                            errors.append("%s: %s is not a pinned fixture" % (where_job, fixture))
-                    groups[text(step["id"])] = (match.group(1), ids)
+                run = text(step.get("run"))
+                if not KEY_SCRIPT.search(run):
+                    continue
+                whole = KEY_STEP.match(re.sub(r"\s+", " ", run).strip())
+                if not whole or whole.group(1) != PROPERTIES or step.get("id") is None:
+                    errors.append("%s: a fixture-cache-key.py step must have an id and run exactly one "
+                                  "invocation against %s into $GITHUB_OUTPUT: %r" % (where_job, PROPERTIES, run))
+                    continue
+                ids = whole.group(3).split()
+                for fixture in ids:
+                    if fixture not in table:
+                        errors.append("%s: %s is not a pinned fixture" % (where_job, fixture))
+                groups[text(step["id"])] = (whole.group(2), ids)
             for step in steps:
                 if "uses" not in step:
                     continue
@@ -232,6 +292,8 @@ def check(root):
                     continue
                 if is_action:
                     errors.append(where + ": a save inside an action cannot be checked against its callers' jobs")
+                if reusable:
+                    errors.append(where + ": a save in a workflow_call workflow runs once per caller and matrix leg")
                 if job is not None and "strategy" in job:
                     errors.append(where + ": a save in a job with a strategy races every leg for one key")
                 condition = gate(step.get("if"))
