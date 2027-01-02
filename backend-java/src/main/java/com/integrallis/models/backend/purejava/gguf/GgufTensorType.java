@@ -94,8 +94,8 @@ public enum GgufTensorType {
   F8_E4M3(43, 1, 1);
 
   /**
-   * Ids llama.cpp assigned and then removed from GGUF files ({@code ggml.h}, the commented-out
-   * enum entries), with their former names.
+   * Ids llama.cpp assigned and then removed from GGUF files ({@code ggml.h}, the commented-out enum
+   * entries), with their former names.
    */
   private static final Map<Integer, String> REMOVED_UPSTREAM =
       Map.of(
@@ -142,8 +142,8 @@ public enum GgufTensorType {
   }
 
   /**
-   * The former name of an id llama.cpp assigned and later removed from GGUF files, or empty for
-   * any other id.
+   * The former name of an id llama.cpp assigned and later removed from GGUF files, or empty for any
+   * other id.
    */
   static Optional<String> removedUpstream(int id) {
     return Optional.ofNullable(REMOVED_UPSTREAM.get(id));

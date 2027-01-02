@@ -139,8 +139,8 @@ public final class GgufParser {
   }
 
   /**
-   * Reads a tensor name as llama.cpp checks it (gguf.cpp:644-652): valid UTF-8, no NUL, and
-   * shorter than {@value #MAX_TENSOR_NAME_BYTES} bytes.
+   * Reads a tensor name as llama.cpp checks it (gguf.cpp:644-652): valid UTF-8, no NUL, and shorter
+   * than {@value #MAX_TENSOR_NAME_BYTES} bytes.
    */
   private static String readTensorName(GgufReader.Cursor cursor, long index) {
     long start = cursor.offset();
@@ -162,8 +162,8 @@ public final class GgufParser {
   }
 
   /**
-   * Resolves a tensor type id. An id llama.cpp assigned and later removed is unsupported; any
-   * other id this table does not hold is malformed.
+   * Resolves a tensor type id. An id llama.cpp assigned and later removed is unsupported; any other
+   * id this table does not hold is malformed.
    */
   private static GgufTensorType tensorType(String name, int typeId) {
     try {
@@ -189,8 +189,8 @@ public final class GgufParser {
   /**
    * The file's {@code general.alignment}, 32 when absent. As in llama.cpp (gguf.cpp:608-622) a key
    * of any type but uint32 is an error rather than a silent fallback to 32, which would read every
-   * tensor from the wrong offset; so is a value that is not a power of two. A value larger than
-   * the whole file cannot describe any layout of it.
+   * tensor from the wrong offset; so is a value that is not a power of two. A value larger than the
+   * whole file cannot describe any layout of it.
    */
   private static long alignment(GgufMetadata metadata, long fileSize) {
     var declared = metadata.get(GgufConstants.ALIGNMENT_KEY);

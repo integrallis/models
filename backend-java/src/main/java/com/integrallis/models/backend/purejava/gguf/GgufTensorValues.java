@@ -109,7 +109,9 @@ public final class GgufTensorValues {
       case PTQ1_0 -> TernaryDequantizer.dequantizePtq1_0(source, sourceOffset, output, 0, count);
       default ->
           throw new UnsupportedOperationException(
-              "unsupported tensor type " + type + ": this build has no dequantization kernel for it");
+              "unsupported tensor type "
+                  + type
+                  + ": this build has no dequantization kernel for it");
     }
   }
 }

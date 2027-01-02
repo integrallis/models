@@ -26,9 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Metadata arrays under a small heap, in a forked JVM so {@code -Xmx} is the test's to choose. A
- * 16 MiB uint8 array boxed one record per byte needs hundreds of MiB; stored compactly it needs
- * its own size. An array over the metadata budget is refused with a {@link MalformedGgufException}
+ * Metadata arrays under a small heap, in a forked JVM so {@code -Xmx} is the test's to choose. A 16
+ * MiB uint8 array boxed one record per byte needs hundreds of MiB; stored compactly it needs its
+ * own size. An array over the metadata budget is refused with a {@link MalformedGgufException}
  * before anything is allocated, not left to end in {@link OutOfMemoryError}.
  */
 @Tag("unit")

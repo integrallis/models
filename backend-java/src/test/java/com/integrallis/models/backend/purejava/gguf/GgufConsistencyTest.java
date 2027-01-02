@@ -325,8 +325,8 @@ class GgufConsistencyTest {
             .build(0, new byte[0]);
 
     GgufMetadata metadata = parse(bytes).metadata();
-    assertThat(metadata.getByteArray("u8")).hasValueSatisfying(
-        value -> assertThat(value).containsExactly(1, (byte) 200, 3));
+    assertThat(metadata.getByteArray("u8"))
+        .hasValueSatisfying(value -> assertThat(value).containsExactly(1, (byte) 200, 3));
     assertThat(metadata.getArraySize("u8")).hasValue(3);
     assertThat(metadata.getBoolArray("b")).hasValue(java.util.List.of(true, false));
     assertThat(metadata.getStringArray("s")).hasValue(java.util.List.of("x", "yz"));
